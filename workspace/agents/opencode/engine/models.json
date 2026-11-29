@@ -23,10 +23,6 @@
     "workspace/agents/opencode/.env.template",
     "workspace/agents/opencode/engine/.env.template",
     "workspace/agents/opencode/engine/skills/audit-observability/SKILL.md",
-    "workspace/agents/openui/README.md",
-    "workspace/agents/openui/.env.example",
-    "workspace/agents/openui/app/src/lib/models.tsx",
-    "workspace/agents/openui/mcp-bridge.mjs",
     "docker-compose.example.yaml",
     "README.md"
   ],

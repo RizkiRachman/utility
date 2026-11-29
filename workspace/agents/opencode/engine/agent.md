@@ -140,7 +140,7 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 
 ## 3. Agent Reference - 17 Agents (Scrum Team)
 
-> Full agent instruction files at `/opt/engine/agents/` (symlinked into the OpenCode config dir). Each file defines role, MCPs, skills, and post-flight protocol.
+> Full agent instruction files at `/opt/engine/agents/` (symlinked into the OpenCode config dir). Each file defines role, MCPs, skills, and post-flight protocol. Repo/code agents list codebase-memory-mcp among their Key MCPs for advisory graph queries; ctx_impact stays the mandatory pre-edit gate everywhere.
 >
 <!-- SINGLE SOURCE OF TRUTH for model IDs: engine/models.json. Mirrors must match; enforced by scripts/check-model-config-drift.sh -->
 > **Model tiers**: `executor` = `sumopod/glm-5.3-flash` (build/plan tier - developer, fixer, system-analyst); `default` = `sumopod/glm-5.3-flash` (all other agents); `light` = `sumopod/hy4-flash` (explorer, librarian, explore subagent - fast lookup loops; also the executor fallback); reviewers (`quality-analyst`, `security-engineer`, `software-architect`) and the tier-2 judge pinned to `sumopod/hy4-flash`. Reviewers never share the executor's model - this is the basis of **cross-model review**; if a reviewer falls back onto the executor model, set `governance.cross_model_degraded=true` and cap the verdict at RETRY.
@@ -149,7 +149,7 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 
 | Agent | Role | Key MCPs | Access | Contract States | Model | Skills | File |
 |-------|------|----------|--------|----------------|-------|--------|------|
-| **orchestrator** | Scrum lead / primary orchestrator - delegates, scores, drives the state machine | lean-ctx, context7 | Read/write (lean-ctx only) | `*` (all) | default | (orchestrator - agent.md) | `/opt/engine/agents/orchestrator.md` |
+| **orchestrator** | Scrum lead / primary orchestrator - delegates, scores, drives the state machine | lean-ctx, context7, codebase-memory-mcp | Read/write (lean-ctx only) | `*` (all) | default | (orchestrator - agent.md) | `/opt/engine/agents/orchestrator.md` |
 | **design-orchestrator** | UI/UX specialist orchestrator - enforces 4-layer design pipeline (Exemplar > Generator > Taste > Gate) | lean-ctx, context7 | Read/write (lean-ctx only) | `*` (all) | default | design-exemplar, ui-ux-pro-max, design-taste-frontend, impeccable, banner-design, brand, slides, ui-styling | `/opt/engine/agents/design-orchestrator.md` |
 
 ### Bootstrap Agent (primary entrypoint)
@@ -161,24 +161,24 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 
 | Agent | Role | Key MCPs | Access | Contract States | Model | Skills | File |
 |-------|------|----------|--------|----------------|-------|--------|------|
-| **product-manager** | Requirements + acceptance-criteria backlog (GWT) | lean-ctx, context7 | Read-only | `INIT`, `PLAN` | default | business-analyst, brainstorming, writing-plans, diagram-design | `/opt/engine/agents/product-manager.md` |
-| **system-analyst** | Impact analysis, specs, detailed plans | lean-ctx | Read-only | `INIT`, `PLAN`, `PLAN_SCORED` | executor | system-analyst, business-analyst, writing-plans, diagram-design | `/opt/engine/agents/system-analyst.md` |
-| **software-architect** | Architecture trade-offs, tech-debt assessment | lean-ctx | Read-only | `INIT`, `PLAN`, `PLAN_SCORED`, `REVIEW` | light | system-analyst, java-developer, diagram-design | `/opt/engine/agents/software-architect.md` |
+| **product-manager** | Requirements + acceptance-criteria backlog (GWT) | lean-ctx, context7, codebase-memory-mcp | Read-only | `INIT`, `PLAN` | default | business-analyst, brainstorming, writing-plans, diagram-design | `/opt/engine/agents/product-manager.md` |
+| **system-analyst** | Impact analysis, specs, detailed plans | lean-ctx, codebase-memory-mcp | Read-only | `INIT`, `PLAN`, `PLAN_SCORED` | executor | system-analyst, business-analyst, writing-plans, diagram-design | `/opt/engine/agents/system-analyst.md` |
+| **software-architect** | Architecture trade-offs, tech-debt assessment | lean-ctx, codebase-memory-mcp | Read-only | `INIT`, `PLAN`, `PLAN_SCORED`, `REVIEW` | light | system-analyst, java-developer, diagram-design | `/opt/engine/agents/software-architect.md` |
 
 ### Implementation Agents (read/write)
 
 | Agent | Role | Key MCPs | Access | Contract States | Model | Skills | File |
 |-------|------|----------|--------|----------------|-------|--------|------|
-| **developer** | Implements the plan, writes tests alongside code | lean-ctx | Read/write (lean-ctx only) | `EXECUTE`, `EXECUTE_SCORED` | executor | test-driven-development, software-developer, design-taste-frontend, impeccable, awesome-pr, tool-economy | `/opt/engine/agents/developer.md` |
-| **devops-engineer** | CI/CD, containerization, deploy, migrations, observability, rollback | lean-ctx | Read/write (lean-ctx only) | `EXECUTE`, `EXECUTE_SCORED`, `REVIEW` | default | devops-expert, observability-and-instrumentation, diagram-design | `/opt/engine/agents/devops-engineer.md` |
-| **fixer** | Bounded, scoped fixes for well-defined tasks | lean-ctx | Read/write (lean-ctx only) | `EXECUTE` | executor | systematic-debugging | `/opt/engine/agents/fixer.md` |
+| **developer** | Implements the plan, writes tests alongside code | lean-ctx, codebase-memory-mcp | Read/write (lean-ctx only) | `EXECUTE`, `EXECUTE_SCORED` | executor | test-driven-development, software-developer, design-taste-frontend, impeccable, awesome-pr, tool-economy | `/opt/engine/agents/developer.md` |
+| **devops-engineer** | CI/CD, containerization, deploy, migrations, observability, rollback | lean-ctx, codebase-memory-mcp | Read/write (lean-ctx only) | `EXECUTE`, `EXECUTE_SCORED`, `REVIEW` | default | devops-expert, observability-and-instrumentation, diagram-design | `/opt/engine/agents/devops-engineer.md` |
+| **fixer** | Bounded, scoped fixes for well-defined tasks | lean-ctx, codebase-memory-mcp | Read/write (lean-ctx only) | `EXECUTE` | executor | systematic-debugging | `/opt/engine/agents/fixer.md` |
 
 ### Quality & Process Agents (read-only)
 
 | Agent | Role | Key MCPs | Access | Contract States | Model | Skills | File |
 |-------|------|----------|--------|----------------|-------|--------|------|
-| **quality-analyst** | Independent quality review (5-axis: correctness, readability, architecture, security, performance) | lean-ctx | Read-only | `REVIEW`, `REVIEW_SCORED` | default | qa-expert, security-expert, code-review-and-quality, impeccable | `/opt/engine/agents/quality-analyst.md` |
-| **security-engineer** | Independent security review - threat model, vulns, secrets, trust boundaries | lean-ctx | Read-only | `REVIEW`, `REVIEW_SCORED` | default | security-expert, code-review-and-quality | `/opt/engine/agents/security-engineer.md` |
+| **quality-analyst** | Independent quality review (5-axis: correctness, readability, architecture, security, performance) | lean-ctx, codebase-memory-mcp | Read-only | `REVIEW`, `REVIEW_SCORED` | default | qa-expert, security-expert, code-review-and-quality, impeccable | `/opt/engine/agents/quality-analyst.md` |
+| **security-engineer** | Independent security review - threat model, vulns, secrets, trust boundaries | lean-ctx, codebase-memory-mcp | Read-only | `REVIEW`, `REVIEW_SCORED` | default | security-expert, code-review-and-quality | `/opt/engine/agents/security-engineer.md` |
 | **scrum-master** | Process owner - guards the contract, state machine, and workflow; unblocks BLOCKED, DoD gate | lean-ctx | Read-only | `*` (all), `BLOCKED` | default | orchestration-template, audit-observability, adaptive-solver | `/opt/engine/agents/scrum-master.md` |
 | **learner** | Post-execution retro - extract lessons, gotchas, patterns | lean-ctx | Read-only | `REVIEW_SCORED`, `COMPLETE` | default | verification-before-completion | `/opt/engine/agents/learner.md` |
 
@@ -186,7 +186,7 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 
 | Agent | Role | Key MCPs | Access | Contract States | Model | Skills | File |
 |-------|------|----------|--------|----------------|-------|--------|------|
-| **explorer** | Fast codebase search / unknowns discovery | lean-ctx | Read-only | `*` (all) | default | (exploration) | `/opt/engine/agents/explorer.md` |
+| **explorer** | Fast codebase search / unknowns discovery | lean-ctx, codebase-memory-mcp | Read-only | `*` (all) | default | (exploration) | `/opt/engine/agents/explorer.md` |
 | **librarian** | External docs / library research | context7 | Read-only | `*` (all) | default | (research) | `/opt/engine/agents/librarian.md` |
 | **council** | Multi-model consensus + cross-model arbitration | lean-ctx | Read-only | `*` (all) | default | (multi-LLM consensus) | `/opt/engine/agents/council.md` |
 | **observer** | Visual analysis - images, PDFs, diagrams | lean-ctx | Read-only | `*` (all) | default | (visual analysis), impeccable, diagram-design | `/opt/engine/agents/observer.md` |

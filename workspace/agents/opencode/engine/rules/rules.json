@@ -271,7 +271,19 @@
       "enabled": true,
       "protected_paths": [".leankg/", ".codesearch.db/", ".ck/", ".mv2", "docs/adr/", "memos/"],
       "mutating_tool_tokens": ["manage_adr", "upsert", "delete", "remove", "remember", "forget", "save", "index", "ingest"],
-      "mutating_allowed_states": ["PLAN", "PLAN_SCORED", "EXECUTE", "EXECUTE_SCORED", "REVIEW", "REVIEW_SCORED"]
+      "mutating_allowed_states": ["PLAN", "PLAN_SCORED", "EXECUTE", "EXECUTE_SCORED", "REVIEW", "REVIEW_SCORED"],
+      "routing": {
+        "exact_text": "rg via ctx_shell CLI",
+        "ast_pattern": "ast-grep via ctx_shell CLI, never an MCP server",
+        "code_graph": {
+          "tool": "codebase-memory-mcp",
+          "advisory_only": true,
+          "verify_with": "lean-ctx ctx_read"
+        },
+        "live_index": "lean-ctx",
+        "external_docs": "context7",
+        "mandatory_pre_edit_gate": "ctx_impact"
+      }
     },
     "require_guard_heartbeat": false,
     "retry_total_attempt_cap": 6,

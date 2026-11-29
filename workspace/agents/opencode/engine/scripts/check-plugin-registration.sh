@@ -3,7 +3,10 @@
 # in the live config, that its conventional entrypoints are present and
 # parseable, and (for the cbmcp plugin) whether the heartbeats (cbmcp_armed
 # and cbmcp_tools_verified) landed in the session audit ledger. Heartbeats
-# are informational and never turn a registered plugin into a boot failure.
+# are informational and never turn a registered plugin into a boot failure:
+# a registered plugin with no armed marker reports the distinct status
+# registered_heartbeat_missing (rc stays 0); with no ledger at all the scan
+# is skipped with a notice and the status stays registered.
 # Read-only: agents must never edit opencode.json directly.
 #
 # Default plugin is the workflow guard. Pass the plugin directory as the
@@ -69,7 +72,11 @@ elif [[ "$registered" != true ]]; then status="not_registered"; rc=1
 elif [[ "$files_ok" != true ]]; then status="files_missing"; rc=1
 elif [[ "$node_available" != true && "$syntax_checked" != true ]]; then status="syntax_unverified"; syntax_ok=false; rc=1
 elif [[ "$syntax_ok" != true ]]; then status="syntax_invalid"; rc=1
-else status="registered"; rc=0; fi
+else status="registered"; rc=0
+  # Registered but no armed heartbeat in the ledger: distinct visible
+  # status, informational only; rc stays 0 in every heartbeat branch.
+  if [[ "$heartbeat" == "absent" ]]; then status="registered_heartbeat_missing"; fi
+fi
 printf '{"config":"%s","config_found":%s,"plugin":"%s","registered":%s,"files_ok":%s,"syntax_ok":%s,"syntax_checked":%s,"node_available":%s,"heartbeat":"%s","tools_verified":"%s","status":"%s"}\n' \
   "$CONFIG" "$config_found" "$PLUGIN" "$registered" "$files_ok" "$syntax_ok" "$syntax_checked" "$node_available" "$heartbeat" "$tools_verified" "$status"
 exit "$rc"

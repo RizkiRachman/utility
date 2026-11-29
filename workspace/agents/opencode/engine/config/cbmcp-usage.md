@@ -16,7 +16,7 @@ Upstream: DeusData/codebase-memory-mcp, version pinned in `agents/opencode/pre-i
 
 ## Tool routing
 
-The container runs three retrieval layers. Pick one per question:
+Retrieval in this container. Pick one layer per question:
 
 | Question | Use |
 |---|---|
@@ -24,6 +24,7 @@ The container runs three retrieval layers. Pick one per question:
 | Callers/callees/blast radius in repositories indexed by the graph | `codebase-memory-mcp` (`trace_path`, `detect_changes`) |
 | Exact symbol, callers, blast radius inside the engine workspace | lean-ctx (`ctx_search action=symbol`, `ctx_callgraph`) - live index, always current |
 | Syntax-shaped pattern search | ast-grep CLI - runs on the tree, no index |
+| Plain keyword or exact text search across the tree | rg CLI - raw text match, no index |
 | Library/framework API questions | context7 |
 
 Graph answers are advisory: verify against source with lean-ctx reads before editing. The graph is an index; a clean coverage check is not proof of completeness.
@@ -38,7 +39,7 @@ Graph answers are advisory: verify against source with lean-ctx reads before edi
 ## Boot expectations
 
 - The boot preflight (`scripts/boot/mcp-check.sh`) lists `codebase-memory-mcp` among the built-in servers and fails the boot (strict mode is the default) when its handshake dies.
-- `check-plugin-registration.sh` verifies the cbmcp plugin directory is registered in `plugins[]` and that a `cbmcp_armed` heartbeat lands in `session/tool-audit.jsonl` after the first tool action.
+- `check-plugin-registration.sh` verifies the cbmcp plugin directory is registered in `plugins[]` and reports the heartbeat markers: `cbmcp_armed` is written at setup time (plugin armed), `cbmcp_tools_verified` once the first tool action ran. A ledger without `cbmcp_armed` surfaces as the distinct `registered_heartbeat_missing` status (informational, rc 0); with no ledger at all the scan is skipped with a notice and the status stays `registered`.
 - A missing binary at `/usr/local/bin/codebase-memory-mcp` produces an entrypoint warning before OpenCode starts.
 
 ## Embeddings

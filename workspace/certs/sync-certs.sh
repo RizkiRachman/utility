@@ -67,7 +67,7 @@ if [ "$(parent_certs)" -eq 0 ]; then
 fi
 
 # MIRROR: exact parent set into each target; stale target certs are removed.
-for d in "$REPO_ROOT/agents/opencode/certs" "$REPO_ROOT/agents/openui/app/certs"; do
+for d in "$REPO_ROOT/agents/opencode/certs"; do
   [ -d "$d" ] || mkdir -p "$d"
   _removed=0
   for _crt in "$d"/*.crt; do

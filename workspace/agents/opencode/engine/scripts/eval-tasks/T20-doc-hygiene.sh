@@ -13,6 +13,7 @@ ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL 
 # this file too, so the literals may not appear contiguously in test sources.
 FK='falkor''db'
 RG='r''ag'
+OUI='open''ui'
 FK_SVC="^  ${FK}:"
 RG_UP='RA''G_EMBEDDINGS'
 RAG_PAT="${RG}_search|${RG}_index|${RG}_status|${RG}_get|${RG_UP}|/opt/${RG}|${RG}-memo|${RG}-reindex|${RG} MCP"
@@ -35,9 +36,9 @@ ok "mcp servers configured" "$mcps" "4"
 for srv in context7 fetch lean-ctx codebase-memory-mcp; do
   grep -q "$srv" "$ROOT/README.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL mcp name in root README: $srv"; }
 done
-gone=$(jq -r --arg fk "$FK" --arg rg "$RG" '.mcp.servers | has($fk) or has($rg) or has("openui") or has("cocoindex-code")' "$ROOT/config/opencode.json" 2>/dev/null)
+gone=$(jq -r --arg fk "$FK" --arg rg "$RG" --arg oui "$OUI" '.mcp.servers | has($fk) or has($rg) or has($oui) or has("cocoindex-code")' "$ROOT/config/opencode.json" 2>/dev/null)
 ok "removed servers stay unregistered" "$gone" "false"
-tpl_gone=$(jq -r --arg fk "$FK" --arg rg "$RG" '.mcp.servers | has($fk) or has($rg) or has("openui") or has("cocoindex-code")' "$ROOT/engine/opencode.json.template" 2>/dev/null)
+tpl_gone=$(jq -r --arg fk "$FK" --arg rg "$RG" --arg oui "$OUI" '.mcp.servers | has($fk) or has($rg) or has($oui) or has("cocoindex-code")' "$ROOT/engine/opencode.json.template" 2>/dev/null)
 ok "template matches server set" "$tpl_gone" "false"
 
 # 3. Freshness markers (tip 35334f4).
@@ -81,6 +82,15 @@ ok "no graph pipe references in shipped docs" "$pipe_hits" "0"
 # 10. Binary pins stay in versions.lock.
 grep -q '^ast-grep=' "$ROOT/pre-install/versions.lock" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ast-grep pin missing in versions.lock"; }
 grep -q '^codebase-memory-mcp=' "$ROOT/pre-install/versions.lock" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL codebase-memory-mcp pin missing in versions.lock"; }
+
+
+# 11. The removed UI agent stays removed repo-wide. The sweep root is the
+#     REPO root, not $ROOT (which is .../workspace/agents/opencode and would
+#     miss workspace/certs/*). The literal is fragment-assembled so this
+#     sweep does not self-trigger.
+REPO="$(cd "$ROOT/../../.." && pwd)"
+oui_hits=$(grep -rniI "$OUI" "$REPO" --exclude-dir=.git --exclude-dir=session --exclude-dir=.session --exclude-dir=sandbox --exclude-dir=node_modules 2>/dev/null | wc -l | tr -d ' ')
+ok "removed UI agent stays removed repo-wide" "$oui_hits" "0"
 
 echo "T20 doc hygiene: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

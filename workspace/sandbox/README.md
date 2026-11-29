@@ -115,7 +115,7 @@ port=$((4100 + $(printf '%s' "$slug" | cksum | cut -d' ' -f1) % 900))
 echo "port $port"
 ```
 
-Range 4100-4999 stays clear of OpenCode (4096), OpenUI (3000), and Gitea (3300).
+Range 4100-4999 stays clear of OpenCode (4096) and Gitea (3300).
 
 ## What is tracked
 

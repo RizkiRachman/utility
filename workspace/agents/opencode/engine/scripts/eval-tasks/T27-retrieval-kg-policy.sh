@@ -61,5 +61,14 @@ printf '{' > "$D/pc/contract.json"
 bash "$P" --file "$D/pc/contract.json" --restore >/dev/null 2>&1
 ck "restored state" "$(jq -r '.state' "$D/pc/contract.json")" INIT
 
+# Routing policy (AC-2, declarative structure only): the graph stays
+# advisory and ctx_impact stays the mandatory pre-edit gate. No runtime
+# router is added; these asserts pin the policy shape.
+R="$ENGINE/rules/rules.json"
+ck "routing is object" "$(jq -r '.enforcement.retrieval_and_kg_policy.routing | type' "$R")" object
+ck "routing mandatory pre-edit gate" "$(jq -r '.enforcement.retrieval_and_kg_policy.routing.mandatory_pre_edit_gate' "$R")" ctx_impact
+ck "code graph advisory only" "$(jq -r '.enforcement.retrieval_and_kg_policy.routing.code_graph.advisory_only' "$R")" true
+ck "mutating tool tokens length 9" "$(jq '.enforcement.retrieval_and_kg_policy.mutating_tool_tokens | length' "$R")" 9
+
 echo "T27 retrieval/KG policy: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]
