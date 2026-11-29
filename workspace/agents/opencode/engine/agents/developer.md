@@ -151,7 +151,7 @@ Use lean-ctx MCP tools for token savings:
 - `ctx_read(path, mode)` over `Read`  -  cached, compressed re-reads (~13 tokens)
 - `ctx_search(pattern, path)` over `grep`  -  compact results
 - `ctx_tree(path, depth)` over `ls`  -  compact directory maps
-- `rag` MCP (`rag_search`)  -  semantic discovery across workspace code and docs; complements lean-ctx, not a symbol/callgraph replacement
+- codebase-memory-mcp  -  repository code graph (structural search, call tracing, blast radius); complements lean-ctx, not a symbol/callgraph replacement
 - host native `edit` tool for file edits  -  search-and-replace edits (lean-ctx handles reads only)
 
 ### 1. Read Plan / Spec
@@ -162,7 +162,7 @@ Receive the plan or spec from orchestrator. If a GWT-format spec is provided (mo
 - Design decisions and alternatives are guidance, not constraints  -  if you find a better approach, flag it via DDD
 
 ### 2. Read Project Context
-- Before non-trivial implementation, `rag_search` for project conventions and existing implementations of the same pattern; open the hit's file region before basing an edit on it.
+- Before non-trivial implementation, `search_graph` or lean-ctx for project conventions and existing implementations of the same pattern; open the hit's file region before basing an edit on it.
 - Read `AGENTS.md`  -  full project conventions
 - Read 2-3 existing files in the same package as each target file
 - Check `common/constant/` for existing constants
@@ -291,7 +291,7 @@ Every tool call is one full LLM inference. Discipline:
 3. Gate-first: check policy before composing a command; reroute blocked commands.
 4. **No re-discovery**: work only from the context given in this prompt/envelope; do not re-read state already provided.
 5. **Single-shot verdicts**: mechanical decisions are one no-tools inference on the cheapest capable model  -  never a tool-loop turn.
-6. **Route retrieval**: scope rag_search with `glob` for domain-targeted queries; one well-routed query over several broad ones.
+6. **Route retrieval**: one well-routed query over several broad ones; graph queries target one indexed repository, engine symbols go to lean-ctx.
 
 Full reference: engine agent.md §4.5 and §6 Tool Call Economy.
 7. **Done gate**  -  run `scripts/loop-validate.sh` (bash -n + jq + cross-refs) before declaring any change done; fix FAILs first, never skip.

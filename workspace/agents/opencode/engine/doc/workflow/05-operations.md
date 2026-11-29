@@ -241,12 +241,12 @@ bash scripts/metrics-aggregator.sh --mode quality               # Quality metric
 **`scripts/mcp-retry.sh`** - Auto-retry with configurable backoff strategies for MCP failures. Supports exponential, linear, and fibonacci backoff modes with configurable base delay (default 1s), max delay (default 30s), and max retries (default 3). Includes jitter for thundering herd prevention and circuit breaker state tracking.
 
 ```bash
-bash scripts/mcp-retry.sh --cmd "rag_status"         # Retry a command
+bash scripts/mcp-retry.sh --cmd "codebase-memory-mcp_index_status"   # Retry a command
 bash scripts/mcp-retry.sh --cmd "curl $URL" --backoff linear    # Linear backoff
 bash scripts/mcp-retry.sh --cmd "mcp-health.sh" --max-retries 5 # Increase retry limit
 ```
 
-**`scripts/mcp-health.sh`** - MCP server health checks. Tests connectivity to lean-ctx, rag, sumopod API, and other MCP endpoints. Supports single-check and continuous monitoring modes. Returns pass/fail with response time and error details. Results are persisted to `session/health-record.md` for historical trend analysis.
+**`scripts/mcp-health.sh`** - MCP server health checks. Tests connectivity to lean-ctx, codebase-memory-mcp, sumopod API, and other MCP endpoints. Supports single-check and continuous monitoring modes. Returns pass/fail with response time and error details. Results are persisted to `session/health-record.md` for historical trend analysis.
 
 ```bash
 bash scripts/mcp-health.sh                                      # Single check all endpoints

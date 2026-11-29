@@ -35,13 +35,11 @@ flowchart TB
 
     subgraph RUN["runtime container"]
         direction TB
-        R1["opencode engine<br/>17 agents / 46 skills"]
+        R1["opencode engine<br/>17 agents / 47 skills"]
         R1 --> R2["lean-ctx"]
         R1 --> R3["context7"]
-        R1 --> R4["rag"]
+        R1 --> R4["codebase-memory-mcp<br/>code graph"]
         R1 --> R5["firecrawl plugin"]
-        R1 --> EV["governance-event.sh<br/>spool per transition"]
-        EV -.-> FK["falkordb<br/>governance graph"]
     end
 
     P5 --> S1

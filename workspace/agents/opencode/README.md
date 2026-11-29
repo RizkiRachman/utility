@@ -1,17 +1,17 @@
 <!-- omit from toc -->
 # opencode
 
-Self-hosted OpenCode v2 stack in Docker: workflow-state-engine, lean-ctx, five MCP servers, offline-ready.
+Self-hosted OpenCode v2 stack in Docker: workflow-state-engine, lean-ctx, four MCP servers, offline-ready.
 
 <p>
   <img alt="opencode: 2.2.5" src="https://img.shields.io/badge/opencode-2.2.5-111111">
   <img alt="lean-ctx: 3.12.0" src="https://img.shields.io/badge/lean--ctx-3.12.0-8B5CF6">
-  <img alt="MCP servers: five" src="https://img.shields.io/badge/MCP%20servers-5-2d3142">
+  <img alt="MCP servers: four" src="https://img.shields.io/badge/MCP%20servers-4-2d3142">
   <img alt="status: beta" src="https://img.shields.io/badge/status-beta-orange">
   <img alt="validate workflow" src="https://github.com/RizkiRachman/utility/actions/workflows/validate.yml/badge.svg">
 </p>
 
-This folder packages OpenCode v2 (`@opencode/cli`, npm `anomalyco/opencode`) as a reproducible Docker stack: the workflow-state-engine (17 agents, 46 skills, contract-driven scoring; counts pinned to `engine/agents/`, `engine/skills/`, and `config/opencode.json`), lean-ctx as the mandatory access layer, and five MCP servers: lean-ctx, Context7, fetch, rag, and FalkorDB (docker-backed, optional; it also stores the governance event graph). The image is pre-populated from an offline package store, so builds need no network after the first pull. Versions are resolved once at populate time and recorded in `agents/opencode/pre-install/versions.lock`; that manifest is the lockfile, and an env var such as `OPENCODE_VERSION` is the deliberate pin. OpenCode v2 is early software, so this runs as a **beta experience**. The engine itself is documented in [engine/README.md](engine/README.md).
+This folder packages OpenCode v2 (`@opencode/cli`, npm `anomalyco/opencode`) as a reproducible Docker stack: the workflow-state-engine (17 agents, 47 skills, contract-driven scoring; counts pinned to `engine/agents/`, `engine/skills/`, and `config/opencode.json`), lean-ctx as the mandatory access layer, and four MCP servers: lean-ctx, Context7, fetch, and codebase-memory-mcp (baked code-graph server for structural search, call tracing, and blast radius). The image is pre-populated from an offline package store, so builds need no network after the first pull. Versions are resolved once at populate time and recorded in `agents/opencode/pre-install/versions.lock`; that manifest is the lockfile, and an env var such as `OPENCODE_VERSION` is the deliberate pin. OpenCode v2 is early software, so this runs as a **beta experience**. The engine itself is documented in [engine/README.md](engine/README.md).
 
 ## Table of Contents
 
@@ -77,9 +77,6 @@ Compose file: [`docker-compose.example.yaml`](../../../docker-compose.example.ya
 | `SUMOPOD_BASE_MODEL_NAME` | No | `glm-5.3-flash` | Primary model display name |
 | `CONTEXT7_API_KEY` | Yes | `REPLACE_ME` | Context7 docs MCP key |
 | `FIRECRAWL_API_KEY` | No | (unset) | Firecrawl key; developer search works keyless, alexandria + firecrawl-cli skills need it |
-| `RAG_EMBEDDINGS_URL` | No | (empty) | OpenAI-compatible `/v1/embeddings` endpoint for the rag server; all three `RAG_EMBEDDINGS_*` set switches it to remote embeddings |
-| `RAG_EMBEDDINGS_MODEL` | No | (empty) | Embeddings model id at the endpoint above |
-| `RAG_EMBEDDINGS_KEY` | No | (empty) | Bearer key for the embeddings endpoint |
 | `OPENCODE_AUTH_REQUIRED` | No | `true` | Fail boot when `OPENCODE_API_KEY` is missing |
 | `OPENCODE_CONFIG` | No | `/home/node/.config/opencode/opencode.json` | Config path inside the container |
 | `MCP_CHECK_ENABLED` | No | `true` | Boot-time MCP readiness preflight |
@@ -104,7 +101,7 @@ Compose file: [`docker-compose.example.yaml`](../../../docker-compose.example.ya
 
 Version resolution happens at populate time, not at build: `populate-preinstall.sh` asks the registry for the current version of each package, writes the result to `agents/opencode/pre-install/versions.lock`, and the Dockerfile consumes the store globs. A resolver failure warns and falls back to the previous pin. To pin deliberately, pass the env var (for example `OPENCODE_VERSION: "2.3.0"` in the compose build args).
 
-Config files: `config/opencode.json` (V2-native schema: `agents`, `permissions` (incl. a `firecrawl_alexandria` ask entry), `plugins` (vendored `/opt/engine/plugins/opencode-firecrawl`), `mcp.servers` + `disabled`, `providers.package`, `instructions` (loads `/opt/engine/agent.md` plus `opencode/config/rag-usage.md`, which tells agents to search the rag index before writing code), `update`, `compaction.keep.tokens`; mounted read-only).
+Config files: `config/opencode.json` (V2-native schema: `agents`, `permissions` (incl. a `firecrawl_alexandria` ask entry), `plugins` (vendored `/opt/engine/plugins/opencode-firecrawl`, `opencode-workflow-guard`, `opencode-cbmcp`), `mcp.servers` + `disabled`, `providers.package`, `instructions` (loads `/opt/engine/agent.md` plus `opencode/config/cbmcp-usage.md`, the code-graph usage guide), `update`, `compaction.keep.tokens`; mounted read-only).
 
 ## Model Policy
 
@@ -131,7 +128,7 @@ Reviewers never share the executor's model (glm-5.3-flash). If hy4-flash is unav
 | `127.0.0.1:4096` | `4096` | OpenCode web UI (serve); loopback only |
 | `./workspace` | `/home/node/workspace` | Working tree mounted into the container (repo compose) |
 | `config/opencode.json` | `/home/node/.config/opencode/opencode.json` | Read-only bind mount; restart to apply edits |
-| `opencode-data` (named volume) | `/home/node/.local/share/opencode` | Auth, session store, lean-ctx knowledge store, rag index |
+| `opencode-data` (named volume) | `/home/node/.local/share/opencode` | Auth, session store, lean-ctx knowledge store, codebase-memory-mcp graph index |
 | `../../pre-installer/` (workspace root) | build context `preinstall` | Offline package store, consumed at build time |
 
 ## Socket Proxy Overlay
@@ -157,17 +154,16 @@ Compose v2.24+ is required for the `!override` volumes tag that drops the direct
 
 ## MCP Servers
 
-Five servers are defined in `config/opencode.json`; every baked server must answer the boot preflight or the container fails to start.
+Four servers are defined in `config/opencode.json`; every baked server must answer the boot preflight or the container fails to start.
 
 | Server | Command | Purpose |
 |---|---|---|
 | `lean-ctx` | `lean-ctx` | Compressed reads/search/shell, code intelligence, knowledge and session persistence |
 | `context7` | `context7-mcp` | Up-to-date library docs lookups; needs `CONTEXT7_API_KEY` |
 | `fetch` | `mcp-server-fetch` | Keyless single-page HTTP GET with readability extraction (deps baked at build) |
-| `rag` | `node /opt/rag/server.js` | Workspace retrieval over SQLite FTS5 + vectors: `rag_search`, `rag_index`, `rag_status`, `rag_get`; java-aware method-boundary chunking with `package > class > method` headings; offline hashed-vector embeddings, optional remote endpoint via `RAG_EMBEDDINGS_*`; agents get usage rules from the `opencode/config/rag-usage.md` instructions entry |
-| `falkordb` | `docker run -i --rm --network utility_default ... kg-mcpserver:local` | Governance fact graph over FalkorDB (OpenCypher): `query_graph`, graph create/delete, schema listing. Setup in [ai/mcp/falkordb/](../../ai/mcp/falkordb/README.md): `docker compose up -d` (health-gated, restart policy, data under `/home/node/workspace/kg-data`); warn-only at boot until the DB runs |
+| `codebase-memory-mcp` | `/usr/local/bin/codebase-memory-mcp` | Code graph over indexed repositories (SQLite, stdio): structural/BM25/semantic search (`search_graph`), call tracing (`trace_path`), diff blast radius (`detect_changes`), read-only Cypher (`query_graph`), ADRs (`manage_adr`); storage under `~/.cache/codebase-memory-mcp/`; agents get usage rules from the `opencode/config/cbmcp-usage.md` instructions entry |
 
-`@firecrawl/opencode` ships as a **plugin**, not an MCP server (FalkorDB holds the fifth MCP seat): vendored at `engine/plugins/opencode-firecrawl`, keyless `firecrawl_developer_search`, ask-gated `firecrawl_alexandria`, keyed scrape/crawl through `firecrawl-cli`.
+`@firecrawl/opencode` ships as a **plugin**, not an MCP server (codebase-memory-mcp completes the four-server set): vendored at `engine/plugins/opencode-firecrawl`, keyless `firecrawl_developer_search`, ask-gated `firecrawl_alexandria`, keyed scrape/crawl through `firecrawl-cli`.
 
 CLI tools baked beside the MCP servers: `ast-grep` (structural AST pattern search for code-shape questions; installed from the offline store, pinned in `pre-install/versions.lock`, allowed through the baked lean-ctx shell allowlist) and `firecrawl-cli` (keyed scrape/crawl companion of the plugin).
 
@@ -181,12 +177,12 @@ flowchart LR
     LC["lean-ctx<br/>reads, search, shell,<br/>knowledge, sessions"]
     C7["context7<br/>library docs API"]
     FE["fetch<br/>keyless HTTP GET"]
-    RG["rag<br/>FTS5 + vectors<br/>workspace index"]
+    CB["codebase-memory-mcp<br/>code graph<br/>trace + blast radius"]
     FC["firecrawl plugin<br/>developer search"]
     OC --> LC
     OC --> C7
     OC --> FE
-    OC --> RG
+    OC --> CB
     OC --- FC
 ```
 
@@ -220,7 +216,7 @@ The workspace-root `pre-installer/` store holds apt `.deb` files, pip wheels, np
 | lean-ctx | [GitHub release](https://github.com/yvgude/lean-ctx), resolved at populate |
 | Context7 MCP | npm, `@upstash/context7-mcp` |
 | Fetch MCP | PyPI, `mcp-server-fetch` (with the MCP Python SDK) |
-| rag | in-tree at [rag/](rag/), zero npm dependencies, `node /opt/rag/server.js` |
+| codebase-memory-mcp | GitHub release (DeusData/codebase-memory-mcp), `-portable` static binary, resolved at populate |
 | @firecrawl/opencode | `1.4.0` (ISC, first-party), vendored at `engine/plugins/opencode-firecrawl` ([upstream](https://github.com/firecrawl/opencode-firecrawl)) |
 | firecrawl-cli | npm, binary `firecrawl` |
 
@@ -235,14 +231,9 @@ opencode/
 ├── Dockerfile                   # Image build; consumes the preinstall context
 ├── entrypoint.sh                # Boot chain: auth -> MCP preflight -> serve
 ├── docker-compose.example.yaml  # opencode + preinstall + scheduler services
-├── rag/                         # RAG MCP server (zero npm dependencies)
-│   ├── server.js                # CLI + MCP stdio; SQLite FTS5 + vectors
-│   ├── README.md
-│   ├── test.sh                  # 10-case suite (CLI, Java chunking, MCP, remote embeddings)
-│   └── test/                    # corpus fixtures, embeddings stub, MCP checks
 ├── populate-preinstall.sh       # Offline-store bootstrap (fills workspace-root pre-installer/)
 ├── .env.template                # Copy to repository-root .env
-├── config/                      # opencode.json (V2-native, 5 MCP servers), rag-usage.md agent guidance, lean-ctx-config.toml (baked gate-script allowlist)
+├── config/                      # opencode.json (V2-native, 4 MCP servers), cbmcp-usage.md agent guidance, lean-ctx-config.toml (baked gate-script allowlist)
 ├── certs/                       # TLS certs mirror (synced from workspace-root certs/)
 ├── pre-install/                 # versions.lock + .gitkeep only (store at workspace-root pre-installer/)
 ├── session/                     # Live orchestration contract + state log (gitignored)
@@ -250,7 +241,7 @@ opencode/
 └── engine/                      # Workflow-state-engine -> copied to /opt/engine
     ├── agent.md                 # Orchestrator instructions (instructions[0])
     ├── agents/                  # 17 agent instruction files
-    ├── skills/                  # 46 skill directories
+    ├── skills/                  # 47 skill directories
     ├── commands/                # 1 slash command (impeccable)
     ├── rules/                   # rules.json + rules.schema.json
     ├── contract/                # Contract templates + JSON Schema
@@ -258,7 +249,7 @@ opencode/
     ├── usage/                   # 3 tool guides (lean-ctx, context7, opencode)
     ├── doc/                     # Workflow + health-check docs
     ├── templates/               # judge-prompt.md
-    └── opencode.json.template   # Config template (V2-native shape, same 5 MCP servers)
+    └── opencode.json.template   # Config template (V2-native shape, same 4 MCP servers)
 ```
 
 CI lives at the repository root: [.github/workflows/validate.yml](../../../.github/workflows/validate.yml) runs JSON validity, a `bash -n` sweep, cross-reference and doc style gates, and contract scoring on every push.
@@ -285,18 +276,18 @@ flowchart TB
         subgraph ENGINE["Workflow State Engine (/opt/engine)"]
             CANON["agent.md<br/>Canonical operating rules"]
             ROLES["17 Specialized Agents<br/>(orchestrator, developer, architect, etc.)"]
-            SKILLS["46 Curated Skills<br/>(TDD, lean-ctx, debugging, UI, etc.)"]
+            SKILLS["47 Curated Skills<br/>(TDD, lean-ctx, debugging, UI, etc.)"]
             GATE["Contract and Scoring Engine<br/>Tier 1 Rules + Tier 2 LLM Judge (Score >= 70)"]
             CANON --- ROLES
             ROLES --- SKILLS
             ROLES --- GATE
         end
 
-        subgraph MCPS["5 Registered MCP Servers"]
+        subgraph MCPS["4 Registered MCP Servers"]
             MCP1["lean-ctx (Code intelligence and callgraphs)"]
             MCP2["context7 (Official library doc lookups)"]
             MCP3["fetch (Web retrieval and readability)"]
-            MCP4["rag (Local SQLite FTS5 + hashed vectors)"]
+            MCP4["codebase-memory-mcp (SQLite code graph, trace + blast radius)"]
         end
 
         SERVE <--> ENGINE
@@ -328,7 +319,7 @@ flowchart LR
 
 | Container | Role |
 |---|---|
-| `opencode` | The product: OpenCode serve, Workflow State Engine (17 agents, 46 skills), lean-ctx, and five MCP servers |
+| `opencode` | The product: OpenCode serve, Workflow State Engine (17 agents, 47 skills), lean-ctx, and four MCP servers |
 | `opencode-scheduler` | Daily maintenance: runs drift detection between persisted engine state and workspace files |
 | `opencode-maintenance` | Daily maintenance: runs session snapshot cleanup and self-healing validation |
 | `opencode-preinstall` | Build helper: populates the offline package store used as Docker build context |
@@ -343,9 +334,9 @@ entrypoint.sh boot chain:
   4. launch probe: serve, then web, then bare serve
 
 opencode serve attaches to:
-  - MCP servers: lean-ctx, context7, fetch, rag, falkordb
+  - MCP servers: lean-ctx, context7, fetch, codebase-memory-mcp
   - Firecrawl plugin: keyless developer search, alexandria ask-gated
-  - workflow-state-engine: 17 agents, 46 skills, session/, sandbox/
+  - workflow-state-engine: 17 agents, 47 skills, session/, sandbox/
 ```
 
 ### Workflow State Engine
@@ -358,7 +349,7 @@ The engine at `engine/` manages agent coordination through contract gates and fo
   - *Tier 1 (Rules)*: Starts at 100 points with deterministic deductions (-40 for permission violations, -40 for unacknowledged high blast radius, -15 for schema errors, -15 for writing order violations, -15 for missing required fields).
   - *Tier 2 (Judge)*: Evaluates requirements fulfillment (40%), governance compliance (30%), completeness (20%), and edge cases (10%).
   - *Verdicts*: Score >= 70 passes; 50 to 69 triggers retry with feedback (up to 3 attempts); below 50 blocks.
-- **Governance event pipe**: every successful state transition emits an event (`engine/scripts/governance-event.sh`), and the spool drains into FalkorDB as `(Task)-[:TRANSITION]->(State)` edges (`engine/scripts/governance-graph-ingest.sh`); best-effort and idempotent.
+- **Code graph MCP**: the baked `codebase-memory-mcp` server indexes repositories into a SQLite graph for structural search, call tracing, and blast-radius analysis; best-effort and local-first.
 - **Atomic lock release**: contract and loop-state mutations serialize through file locks; release moves the lockdir out of the namespace with one rename, so no waiter can observe a half-released lock.
 - **Contention tolerance**: concurrent eval sections (T5, T23) allow `RACE_TOLERANCE_PCT` percent (default 10) of lost lock events before failing, so per-machine scheduling differences do not flake CI.
 - **17 Agent Personas** ([`engine/agents/`](engine/agents)):
@@ -367,7 +358,7 @@ The engine at `engine/` manages agent coordination through contract gates and fo
   - *Implementation*: `developer` (plan execution and coding), `fixer` (bounded quick patches), `devops-engineer` (CI/CD, containers, infrastructure).
   - *Quality, Security and Consensus*: `quality-analyst` (code quality and test verification), `security-engineer` (threat modeling and security reviews), `scrum-master` (process and state machine guard), `council` (multi-model consensus for high-stakes decisions).
   - *Research and Memory*: `explorer` (codebase discovery), `librarian` (external documentation), `observer` (visuals and diagrams), `learner` (post-task pattern capture).
-- **46 Curated Skills** ([`engine/skills/`](engine/skills)):
+- **47 Curated Skills** ([`engine/skills/`](engine/skills)):
   - *Engineering discipline*: `test-driven-development`, `systematic-debugging`, `spec-driven-development`, `simplify`, `doubt-driven-development`, `java-developer`, `software-developer`.
   - *Context and efficiency*: `lean-ctx`, `token-optimize`, `tool-economy`, `context-standards`.
   - *Design and user interface*: `diagram-design`, `drawio-animation`, `banner-design`, `ui-styling`, `ui-ux-pro-max`, `impeccable`, `slides`.
@@ -380,10 +371,9 @@ Different questions route to specific search layers ([`docs/semantic-index-routi
 | Layer | Tool | Scope | Purpose |
 |---|---|---|---|
 | `lean-ctx` | `ctx_search`, `ctx_callgraph` | AST code graph | Exact symbol definitions, caller hierarchies, and blast radius |
-| `rag` | `rag_search` | Workspace tree | Hybrid FTS5 BM25 and 256-bucket hashed vector search across docs and sessions |
+| `codebase-memory-mcp` | `search_graph`, `trace_path`, `detect_changes` | Indexed repositories | Structural, BM25, and semantic graph search; caller/callee tracing; diff blast radius |
 | `context7` | `context7-mcp` | External libraries | Real-time upstream library documentation lookups |
 | `fetch` | `mcp-server-fetch` | Web pages | Keyless single-page HTTP retrieval with Readability.js cleanup |
-| `falkordb` | `query_graph` | Governance event graph | OpenCypher queries over contract transition history |
 
 On every push, GitHub Actions validates the tree (JSON, shell syntax, cross-references, doc style, contract score) and repacks `workspace/agents/opencode/**` for agent consumption on Cloudflare Pages.
 
@@ -419,9 +409,8 @@ On every push, GitHub Actions validates the tree (JSON, shell syntax, cross-refe
 | Web UI unreachable, port already allocated | Host port 4096 is taken by another process | Change the host side of the `ports:` mapping in the compose file |
 | Config edits have no effect | `config/opencode.json` is mounted read-only | Restart the container after editing; the mount itself never changes |
 | `fetch` MCP fails to extract pages | Image predates the baked readabilipy dependencies; older builds installed them per request and needed network | Rebuild from this Dockerfile; the readability node modules are baked in |
-| Session state lost between restarts | Orchestration state lives in `session/` plus the lean-ctx knowledge store and rag index inside the `opencode-data` volume | Removing the volume removes the knowledge store, session store, and rag index; `session/contract.json` lives in the mounted workspace, so inspect both before wiping |
-| `rag_search` returns nothing | The index is empty or the server reads a different database than expected | Run `rag_index` (or `node /opt/rag/server.js index`), then check `rag_status`: it prints the db path, the indexed root, and a stale file count; make sure `RAG_DB` matches the path you expect |
-| rag embedding mode looks wrong | An index keeps the embedding mode it was built with; `rag_search` uses that mode, and switching `RAG_EMBEDDINGS_*` only takes hold on the next `rag_index` | Re-run `rag_index` after changing the env; `rag_status` prints `embedding_mode` and `dims` |
+| Session state lost between restarts | Orchestration state lives in `session/` plus the lean-ctx knowledge store inside the `opencode-data` volume | Removing the volume removes the knowledge store and session store; `session/contract.json` lives in the mounted workspace, so inspect both before wiping |
+| `codebase-memory-mcp` answers look stale | The repository changed heavily since the last index | Re-run `index_repository` (async for large repositories), confirm with `check_index_coverage`; the graph is an index, not the source of truth |
 
 ## Known Unknowns
 

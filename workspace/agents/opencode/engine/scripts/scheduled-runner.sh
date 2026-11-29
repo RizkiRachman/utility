@@ -53,7 +53,6 @@ TASK OPTIONS:
   archive       Archive old sessions
   heal          Self-healing contract validation retry
   watchdog      Monitor WATCH_PID via timeout-watchdog.sh
-  rag-reindex   Rebuild the rag workspace index
   recall-test   Prove ctx_knowledge writes and recalls a marker lesson
 
 EXAMPLES:
@@ -178,9 +177,6 @@ run_task() {
             else
                 bash scripts/timeout-watchdog.sh --watch "$WATCH_PID" ${WATCH_LABEL:+--label "$WATCH_LABEL"} || exit_code=1
             fi
-            ;;
-        rag-reindex)
-            node "${SCRIPT_DIR}/../rag/server.js" index || exit_code=1
             ;;
         recall-test)
             bash "${SCRIPT_DIR}/recall-test.sh" || exit_code=1

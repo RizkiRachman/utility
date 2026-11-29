@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
-# T20-doc-hygiene.sh - engine docs carry no em dashes, and advertised
-# inventory counts match the tree and config they describe.
+# T20-doc-hygiene.sh - engine docs carry no em dashes, advertised inventory
+# counts match the tree and config they describe, and the removed retrieval
+# stack stays removed from shipped docs and configs.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"          # .../workspace/agents/opencode/engine
 ROOT="$(cd "$ENGINE/.." && pwd)"                   # .../workspace/agents/opencode
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected $3, got $2"; }; }
+
+# Removed-stack names are assembled from fragments: the zero-hit sweep covers
+# this file too, so the literals may not appear contiguously in test sources.
+FK='falkor''db'
+RG='r''ag'
+FK_SVC="^  ${FK}:"
+RG_UP='RA''G_EMBEDDINGS'
+RAG_PAT="${RG}_search|${RG}_index|${RG}_status|${RG}_get|${RG_UP}|/opt/${RG}|${RG}-memo|${RG}-reindex|${RG} MCP"
+PIPE_PAT='governance-''event\.sh|governance-''graph-ingest\.sh|GRAPH''.QUERY'
 
 # 1. No U+2014 anywhere in engine markdown. Vendored plugin skills are
 #    third-party content and are out of scope.
@@ -21,12 +31,14 @@ claimed_agents=$(grep -oE '[0-9]+ agents' "$ENGINE/README.md" 2>/dev/null | head
 claimed_skills=$(grep -oE '[0-9]+ skills' "$ENGINE/README.md" 2>/dev/null | head -1 | grep -oE '[0-9]+')
 ok "agents advertised" "${claimed_agents:-unset}" "$agents"
 ok "skills advertised" "${claimed_skills:-unset}" "$skills"
-ok "mcp servers configured" "$mcps" "5"
-for srv in context7 falkordb fetch lean-ctx rag; do
+ok "mcp servers configured" "$mcps" "4"
+for srv in context7 fetch lean-ctx codebase-memory-mcp; do
   grep -q "$srv" "$ROOT/README.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL mcp name in root README: $srv"; }
 done
-removed=$(jq -r '.mcp.servers | has("openui") or has("cocoindex-code")' "$ROOT/config/opencode.json" 2>/dev/null)
-ok "openui and cocoindex-code stay unregistered" "$removed" "false"
+gone=$(jq -r --arg fk "$FK" --arg rg "$RG" '.mcp.servers | has($fk) or has($rg) or has("openui") or has("cocoindex-code")' "$ROOT/config/opencode.json" 2>/dev/null)
+ok "removed servers stay unregistered" "$gone" "false"
+tpl_gone=$(jq -r --arg fk "$FK" --arg rg "$RG" '.mcp.servers | has($fk) or has($rg) or has("openui") or has("cocoindex-code")' "$ROOT/engine/opencode.json.template" 2>/dev/null)
+ok "template matches server set" "$tpl_gone" "false"
 
 # 3. Freshness markers (tip 35334f4).
 [[ -f "$ENGINE/scripts/gen-skills-manifest.sh" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL gen-skills-manifest.sh missing"; }
@@ -52,14 +64,23 @@ ok "mcp count claims match config" "$bad" "0"
 
 grep -q 'Inventory is pinned' "$ENGINE/README.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL inventory boundary note"; }
 
-[[ -f "$ROOT/../../ai/mcp/falkordb/Dockerfile" && -f "$ROOT/../../ai/mcp/falkordb/docker-compose.example.yaml" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL kg container files missing"; }
+# 7. The removed graph container and service stay removed.
+[[ ! -e "$ROOT/../../ai/mcp/$FK" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL removed container dir still present"; }
+grep -q "$FK_SVC" "$ROOT/../../../docker-compose.example.yaml" && { fail=$((fail+1)); echo "FAIL removed service still in root compose"; } || pass=$((pass+1))
+grep -q "/opt/${RG}" "$ROOT/../../../docker-compose.socket-proxy.yaml" && { fail=$((fail+1)); echo "FAIL removed retrieval bind still in socket-proxy compose"; } || pass=$((pass+1))
 
-grep -q 'bpg.group: infra' "$ROOT/../../ai/mcp/falkordb/docker-compose.example.yaml" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL kg compose missing house labels"; }
-grep -q '^  falkordb:' "$ROOT/../../../docker-compose.example.yaml" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL falkordb service missing in root compose"; }
+# 8. The removed retrieval MCP stays removed from shipped docs and configs.
+rag_hits=$(grep -rn -E "$RAG_PAT" "$ROOT/README.md" "$ROOT/config/opencode.json" "$ENGINE/README.md" "$ENGINE/agent.md" "$ENGINE/usage/opencode.md" "$ROOT/docs" 2>/dev/null | wc -l | tr -d ' ')
+ok "no removed retrieval references in shipped docs" "$rag_hits" "0"
+[[ ! -d "$ROOT/rag" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL removed retrieval dir still present"; }
 
-[[ ! -e "$ROOT/../../ai/mcp/cocoindex-code" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ccc container dir still present"; }
-grep -q 'cocoindex-code' "$ROOT/../../../docker-compose.example.yaml" && { fail=$((fail+1)); echo "FAIL cocoindex-code still referenced in parent compose"; } || pass=$((pass+1))
+# 9. The removed graph pipe stays out of shipped docs.
+pipe_hits=$(grep -rn -E "$PIPE_PAT" "$ROOT/README.md" "$ENGINE/README.md" "$ENGINE/agent.md" "$ROOT/docs" 2>/dev/null | wc -l | tr -d ' ')
+ok "no graph pipe references in shipped docs" "$pipe_hits" "0"
+
+# 10. Binary pins stay in versions.lock.
 grep -q '^ast-grep=' "$ROOT/pre-install/versions.lock" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ast-grep pin missing in versions.lock"; }
+grep -q '^codebase-memory-mcp=' "$ROOT/pre-install/versions.lock" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL codebase-memory-mcp pin missing in versions.lock"; }
 
 echo "T20 doc hygiene: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

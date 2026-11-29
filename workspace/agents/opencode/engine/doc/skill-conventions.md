@@ -21,7 +21,7 @@ skills/<name>/
 
 ## Project Conventions Retrieval
 
-Skills provide generic patterns; project-specific facts come from the workspace rag index (`rag_search`). When a skill's generic guidance may conflict with project reality, check the index first, then trust the project. A few implementation-facing skills (java-developer and its Spring, JPA, and code-quality companions) carry a one-line reminder of this; the rest rely on this paragraph.
+Skills provide generic patterns; project-specific facts come from the repository itself and its indexes (the codebase-memory-mcp code graph, lean-ctx). When a skill's generic guidance may conflict with project reality, verify against the project first, then trust the project. A few implementation-facing skills (java-developer and its Spring, JPA, and code-quality companions) carry a one-line reminder of this; the rest rely on this paragraph.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

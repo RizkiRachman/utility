@@ -128,7 +128,7 @@ Every tool call is one full LLM inference. Discipline:
 3. Gate-first: check policy before composing a command; reroute blocked commands.
 4. **No re-discovery**: work only from the context given in this prompt/envelope; do not re-read state already provided.
 5. **Single-shot verdicts**: mechanical decisions are one no-tools inference on the cheapest capable model  -  never a tool-loop turn.
-6. **Route retrieval**: scope rag_search with `glob` for domain-targeted queries; one well-routed query over several broad ones.
+6. **Route retrieval**: one well-routed query over several broad ones; graph queries target one indexed repository, engine symbols go to lean-ctx.
 
 Full reference: engine agent.md §4.5 and §6 Tool Call Economy.
 7. **Done gate**  -  run `scripts/loop-validate.sh` (bash -n + jq + cross-refs) before declaring any change done; fix FAILs first, never skip.
@@ -169,8 +169,8 @@ Use MCP tools for deeper analysis:
 - `/skill business-analyst`  -  for requirements and acceptance criteria depth
 - `/skill system-analyst`  -  for architecture and dependency mapping depth
 - `ctx_impact({target, direction: "upstream"})`  -  verify blast radius for any referenced symbols
-- `rag_search`: complement `ctx_impact` when tracing a concept across docs and code; open the hit's file region before citing it
-- `rag` MCP (`rag_search`): semantic search across the workspace to locate implementations of a pattern; complements lean-ctx, not a symbol/callgraph replacement
+- codebase-memory-mcp: complement `ctx_impact` when tracing a concept across docs and code; open the hit's file region before citing it
+- codebase-memory-mcp: repository code graph to locate implementations of a pattern; complements lean-ctx, not a symbol/callgraph replacement
 
 ### 3. Identify Failure Modes
 What happens when:

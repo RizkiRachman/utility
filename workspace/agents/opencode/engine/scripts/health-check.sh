@@ -310,11 +310,7 @@ check_index() {
         log_warn "lean-ctx data is ${ah}h old — consider re-indexing"
         if [[ "$DO_FIX" == true ]]; then
             log_info "Auto-fix: re-indexing..."
-            if false; then # auto re-index unsupported; run the rag_index task manually
-                log_pass "lean-ctx index refreshed"
-            else
-                log_warn "Auto re-index unsupported; run the rag_index task manually"
-            fi
+            log_warn "Auto re-index unsupported; lean-ctx refreshes its index on demand"
         fi
     else
         log_pass "lean-ctx data is fresh (${ah}h old)"

@@ -51,6 +51,11 @@ LEAN_CTX_VERSION="${LEAN_CTX_VERSION:-}"
 MCP_VERSION="${MCP_VERSION:-}"
 MCP_SERVER_FETCH_VERSION="${MCP_SERVER_FETCH_VERSION:-}"
 AST_GREP_VERSION="${AST_GREP_VERSION:-}"
+# codebase-memory-mcp native binary (stdio MCP, SQLite code graph). Empty
+# here = resolve latest below. The store file name carries no version (like
+# lean-ctx/ast-grep); this number labels versions.lock and pins the
+# Dockerfile network fallback.
+CODEBASE_MEMORY_MCP_VERSION="${CODEBASE_MEMORY_MCP_VERSION:-}"
 # @firecrawl/opencode runtime dependency + CLI companion (offline store pins)
 ZOD_VERSION="${ZOD_VERSION:-}"
 FIRECRAWL_CLI_VERSION="${FIRECRAWL_CLI_VERSION:-}"
@@ -456,6 +461,12 @@ if [ -z "$AST_GREP_VERSION" ]; then
   resolve_field AST_GREP_VERSION ast-grep 0.51.3 latest_github ast-grep
 else
   echo "==> AST_GREP_VERSION=$AST_GREP_VERSION (env pin)"
+fi
+
+if [ -z "$CODEBASE_MEMORY_MCP_VERSION" ]; then
+  resolve_field CODEBASE_MEMORY_MCP_VERSION codebase-memory-mcp 0.12.1 latest_github DeusData/codebase-memory-mcp
+else
+  echo "==> CODEBASE_MEMORY_MCP_VERSION=$CODEBASE_MEMORY_MCP_VERSION (env pin)"
 fi
 
 if [ -z "$ZOD_VERSION" ]; then
@@ -886,6 +897,50 @@ else
   echo "WARN: ast-grep fetch FAILED - builds fall back to network" >&2
 fi
 
+# codebase-memory-mcp: stdio MCP server (SQLite code graph, 17 tools).
+# Store-first like the other binaries: populate-preinstall.sh bakes
+# bin/codebase-memory-mcp (extracted from the release tarball, which carries
+# the binary, LICENSE, install.sh and THIRD_PARTY_NOTICES.md - only the
+# binary member is stored). The -portable static build is mandatory: the
+# image base is Debian 12 (bookworm, glibc 2.36) and the dynamic build needs
+# glibc 2.38. The upstream `install` command and its install.sh are NEVER
+# run: they write agent configs, skills, and hooks that collide with
+# engine-owned surfaces. Digest pinned by the maintainer --update-digests
+# run; provenance = tarball sha256 cross-verified against the GitHub API
+# asset digest (releases/download/v<ver>/codebase-memory-mcp-linux-<arch>
+# -portable.tar.gz) and the release checksums.txt. Never fabricate.
+# Version bump: delete bin/codebase-memory-mcp from the store, re-run
+# populate, then re-pin via --update-digests (the store file name carries no
+# version, mirroring ast-grep/lean-ctx).
+fetch_codebase_memory_mcp() {
+  case "$(uname -m)" in
+    x86_64)  CBM_ARCH=amd64 ;;
+    aarch64) CBM_ARCH=arm64 ;;
+    *) echo "WARN: unknown arch $(uname -m) for codebase-memory-mcp" >&2; return 1 ;;
+  esac
+  curl -fsSL "https://github.com/DeusData/codebase-memory-mcp/releases/download/v${CODEBASE_MEMORY_MCP_VERSION}/codebase-memory-mcp-linux-${CBM_ARCH}-portable.tar.gz" \
+    -o "$STORE_DIR/bin/.cbm.tar.gz" || return 1
+  rm -rf "$STORE_DIR/bin/.cbm-tmp"
+  mkdir -p "$STORE_DIR/bin/.cbm-tmp"
+  tar -xzf "$STORE_DIR/bin/.cbm.tar.gz" -C "$STORE_DIR/bin/.cbm-tmp" codebase-memory-mcp || return 1
+  install -m 0755 "$STORE_DIR/bin/.cbm-tmp/codebase-memory-mcp" "$STORE_DIR/bin/codebase-memory-mcp" || return 1
+  rm -rf "$STORE_DIR/bin/.cbm-tmp" "$STORE_DIR/bin/.cbm.tar.gz"
+  # Wrong-arch guard: the binary must be runnable on this host, same check
+  # the build performs on the store copy before trusting it.
+  "$STORE_DIR/bin/codebase-memory-mcp" --version >/dev/null 2>&1 || return 1
+  test -x "$STORE_DIR/bin/codebase-memory-mcp"
+}
+
+echo "==> codebase-memory-mcp binary"
+if [ -e "$STORE_DIR/bin/codebase-memory-mcp" ]; then
+  mark_skipped "codebase-memory-mcp ${CODEBASE_MEMORY_MCP_VERSION} (binary already in store)"
+elif fetch_codebase_memory_mcp; then
+  digest_check "$STORE_DIR/bin/codebase-memory-mcp"
+  mark_added "codebase-memory-mcp ${CODEBASE_MEMORY_MCP_VERSION}"
+else
+  echo "WARN: codebase-memory-mcp fetch FAILED - builds fall back to network" >&2
+fi
+
 TERRAFORM_VERSION="${TERRAFORM_VERSION:-1.11.4}"  # matches the Dockerfile ARG
 case "$(uname -m)" in
   x86_64)  TF_ARCH=amd64 ;;
@@ -1039,6 +1094,7 @@ apt_lock_pins=$(awk '$2 ~ /^apt\// && $1 !~ /^#/ { n++ } END { print n+0 }' "$DI
   printf '%s\n' "mcp=$MCP_VERSION"
   printf '%s\n' "mcp-server-fetch=$MCP_SERVER_FETCH_VERSION"
   printf '%s\n' "ast-grep=$AST_GREP_VERSION"
+  printf '%s\n' "codebase-memory-mcp=$CODEBASE_MEMORY_MCP_VERSION"
   printf '%s\n' "zod=$ZOD_VERSION"
   printf '%s\n' "firecrawl-cli=$FIRECRAWL_CLI_VERSION"
   printf '%s\n' "docker-cli=$DOCKER_CLI_VERSION"

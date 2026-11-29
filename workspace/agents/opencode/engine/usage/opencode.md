@@ -494,15 +494,14 @@ Per-agent overrides:
 
 ### 9.1 MCP Servers
 
-This project has 5 MCP servers configured in `opencode.json`:
+This project has 4 MCP servers configured in `opencode.json`:
 
 | Server | Type | Command | Notes |
 |--------|------|---------|-------|
 | **lean-ctx** | local | `lean-ctx` | `LEAN_CTX_DATA_DIR` set |
 | **context7** | local | `context7-mcp` | `CONTEXT7_API_KEY` set |
 | **fetch** | local | `mcp-server-fetch` |  -  |
-| **rag** | local | `node /opt/rag/server.js` | enabled |
-| **falkordb** | local | `docker run -i --rm --network utility_default ... kg-mcpserver:local` | Governance fact graph (OpenCypher); setup in `workspace/ai/mcp/falkordb/` (docker compose example); warn-only at boot until the DB runs |
+| **codebase-memory-mcp** | local | `/usr/local/bin/codebase-memory-mcp` | baked code graph over indexed repositories (SQLite, stdio) |
 
 ### 9.2 Compaction
 

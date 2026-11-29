@@ -87,7 +87,6 @@ services:
     volumes: !override
       - ./workspace:/home/node/workspace
       - ./workspace/agents/opencode/config/opencode.json:/home/node/.config/opencode/opencode.json:ro
-      - ./workspace/agents/opencode/rag:/opt/rag:ro
       - opencode-data:/home/node/.local/share/opencode
     # Explicit networks (declaring any network stops the implicit default):
     # keep normal egress on default, reach the proxy on its internal net.

@@ -221,8 +221,17 @@ unset OPENCODE_API_KEY
 #   MCP_CHECK_STRICT           true|false  exit 1 if ANY server is not ready (default: false)
 #   MCP_CHECK_BUILTIN_STRICT   true|false  exit 1 if a built-in server is not ready (default: true)
 #
-# Built-in servers (lean-ctx, context7, fetch, rag) are strict by default;
-# optional ones (falkordb) only warn.
+# All four servers (lean-ctx, context7, fetch, codebase-memory-mcp) ship
+# with the image and are strict by default (MCP_CHECK_BUILTIN_STRICT=true).
+
+# Baked MCP binary assertion: the codebase-memory-mcp binary is baked at
+# /usr/local/bin/codebase-memory-mcp by the Dockerfile (store-first). Warn
+# here when it is missing so a broken bake is visible before OpenCode
+# starts; the MCP preflight below still fails the boot for a dead built-in
+# server while MCP_CHECK_BUILTIN_STRICT is enabled (the default).
+if [ ! -x /usr/local/bin/codebase-memory-mcp ]; then
+  echo "[entrypoint] WARN: /usr/local/bin/codebase-memory-mcp not found; the codebase-memory MCP server will fail its handshake" >&2
+fi
 
 MCP_CHECK_ENABLED="${MCP_CHECK_ENABLED:-true}"
 MCP_CHECK_TIMEOUT="${MCP_CHECK_TIMEOUT:-20}"

@@ -2,20 +2,20 @@
 <a id="readme-top"></a>
 # Workflow State Engine
 
-Contract-driven state machine orchestration engine for AI agent workflows: 17 agents, 46 skills, gated scoring on every delegation.
+Contract-driven state machine orchestration engine for AI agent workflows: 17 agents, 47 skills, gated scoring on every delegation.
 
-Inventory is pinned: 46 skills are the `SKILL.md` manifests under `engine/skills/` (vendored plugin skills under `engine/plugins/` are third-party content, not counted); 17 agents are the instruction files in `engine/agents/`; 5 MCP servers are the `.mcp.servers` keys in `config/opencode.json`. `T20-doc-hygiene.sh` keeps README, tree, and config in agreement.
+Inventory is pinned: 47 skills are the `SKILL.md` manifests under `engine/skills/` (vendored plugin skills under `engine/plugins/` are third-party content, not counted); 17 agents are the instruction files in `engine/agents/`; 4 MCP servers are the `.mcp.servers` keys in `config/opencode.json`. `T20-doc-hygiene.sh` keeps README, tree, and config in agreement.
 
 <p>
   <img alt="states: 8 + BLOCKED" src="https://img.shields.io/badge/states-8%20%2B%20BLOCKED-0969DA">
   <img alt="agents: 17" src="https://img.shields.io/badge/agents-17-8250DF">
-  <img alt="skills: 46" src="https://img.shields.io/badge/skills-46-1F883D">
+  <img alt="skills: 47" src="https://img.shields.io/badge/skills-47-1F883D">
   <img alt="gate: score 70" src="https://img.shields.io/badge/gate-score%2070-BF8700">
 </p>
 
 Agent work is easy to run and hard to trust: outputs drift, decisions vanish, and a confident answer ships unchecked. The engine routes every request through a contract state machine with hard gates, keeps reasoning persistent in one task-namespaced session envelope plus a knowledge store, and stays efficient through a lean baked surface with explicit token budgets.
 
-One container ships OpenCode, lean-ctx, five registered MCP servers (context7, falkordb, fetch, lean-ctx, rag), the vendored Firecrawl and workflow-guard plugins, 46 skills, and deny-first workflow enforcement. There is no first-boot assembly step and no runtime package fetch, so the first boot is fully operational. The falkordb server is docker-backed and optional: the graph DB starts via `docker compose up -d` from the repo's `ai/mcp/falkordb/` (compose example checked in); until then the boot preflight warns only. Every contract state transition emits a governance event, and the spool drains into FalkorDB as TRANSITION edges, so the graph doubles as the workflow audit trail. The canonical instruction file is [`agent.md`](agent.md), loaded as `instructions[0]` by every agent.
+One container ships OpenCode, lean-ctx, four registered MCP servers (codebase-memory-mcp, context7, fetch, lean-ctx), the vendored Firecrawl, workflow-guard, and cbmcp plugins, 47 skills, and deny-first workflow enforcement. There is no first-boot assembly step and no runtime package fetch, so the first boot is fully operational. The codebase-memory-mcp server is a baked binary that indexes repositories into a local SQLite code graph for structural search, call tracing, and blast-radius analysis; agents get usage rules from [`config/cbmcp-usage.md`](config/cbmcp-usage.md). The canonical instruction file is [`agent.md`](agent.md), loaded as `instructions[0]` by every agent.
 
 Storage and workflow are separate concerns. Git stores source, but the workflow assumes no VCS: services arrive with their own patterns, users prepare their own repositories, and they instruct the agent in plain terms. `sandbox/` is the user playground, and any forge works, or none. The state machine, scoring thresholds and script inventory below are the operating contract.
 
@@ -250,8 +250,6 @@ Automation and validation under [`scripts/`](scripts/health-check.sh), grouped b
 | Contract and session | `scripts/state-guard.sh` | Agent state guard verification |
 | Contract and session | `scripts/session-lock.sh` | Session locking |
 | Contract and session | `scripts/archive-sessions.sh` | Days-based session cleanup (dry-run/restore) |
-| Governance observability | `scripts/governance-event.sh` | Emits one NDJSON event per successful state transition (best-effort spool) |
-| Governance observability | `scripts/governance-graph-ingest.sh` | Drains the governance spool into FalkorDB as (Task)-[:TRANSITION]->(State) edges |
 | Scoring and metrics | `scripts/validate-contract.sh` | Contract JSON validation (+ `--score`) |
 | Scoring and metrics | `scripts/auto-score.sh` | Automated 3-tier scoring |
 | Scoring and metrics | `scripts/metrics-aggregator.sh` | Score and cost metrics aggregation |
@@ -298,7 +296,7 @@ The engine source lives under `engine/` and is copied to `/opt/engine/` at conta
 engine/
 ├── agent.md               ← Orchestrator instructions (instructions[0])
 ├── agents/                ← 17 agent instruction files
-├── skills/                ← 46 engine-owned skill directories (SKILL.md + optional package.json); plugin-bundled CLI skills register at runtime and are not counted
+├── skills/                ← 47 engine-owned skill directories (SKILL.md + optional package.json); plugin-bundled CLI skills register at runtime and are not counted
 ├── skills.json            ← build artifact: shipped-skills manifest, generated by scripts/gen-skills-manifest.sh
 ├── commands/              ← Slash commands (impeccable)
 ├── contract/              ← Contract templates & schema (contract.template.json, contract.schema.json, meta-contract.template.json, state.template.md)
@@ -334,7 +332,7 @@ Every task follows this sequence:
 | **Verify** | Quality gates | Validated JSON, conventions check |
 | **Ship** | Orchestrator (+ @learner) | Post-flight protocol, lessons captured |
 
-The definition of done for each phase is enforced by the gates in the table above and by the scoring thresholds in `rules/rules.json`; the full rules are documented in [`doc/workflow.md`](doc/workflow.md). Retrieval is advisory across these phases: agents may consult `rag_search` for domain context, project conventions, and pre-implementation discovery, verifying hits against the source before relying on them; it is deliberately not a scoring gate.
+The definition of done for each phase is enforced by the gates in the table above and by the scoring thresholds in `rules/rules.json`; the full rules are documented in [`doc/workflow.md`](doc/workflow.md). Retrieval is advisory across these phases: agents may consult the codebase-memory-mcp graph for domain context, project conventions, and pre-implementation discovery, verifying hits against the source before relying on them; it is deliberately not a scoring gate.
 
 ```mermaid
 flowchart TD
@@ -437,7 +435,7 @@ Scratch work from any session lives in the **project-root** `sandbox/` directory
 - [x] SDD spec gate enforcement (scripts/sdd-gate.sh)
 - [x] Knowledge persistence verification (scripts/verify-knowledge.sh)
 - [x] Cross-session learning feedback loop (agents/orchestrator.md, agents/learner.md)
-- [x] Governance event pipe (transition.sh emits; governance-event.sh spools; governance-graph-ingest.sh drains to FalkorDB)
+- [x] Code graph MCP server (codebase-memory-mcp baked binary; stdio; SQLite graph; usage guide at config/cbmcp-usage.md)
 - [x] Atomic file-lock release and RACE_TOLERANCE_PCT contention tolerance (scripts/lib/common.sh, eval T5/T23)
 - [x] Session-scoped sandbox (project-root `sandbox/`, one folder per session, gitignored contents, `enforcement.sandbox` policy)
 - [ ] Skill registry publishing
@@ -453,13 +451,13 @@ Compose publishes host `127.0.0.1:4096` → container 4096, so the UI never expo
 They target the V1 plugin API, and V2 rejects their `file://<file>` entries (`configured plugin path must be a directory`); they never loaded. They are dropped until ported to the `@opencode/plugin` V2 API; `scripts/check-plugins.sh` now enforces the no-`file`-to-`file` rule at setup, toolkit validation, and engine boot.
 
 **How do I add a skill?**
-Create a directory under `engine/skills/` containing a `SKILL.md` with frontmatter (`name`, `description`) and rebuild the image; `skills/` is symlinked into the OpenCode config directory and the skill is picked up automatically. Add a `package.json` only if the skill needs dependency metadata (28 of the current 46 have one). Conventions: [`doc/skill-conventions.md`](doc/skill-conventions.md).
+Create a directory under `engine/skills/` containing a `SKILL.md` with frontmatter (`name`, `description`) and rebuild the image; `skills/` is symlinked into the OpenCode config directory and the skill is picked up automatically. Add a `package.json` only if the skill needs dependency metadata (28 of the current 47 have one). Conventions: [`doc/skill-conventions.md`](doc/skill-conventions.md).
 
 **Where do project pattern standards live?**
 In the target project, not here. A `context/` directory at the project root with `*.md` files is discovered and loaded via `/skill context-standards` before edits, and review verifies the files were applied. The engine itself ships no style defaults.
 
-**Where does RAG fit in the engine?**
-As an advisory discovery layer over workspace code, docs, and engine skills, wired via the rag MCP server and the agent-facing config instructions (`engine/config/rag-usage.md`). Agents consult it for conventions and unfamiliar-area discovery, then verify hits against the source. It is deliberately not a scoring gate: forced retrieval on every step would anchor agents on possibly stale snippets.
+**Where does the code graph fit in the engine?**
+As an advisory discovery layer over indexed repositories, wired via the baked codebase-memory-mcp server and the agent-facing config instructions (`engine/config/cbmcp-usage.md`). Agents consult it for conventions and unfamiliar-area discovery, then verify hits against the source. It is deliberately not a scoring gate: forced retrieval on every step would anchor agents on possibly stale snippets.
 
 **Why keep the fetch MCP when Firecrawl exists?**
 Different tools. `fetch` is a keyless, single-page HTTP GET with no index; Firecrawl adds an indexed primary-source search (`firecrawl_developer_search`, also keyless) plus keyed scrape/crawl/map/alexandria through the vendored plugin and `firecrawl-cli`. `fetch` stays as the zero-dependency fallback for one-off pages.
@@ -480,7 +478,7 @@ The Dockerfile installs apt/pip/npm/git packages from the store mounted as the `
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | Container crash-loops at boot | `OPENCODE_API_KEY` missing while `OPENCODE_AUTH_REQUIRED=true`; entrypoint exits 1 | Export a real key before `up`; or set `OPENCODE_AUTH_REQUIRED=false` for keyless testing |
-| `MCP FAIL <name>` (executable `<bin>` not found) at boot | The server's `command` in `config/opencode.json` points at a binary not installed in the image | Fix the command or add the package to the Dockerfile. A failed built-in server (lean-ctx, context7, fetch, rag) exits 1 by default (`MCP_CHECK_BUILTIN_STRICT=true`); optional servers (falkordb) only warn unless `MCP_CHECK_STRICT=true` |
+| `MCP FAIL <name>` (executable `<bin>` not found) at boot | The server's `command` in `config/opencode.json` points at a binary not installed in the image | Fix the command or add the package to the Dockerfile. All four built-in servers (lean-ctx, context7, fetch, codebase-memory-mcp) exit 1 by default (`MCP_CHECK_BUILTIN_STRICT=true`); non-built-in servers only warn unless `MCP_CHECK_STRICT=true` |
 | `skills manifest count N != M skill dirs` at boot | `engine/skills.json` was baked from a different skill set than the one shipped in `/opt/engine/skills` | Regenerate it with `scripts/gen-skills-manifest.sh` and rebuild; the image build runs the generator automatically |
 | Preinstall service finishes instantly, skips everything | Store already populated; repeat runs skip anything present | Expected behavior, not a bug |
 | Wrong-architecture build failures | `pre-install/` store tarballs match `OPENCODE_ARCH` (default `arm64`) | Override `OPENCODE_ARCH` (e.g. `x64`) and re-run the preinstall service for that arch |

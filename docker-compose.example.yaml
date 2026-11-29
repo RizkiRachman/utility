@@ -147,13 +147,9 @@ services:
       CONTEXT7_API_KEY: ${CONTEXT7_API_KEY:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
-      RAG_EMBEDDINGS_URL: ${RAG_EMBEDDINGS_URL:-}
-      RAG_EMBEDDINGS_MODEL: ${RAG_EMBEDDINGS_MODEL:-}
-      RAG_EMBEDDINGS_KEY: ${RAG_EMBEDDINGS_KEY:-}
     volumes:
       - ./workspace:/home/node/workspace
       - ./workspace/agents/opencode/config/opencode.json:/home/node/.config/opencode/opencode.json:ro
-      - ./workspace/agents/opencode/rag:/opt/rag:ro
       - opencode-data:/home/node/.local/share/opencode
       - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
@@ -201,27 +197,6 @@ services:
     command: >-
       sh -c "scripts/scheduled-runner.sh --task archive --schedule daily --pid-file /tmp/scheduled-archive.pid;
       scripts/scheduled-runner.sh --task heal --schedule daily --pid-file /tmp/scheduled-heal.pid"
-
-  falkordb:
-    container_name: falkordb
-    image: falkordb/falkordb:v4.22.5
-    labels:
-      bpg.group: infra
-      bpg.type: ai
-    restart: unless-stopped
-    init: true
-    mem_limit: 512m
-    cpus: 1
-    ports:
-      - "127.0.0.1:4679:6379"
-    volumes:
-      - falkordb-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
-      interval: 10s
-      timeout: 3s
-      retries: 12
-      start_period: 10s
 
   kestra-postgres:
     container_name: kestra-postgres
@@ -357,7 +332,6 @@ volumes:
   kestra-data:
   kestra-postgres-data:
   opencode-data:
-  falkordb-data:
 networks:
   platform:
     external: true
