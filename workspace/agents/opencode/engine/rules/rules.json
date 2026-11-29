@@ -264,9 +264,16 @@
     },
     "shell_policy": {
       "enabled": true,
-      "protected_patterns": ["contract.json", ".env", "opencode.json", ".session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json"],
+      "protected_patterns": ["contract.json", ".env", "opencode.json", ".session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json", ".leankg/", ".codesearch.db/", ".ck/", ".mv2", "docs/adr/", "memos/"],
       "write_operators": [">", ">>", "mv", "cp", "tee", "sed -i", "jq", "rm", "chmod", "chown"]
     },
+    "retrieval_and_kg_policy": {
+      "enabled": true,
+      "protected_paths": [".leankg/", ".codesearch.db/", ".ck/", ".mv2", "docs/adr/", "memos/"],
+      "mutating_tool_tokens": ["manage_adr", "upsert", "delete", "remove", "remember", "forget", "save", "index", "ingest"],
+      "mutating_allowed_states": ["PLAN", "PLAN_SCORED", "EXECUTE", "EXECUTE_SCORED", "REVIEW", "REVIEW_SCORED"]
+    },
+    "require_guard_heartbeat": false,
     "retry_total_attempt_cap": 6,
     "version": "0.8.0",
     "desc": "Runtime contract validation and agent→state MCP enforcement",

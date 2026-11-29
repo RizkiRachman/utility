@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { guardTool, toolCompleted } from "./guard.js";
 
@@ -11,8 +11,10 @@ const v2 = {
     // armed hook from a setup() that silently returned.
     try {
       mkdirSync(join(directory, "session"), { recursive: true });
+      let session_id = null;
+      try { session_id = JSON.parse(readFileSync(join(directory, "session", "contract.json"), "utf8")).session?.task_id || null; } catch { /* no contract yet */ }
       appendFileSync(join(directory, "session", "tool-audit.jsonl"),
-        JSON.stringify({ ts: new Date().toISOString(), op: "guard_armed" }) + "\n");
+        JSON.stringify({ ts: new Date().toISOString(), op: "guard_armed", session_id }) + "\n");
     } catch { /* best effort: hooks still arm */ }
     await ctx.tool.hook("execute.before", async (event) => {
       await guardTool(directory, event.tool, event.args ?? event.input ?? {});
