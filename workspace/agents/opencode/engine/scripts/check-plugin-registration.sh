@@ -61,6 +61,25 @@ fi
 # written once a tool call ran with the plugin active). No ledger yet ->
 # skipped with a notice; a ledger without a marker is reported as absent.
 # Absence is informational only and never changes the exit code.
+# workflow-guard heartbeat shape (F-04): the armed marker must carry the
+# liveness fields the controller verifies when require_guard_heartbeat is
+# enabled: ts, numeric pid, and session_id. Informational only - the rc
+# stays 0 in every heartbeat branch; enforcement lives in the controller.
+heartbeat_shape="skipped"
+if [[ "$(basename "$PLUGIN")" == "opencode-workflow-guard" ]]; then
+  waudit="${WORKFLOW_TOOL_AUDIT:-$PWD/session/tool-audit.jsonl}"
+  if [[ -f "$waudit" ]] && grep -q '"op":"guard_armed"' "$waudit" 2>/dev/null; then
+    wrec=$(grep '"op":"guard_armed"' "$waudit" 2>/dev/null | tail -n 1)
+    wpid=$(printf '%s' "$wrec" | jq -r '.pid // empty' 2>/dev/null)
+    wts=$(printf '%s' "$wrec" | jq -r '.ts // empty' 2>/dev/null)
+    wsid=$(printf '%s' "$wrec" | jq -r 'has("session_id")' 2>/dev/null)
+    if [[ "$wpid" =~ ^[0-9]+$ && -n "$wts" && "$wsid" == "true" ]]; then
+      heartbeat_shape=valid
+    else
+      heartbeat_shape=invalid
+    fi
+  fi
+fi
 if [[ "$(basename "$PLUGIN")" == "opencode-cbmcp" ]]; then
   audit="${CBMCP_TOOL_AUDIT:-$PWD/session/tool-audit.jsonl}"
   if [[ -f "$audit" ]]; then
@@ -80,6 +99,6 @@ else status="registered"; rc=0
   # status, informational only; rc stays 0 in every heartbeat branch.
   if [[ "$heartbeat" == "absent" ]]; then status="registered_heartbeat_missing"; fi
 fi
-printf '{"config":"%s","config_found":%s,"plugin":"%s","registered":%s,"files_ok":%s,"syntax_ok":%s,"syntax_checked":%s,"node_available":%s,"heartbeat":"%s","tools_verified":"%s","status":"%s"}\n' \
-  "$CONFIG" "$config_found" "$PLUGIN" "$registered" "$files_ok" "$syntax_ok" "$syntax_checked" "$node_available" "$heartbeat" "$tools_verified" "$status"
+printf '{"config":"%s","config_found":%s,"plugin":"%s","registered":%s,"files_ok":%s,"syntax_ok":%s,"syntax_checked":%s,"node_available":%s,"heartbeat":"%s","heartbeat_shape":"%s","tools_verified":"%s","status":"%s"}\n' \
+  "$CONFIG" "$config_found" "$PLUGIN" "$registered" "$files_ok" "$syntax_ok" "$syntax_checked" "$node_available" "$heartbeat" "$heartbeat_shape" "$tools_verified" "$status"
 exit "$rc"

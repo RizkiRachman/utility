@@ -5,6 +5,9 @@
 # Exit codes: 0 allow | 2 update-instead-of-insert | 3 compact-oldest-first | 64 usage
 # The gate validates and records the LEDGER; the caller runs the actual
 # ctx_knowledge remember only on exit 0 (agent.md memory policy).
+# Sanctioned lane (F-05/F-08): in COMPLETE, memory writes flow only through
+# this script; bare shell redirects into session/ are denied and the
+# maintenance lane never covers knowledge writes.
 set -euo pipefail
 LEDGER="session/knowledge-ledger.jsonl"
 MAXCAT=50

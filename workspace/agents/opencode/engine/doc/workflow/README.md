@@ -5,7 +5,7 @@
 > **Contract template**: `contract/contract.template.json`
 > **State machine rules**: `rules/rules.json`
 
-The orchestration contract is the shared JSON envelope that tracks every task from start to finish. This directory splits the full workflow reference into 5 focused documents.
+The orchestration contract is the shared JSON envelope that tracks every task from start to finish. This directory splits the full workflow reference into 9 focused documents.
 
 **Read first: [01-fundamentals.md](./01-fundamentals.md)** - State machine, contract envelope, and the mandatory read→activity→write protocol.
 
@@ -31,5 +31,9 @@ The orchestration contract is the shared JSON envelope that tracks every task fr
 | [03-agents.md](./03-agents.md) | 17-agent integration matrix, tools, skills | Before delegation |
 | [04-scoring.md](./04-scoring.md) | 3-tier scoring, validation gates, governance | During scoring/review |
 | [05-operations.md](./05-operations.md) | Post-flight, session lifecycle, scripts | Before commit/save |
+| [06-workflow-guard.md](./06-workflow-guard.md) | Guard dispatch, protected artifacts, mutating tools, audit | Before a tool or shell call |
+| [07-state-machine-gates.md](./07-state-machine-gates.md) | States, transitions, evidence, scoring, agent map | Before a state transition |
+| [08-enforcement-policies.md](./08-enforcement-policies.md) | C3/C4/C5/C6, cross-model review, sandbox, resilience | During orchestration design |
+| [09-workflow-guard-improvement-plan.md](./09-workflow-guard-improvement-plan.md) | Findings, ideas, threat model, roadmap, test matrix | When changing guard or policy |
 
 [workflow-shield]: https://img.shields.io/badge/Workflow-Orchestration-blue?style=for-the-badge

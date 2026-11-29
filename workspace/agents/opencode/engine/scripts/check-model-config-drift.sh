@@ -115,8 +115,16 @@ if oc:
         elif isinstance(o, list):
             for v in o: walk(v)
     walk(json.loads(oc))
-    if oc_models != allowed:
-        print(f"[DRIFT] opencode.json model set {sorted(oc_models)} != canonical")
+    # opencode.json configures every allowed model except the judge tier: the
+    # tier-2 judge is an ad-hoc subagent dispatched with an explicit model, not
+    # a named agent in opencode.json. Keep exact equality for the rest so an
+    # orphan allowed model cannot silently pass.
+    expected = set(allowed)
+    judge = cfg["models"].get("judge")
+    if judge:
+        expected.discard(judge)
+    if oc_models != expected:
+        print(f"[DRIFT] opencode.json model set {sorted(oc_models)} != expected {sorted(expected)}")
         sys.exit(1)
     print("[OK]    opencode.json model set matches canonical node")
 else:

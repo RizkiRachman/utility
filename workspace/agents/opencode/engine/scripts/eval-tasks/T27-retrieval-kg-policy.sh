@@ -48,8 +48,9 @@ ck "audit has rule_id + eval_ms" "$(jq -s -r '.[-1] | (.rule_id != null and .eva
 # Opt-in heartbeat liveness: enabling the flag blocks unarmed transitions.
 jq '.enforcement.require_guard_heartbeat = true' "$D/rules.json" > "$D/rules2.json"
 export RULES_FILE="$D/rules2.json"
+jq '.session.task_id = "t27-heartbeat"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 ck "unarmed delegation" "$(ctl pre_delegation --agent developer --attempt-hash 1111111111111111111111111111111111111111111111111111111111111111)" deny
-printf '{"op":"guard_armed","session_id":null}\n' > "$D/tool-audit.jsonl"
+printf '{"op":"guard_armed","ts":"%s","pid":4242,"session_id":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(jq -r '.session.task_id // ""' "$D/contract.json")" > "$D/tool-audit.jsonl"
 ck "armed delegation" "$(ctl pre_delegation --agent developer --attempt-hash 2222222222222222222222222222222222222222222222222222222222222222)" allow
 
 # Recovery: persist keeps a valid .prev, --restore brings it back.
@@ -68,7 +69,7 @@ R="$ENGINE/rules/rules.json"
 ck "routing is object" "$(jq -r '.enforcement.retrieval_and_kg_policy.routing | type' "$R")" object
 ck "routing mandatory pre-edit gate" "$(jq -r '.enforcement.retrieval_and_kg_policy.routing.mandatory_pre_edit_gate' "$R")" ctx_impact
 ck "code graph advisory only" "$(jq -r '.enforcement.retrieval_and_kg_policy.routing.code_graph.advisory_only' "$R")" true
-ck "mutating tool tokens length 9" "$(jq '.enforcement.retrieval_and_kg_policy.mutating_tool_tokens | length' "$R")" 9
+ck "mutating tool tokens length 22" "$(jq '.enforcement.retrieval_and_kg_policy.mutating_tool_tokens | length' "$R")" 22
 
 echo "T27 retrieval/KG policy: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

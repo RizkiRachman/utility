@@ -7,11 +7,12 @@
     "default": "sumopod/glm-5.3-flash",
     "fallback": "sumopod/hy4-flash",
     "reviewer": "sumopod/hy4-flash",
-    "judge": "sumopod/hy4-flash"
+    "judge": "opencode/gemini-3.8-flash"
   },
   "allowed_ids": [
     "sumopod/hy4-flash",
-    "sumopod/glm-5.3-flash"
+    "sumopod/glm-5.3-flash",
+    "opencode/gemini-3.8-flash"
   ],
   "mirrors": [
     "workspace/agents/opencode/engine/rules/rules.json",
