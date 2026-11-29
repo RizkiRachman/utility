@@ -171,6 +171,27 @@ services:
       sh -c "apt-get update -qq && apt-get install -y -qq --no-install-recommends
       curl ca-certificates python3 python3-pip git openssl && sh /repo/agents/opencode/populate-preinstall.sh"
 
+  # Maintainer pin workflow: regenerate pre-install/digests.sha256 from the
+  # freshly populated store, then verify it. A separate service on purpose -
+  # auto-pinning freshly downloaded artifacts inside opencode-preinstall would
+  # defeat the supply-chain gate (TOFU). Pins are host-architecture-specific:
+  # run this on the build host after a version bump or arch change. The
+  # --verify-digests call right after --update-digests re-hashes what
+  # --update-digests just wrote and is not independent validation; real
+  # enforcement happens on subsequent populate and build runs.
+  opencode-preinstall-pins:
+    image: node:22-bookworm-slim
+    profiles: ["tools"]
+    user: root
+    volumes:
+      - ./workspace:/repo
+    working_dir: /repo/agents/opencode
+    command: >-
+      sh -c "apt-get update -qq && apt-get install -y -qq --no-install-recommends
+      curl ca-certificates python3 python3-pip git openssl
+      && sh /repo/agents/opencode/populate-preinstall.sh --update-digests
+      && sh /repo/agents/opencode/populate-preinstall.sh --verify-digests"
+
   opencode-scheduler:
     container_name: opencode-scheduler
     image: opencode:local

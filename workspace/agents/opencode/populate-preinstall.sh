@@ -213,6 +213,7 @@ verify_all_digests() {
     fi
   done
   if [ "$fail" -ne 0 ]; then
+    echo "REMEDY: pins in pre-install/digests.sha256 are host-architecture-specific and enforced fail-closed - regenerate them on the build host (after a bump or arch change) with: docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall-pins  (runs populate-preinstall.sh --update-digests then --verify-digests)" >&2
     exit 1
   fi
   echo "==> digest verification OK ($pins pin(s) re-verified)"
