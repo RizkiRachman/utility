@@ -23,15 +23,18 @@ tools_verified="skipped"
 if [[ "$config_found" == true ]]; then
   registered=$(jq -e --arg p "$EXPECTED" '.plugins // [] | index($p) != null' "$CONFIG" 2>/dev/null) || registered=false
 fi
-# Conventional entrypoints per plugin. OpenCode v2 resolves a plugin directory
-# through package.json "exports"; a bare non-entry file is not resolvable.
-case "$(basename "$PLUGIN")" in
-  opencode-cbmcp) FILES=(index.ts package.json) ;;
-  *) FILES=(guard.js index.js package.json) ;;
-esac
-for f in "${FILES[@]}"; do
-  [[ -f "$PLUGIN/$f" ]] || files_ok=false
+# Conventional entrypoints: OpenCode v2 resolves a plugin directory through
+# package.json "exports"; a bare non-entry file is not resolvable. Any plugin
+# is valid when package.json is present AND at least one conventional
+# entrypoint exists (index.js, index.ts, guard.js) - TypeScript-only plugins
+# (e.g. Firecrawl's index.ts-only layout) must not false-fail this gate.
+files_ok=true
+[[ -f "$PLUGIN/package.json" ]] || files_ok=false
+entry_found=false
+for f in index.js index.ts guard.js; do
+  [[ -f "$PLUGIN/$f" ]] && entry_found=true
 done
+[[ "$entry_found" == true ]] || files_ok=false
 node_available=true
 command -v node >/dev/null 2>&1 || node_available=false
 if [[ "$files_ok" == true ]]; then

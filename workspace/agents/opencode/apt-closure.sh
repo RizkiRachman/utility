@@ -28,9 +28,6 @@
 # release/architecture is caught at build time by the arch guard in
 # apt-install.sh (loud network fallback).
 #
-# TOFU window (same caveat as every other store tier): the FIRST fetch of
-# a .deb cannot be digest-verified - pins are recorded afterwards by a
-# maintainer `--update-digests` run on a trusted connection.
 
 # Manifest path. Overridable for tests (APT_MANIFEST env wins).
 APT_MANIFEST="${APT_MANIFEST:-$SCRIPT_DIR/pre-install/packages-apt.txt}"

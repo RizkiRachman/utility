@@ -6,7 +6,6 @@ populated, images build with no network access.
 <p>
   <img alt="store: gitignored" src="https://img.shields.io/badge/store-gitignored-red">
   <img alt="versions.lock: tracked" src="https://img.shields.io/badge/versions.lock-tracked-green">
-  <img alt="digests: sha256 enforced" src="https://img.shields.io/badge/digests-sha256%20enforced-blue">
   <img alt="validate workflow" src="https://github.com/RizkiRachman/utility/actions/workflows/validate.yml/badge.svg">
 </p>
 
@@ -24,11 +23,10 @@ lockfile: rebuilds alone never move a version, a populate run does.
 1. [Quick Start](#quick-start)
 2. [What the store holds](#what-the-store-holds)
 3. [Who consumes it](#who-consumes-it)
-4. [Digest pinning](#digest-pinning)
-5. [Configuration](#configuration)
-6. [Portability](#portability)
-7. [Architecture](#architecture)
-8. [Contributing and License](#contributing-and-license)
+4. [Configuration](#configuration)
+5. [Portability](#portability)
+6. [Architecture](#architecture)
+7. [Contributing and License](#contributing-and-license)
 
 ## Quick Start
 
@@ -36,10 +34,8 @@ From the repository root:
 
 ```bash
 docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall
-docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall-pins
 # or, without compose (needs network + sh):
 sh workspace/agents/opencode/populate-preinstall.sh
-sh workspace/agents/opencode/populate-preinstall.sh --update-digests && sh workspace/agents/opencode/populate-preinstall.sh --verify-digests
 ```
 
 The populate script fetches every artifact once, then stays idempotent and
@@ -48,17 +44,9 @@ re-fetched, and stale copies are pruned (single-match globs in the Dockerfile
 tiers break if two versions of one package sit in the store). The cert
 refresh (wire probe plus `certs/sync-certs.sh`) runs before the downloads so
 corporate MITM proxies are trusted. Resolved versions land in
-`agents/opencode/pre-install/versions.lock`. The second command
-(`opencode-preinstall-pins`, same image and mounts as the populate service)
-regenerates `agents/opencode/pre-install/digests.sha256` from the store just
-populated and verifies it. Pins are host-architecture-specific: regenerate
-them on the build host after a version bump or architecture change. The pins
-run OVERWRITES the pin manifest (TOFU), and `--verify-digests` immediately
-after `--update-digests` re-hashes what was just written - it is not
-independent validation; real enforcement is the next populate or build run,
-which fail closed on drift. Do not commit pins regenerated on a different
-host than the maintainer's: pins recorded on one architecture fail builds on
-every other architecture.
+`agents/opencode/pre-install/versions.lock`. The installer is
+trust-on-first-use: it does not verify artifact digests, and no digest gate
+runs at build time.
 
 ## What the store holds
 
@@ -84,53 +72,6 @@ and slow to re-fetch; set `REFRESH_ML=1` to force a refresh.
 
 Without the store, installs fall back to the network and fail in offline
 environments.
-
-## Digest pinning
-
-Every store artifact is pinned by sha256 in
-`agents/opencode/pre-install/digests.sha256`
-(`<sha256>  <store-relative-path>`, one line per file). Recorded digests are
-enforced: a mismatch aborts the run and the file is quarantined (moved to
-`.quarantine`, invisible to the Dockerfile globs). Unrecorded artifacts warn
-in populate mode and fail the gate in verify mode.
-
-Three modes of `agents/opencode/populate-preinstall.sh`:
-
-| Mode | What it does | Where it runs |
-|---|---|---|
-| `populate` (default) | Fetch artifacts, then re-verify every recorded digest at the end of the run (skip path included) and warn on unpinned store files | Local / preinstall container, with network |
-| `--verify-digests` | Offline gate: no network, no resolvers. Exits 1 on a mismatch (quarantine), a missing pinned file, or a store file with no manifest entry | Local or CI; read-only |
-| `--update-digests` | Maintainer path: after fetchers run, regenerate the manifest from the current store (sorted, deduped). Not an append: a bump must not leave a stale pin behind | Local, with network, never CI |
-
-Pin policy in one line: a comment-only manifest pins nothing. A non-empty
-store with zero recorded digests fails `--verify-digests` outright instead of
-passing silently.
-
-The TOFU window, named honestly: the FIRST fetch of an artifact cannot be
-digest-verified, because there is no prior pin to check against (Trust On
-First Use). The pins themselves come from a maintainer `--update-digests`
-run on a trusted connection. After pins exist, every later populate run and
-every `--verify-digests` gate re-hashes the files, so post-first-fetch
-tampering is detected. First-fetch substitution is not; name that window when
-reviewing store changes. Each dependency bump costs one re-pin
-(`--update-digests`) plus one verify. The compose `opencode-preinstall-pins`
-service (profile `tools`) runs both as one command on the build host - but
-that trailing verify immediately re-hashes what the update just wrote, so it
-is not independent validation; enforcement happens on the next populate or
-build.
-
-CI policy: verification runs on every push and pull request through the
-"Offline store digest gate" in
-[.github/workflows/validate.yml](../../.github/workflows/validate.yml)
-(read-only, no writes). Digest deployment never runs on pull requests or
-feature branches: the Cloudflare Pages digest publish lives in
-[.github/workflows/deploy-digest.yml](../../.github/workflows/deploy-digest.yml)
-and triggers only on push to `main` (plus manual `workflow_dispatch`), and
-`--update-digests` is a maintainer local run, never a CI step.
-
-The store build itself (`--verify-digests` inside the Dockerfile) fails on
-any mismatch, missing pin, or unpinned artifact once the manifest has
-entries.
 
 ## Configuration
 
@@ -158,38 +99,32 @@ env overrides win over resolution and are written to `versions.lock`.
 The store lives only on local disk / inside the workspace volume. To move it,
 copy the workspace (the store comes with it). To start fresh, delete
 sections and re-run the populate script; a mixed-platform store self-heals
-on the next run (arch pruning). Only `versions.lock` and
-`pre-install/digests.sha256` (pin manifest) are tracked; store contents
-never are.
+on the next run (arch pruning). Only `versions.lock` is tracked; store
+contents never are.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     NET["package registries<br/>npm, PyPI, apt, GitHub"]
-    P["populate-preinstall.sh<br/>fetch, prune, digest"]
+    P["populate-preinstall.sh<br/>fetch, prune"]
     CERTS["certs/<br/>wire probe + sync<br/>(runs first)"]
     S["pre-installer/<br/>npm, pip, bin, apt, git, dist"]
-    L["pre-install/versions.lock<br/>+ digests.sha256<br/>(git-tracked pins)"]
+    L["pre-install/versions.lock<br/>(git-tracked)"]
     D["Dockerfile<br/>--mount=from=preinstall<br/>offline tiers"]
-    CI["validate.yml<br/>--verify-digests (read-only)"]
     P --> S
     P --> L
     CERTS --> P
     NET --> P
     S -->|"build context"| D
-    L -->|"enforced"| D
-    S -->|"hashed"| CI
 ```
 
-The populate script is the only writer; the Dockerfile and the CI gate are
-readers. Pins recorded at populate time are re-hashed at every later build
-and CI run.
+The populate script is the only writer; the Dockerfile is a reader.
 
 ## Contributing and License
 
 This is an internal repository and is not open for external contribution.
 Changes are made in place through pull requests, which run the validate
-workflow automatically. Store contents are never committed; pin manifests
-and version locks are reviewed in PRs. No LICENSE file ships with the
+workflow automatically. Store contents are never committed; version locks
+are reviewed in PRs. No LICENSE file ships with the
 repository; treat the contents as proprietary and for internal use only.

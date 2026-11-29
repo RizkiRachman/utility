@@ -17,10 +17,6 @@
 #      apt-get update + apt-get install of exactly the manifest packages
 #      (pre-install/packages-apt.txt is the single source of truth shared
 #      with the populate-side closure resolution in apt-closure.sh).
-#
-# TOFU window: first-fetch debs are unverified until the maintainer's
-# --update-digests run records pins (same caveat as every store tier); the
-# Dockerfile digest gate re-hashes the store once pins exist.
 set -eu
 
 manifest=$1

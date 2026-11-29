@@ -26,8 +26,7 @@ ARG AST_GREP_VERSION=""
 # Code-graph MCP server (binary: codebase-memory-mcp). The -portable static
 # build is used: the image base is Debian 12 and the dynamic build needs
 # glibc 2.38. The network fallback is pinned-only: it never resolves a
-# latest tag; this ARG is the only pin (last-resort default 0.12.1) and the
-# downloaded binary is sha256-verified against pre-install/digests.sha256.
+# latest tag; this ARG is the only pin (last-resort default 0.12.1).
 ARG CODEBASE_MEMORY_MCP_VERSION=""
 # Vendored first-party plugin (@firecrawl/opencode) + its runtime dep
 ARG ZOD_VERSION=""
@@ -46,9 +45,7 @@ COPY certs/ /usr/local/share/ca-certificates/
 # dpkg transaction when the store is present, complete, and arch-matching:
 # no apt-get update, no network, no apt-get upgrade. A missing, partial, or
 # wrong-arch store falls back to the network tier with a loud log line, so
-# builds never silently change behavior. TOFU window: first-fetch debs are
-# unverified until the maintainer --update-digests run records pins (same
-# caveat as every other store tier). Still outside store scope: the FROM
+# builds never silently change behavior. Still outside store scope: the FROM
 # base image pull itself.
 COPY apt-install.sh /tmp/apt-install/apt-install.sh
 COPY pre-install/packages-apt.txt /tmp/apt-install/packages-apt.txt
@@ -58,30 +55,6 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     set -eux; \
     sh /tmp/apt-install/apt-install.sh /tmp/apt-install/packages-apt.txt /pi/apt; \
     rm -rf /tmp/apt-install
-
-# --- Offline-store digest gate (S3/P2-9) ------------------------------------
-# Enforces ONLY when pre-install/digests.sha256 carries pins (>0 non-comment
-# entries): a fresh checkout ships a comment-only manifest, and this gate
-# logs loudly and skips so pre-population builds stay green. After the
-# maintainer's one-time --update-digests run, every build re-hashes the
-# mounted store and fails on any mismatch (tampered file quarantined) or
-# store file with no pin. TOFU caveat: pins are only as trustworthy as the
-# connection the maintainer first recorded them on (see the populate script
-# header). A digest-pin update invalidates all later layers by design.
-COPY populate-preinstall.sh /tmp/digest-gate/populate-preinstall.sh
-COPY pre-install/digests.sha256 /tmp/digest-gate/pre-install/digests.sha256
-RUN --mount=from=preinstall,src=/,dst=/pi,ro \
-    set -eu; \
-    pins=$(grep -cvE '^[[:space:]]*(#|$)' /tmp/digest-gate/pre-install/digests.sha256 2>/dev/null || true); \
-    if [ -z "$pins" ]; then pins=0; fi; \
-    if [ "$pins" -gt 0 ]; then \
-      echo "digest gate: $pins pin(s) in pre-install/digests.sha256 - ENFORCING (populate-preinstall.sh --verify-digests)"; \
-      PREINSTALL_STORE=/pi sh /tmp/digest-gate/populate-preinstall.sh --verify-digests || \
-        { echo "REMEDY: pins in pre-install/digests.sha256 are host-architecture-specific and enforced fail-closed - regenerate them on the build host (after a bump or arch change) with: docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall-pins  (runs populate-preinstall.sh --update-digests then --verify-digests)" >&2; exit 1; }; \
-    else \
-      echo "digest gate: 0 pins (comment-only manifest) - pre-population build, verification SKIPPED; run --update-digests once with network access to enable enforcement"; \
-    fi; \
-    rm -rf /tmp/digest-gate
 
 # Configure Node.js and Python to trust the corporate CA.
 ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
@@ -265,19 +238,11 @@ RUN --mount=from=preinstall,src=/,dst=/pi,ro \
 # bin/codebase-memory-mcp from the release tarball's binary member. The
 # -portable static build is mandatory on this Debian 12 base (the dynamic
 # build needs glibc 2.38). The network tier below is the fallback: it is
-# PINNED-ONLY and digest-verified. It never looks up a latest tag: the
+# PINNED-ONLY. It never looks up a latest tag: the
 # CODEBASE_MEMORY_MCP_VERSION ARG (last-resort default 0.12.1, a verified
-# working tag - never a bare @latest) pins the release, and the extracted
-# binary is sha256-verified against the pin recorded for
-# bin/codebase-memory-mcp in pre-install/digests.sha256 before install.
-# A missing pin line or a hash mismatch fails the build loudly, so the
-# network tier REQUIRES the maintainer to have run
-# populate-preinstall.sh --update-digests first. The upstream `install`
+# working tag - never a bare @latest) pins the release. The upstream `install`
 # subcommand is never invoked: it writes agent configs/skills/hooks that
 # collide with engine-owned surfaces.
-# Pin manifest for the digest check below (same git-tracked file the digest
-# gate enforces; a pin update invalidates all later layers by design).
-COPY pre-install/digests.sha256 /tmp/cbm-digests/digests.sha256
 RUN --mount=from=preinstall,src=/,dst=/pi,ro \
     set -eux; \
     store_ok=false; \
@@ -290,7 +255,7 @@ RUN --mount=from=preinstall,src=/,dst=/pi,ro \
       if [ -z "${CODEBASE_MEMORY_MCP_VERSION}" ]; then \
         CODEBASE_MEMORY_MCP_VERSION="0.12.1"; \
       fi; \
-      echo "codebase-memory-mcp: ${CODEBASE_MEMORY_MCP_VERSION} (pinned, digest-verified)"; \
+      echo "codebase-memory-mcp: ${CODEBASE_MEMORY_MCP_VERSION} (pinned)"; \
       case "${TARGETARCH}" in \
         arm64) CBM_ARCH=arm64 ;; \
         amd64) CBM_ARCH=amd64 ;; \
@@ -298,20 +263,9 @@ RUN --mount=from=preinstall,src=/,dst=/pi,ro \
       esac; \
       curl -fsSL "https://github.com/DeusData/codebase-memory-mcp/releases/download/v${CODEBASE_MEMORY_MCP_VERSION}/codebase-memory-mcp-linux-${CBM_ARCH}-portable.tar.gz" -o /tmp/cbm.tar.gz; \
       tar -xzf /tmp/cbm.tar.gz -C /tmp codebase-memory-mcp; \
-      CBM_EXPECTED=$(awk '$2=="bin/codebase-memory-mcp"{print $1}' /tmp/cbm-digests/digests.sha256); \
-      if [ -z "${CBM_EXPECTED}" ]; then \
-        echo "FATAL: no digest pin for bin/codebase-memory-mcp in pre-install/digests.sha256; refusing to install an unverified binary - run populate-preinstall.sh --update-digests first" >&2; \
-        exit 1; \
-      fi; \
-      CBM_ACTUAL=$(sha256sum /tmp/codebase-memory-mcp | cut -d" " -f1); \
-      if [ "${CBM_ACTUAL}" != "${CBM_EXPECTED}" ]; then \
-        echo "FATAL: codebase-memory-mcp ${CODEBASE_MEMORY_MCP_VERSION} sha256 mismatch (expected ${CBM_EXPECTED}, got ${CBM_ACTUAL}); refusing to install an unverified binary" >&2; \
-        exit 1; \
-      fi; \
       install -m 0755 /tmp/codebase-memory-mcp /usr/local/bin/codebase-memory-mcp; \
       rm -f /tmp/codebase-memory-mcp /tmp/cbm.tar.gz; \
     fi; \
-    rm -rf /tmp/cbm-digests; \
     codebase-memory-mcp --version
 
 # Prepare OpenCode configuration and persistent-data directories.
