@@ -44,7 +44,8 @@
         "from": "*",
         "to": "BLOCKED",
         "score_lt": 50,
-        "or_retry_exhausted": true
+        "or_retry_exhausted": true,
+        "except_states": ["COMPLETE"]
       },
       {
         "from": "BLOCKED",
@@ -100,7 +101,9 @@
       "COMPLETE",
       "BLOCKED"
     ],
-    "blocked_ttl_hours": 24
+    "blocked_ttl_hours": 24,
+    "blocked_ttl_expiry": "archive the session to .session/ and open a fresh INIT session; an expired BLOCKED session is never silently unblocked",
+    "terminal_states": ["COMPLETE"]
   },
   "scoring": {
     "version": "0.8.0",
@@ -158,20 +161,23 @@
       "enabled": true,
       "description": "Score confidence at each decision point (1-5 scale)",
       "levels": {
-        "1": "Guess — no evidence",
-        "2": "Informed — partial evidence",
-        "3": "Confident — supported by data",
-        "4": "Strong — multiple corroborating sources",
-        "5": "Certain — verifiable, deterministic"
+        "1": "Guess - no evidence",
+        "2": "Pause and request evidence - partial evidence is not enough to proceed",
+        "3": "Confident - supported by data",
+        "4": "Strong - multiple corroborating sources",
+        "5": "Certain - verifiable, deterministic"
       },
       "min_confidence_to_proceed": 3,
       "escalate_below": 2,
+      "level_2_action": "pause_and_request_evidence",
       "record_in": "decisions.confidence_scores[]"
     },
     "validation_gates": {
       "max_test_failures": {
         "value": 3,
-        "action": "BLOCKED"
+        "action": "DEDUCT",
+        "deduction": 20,
+        "desc": "F-10: recoverable test failures cost score and allow retry instead of forcing BLOCKED"
       },
       "max_score_drop": {
         "value": 30,
@@ -179,7 +185,9 @@
       },
       "max_compile_errors": {
         "value": 1,
-        "action": "BLOCKED"
+        "action": "DEDUCT",
+        "deduction": 20,
+        "desc": "F-10: recoverable compile errors cost score and allow retry; forced BLOCKED is reserved for governance, schema and permission violations"
       },
       "blast_radius_unacknowledged": {
         "val": "HIGH",
@@ -201,7 +209,9 @@
       "tier2_calculation": "Sum of weighted judge dimensions: requirements_fulfillment(0-40) + governance_compliance(0-30) + completeness(0-20) + edge_cases(0-10) = 0-100.",
       "combined_formula": "(tier1_subtotal + tier2_judge.score) / 2. Rounded to nearest integer.",
       "pass_threshold": 70,
+      "tier1_floor": 70,
       "retry_range": "50-69 (max 3 attempts)",
+      "tier1_floor_rule": "F-06: a tier-1 subtotal below tier1_floor cannot be averaged into a PASS; the combined score is capped at the tier-1 subtotal and the verdict capped at RETRY.",
       "escalation": "Below 50 or retry >= 3 → BLOCKED",
       "example": "Tier1=70, Tier2=80 → combined=(70+80)/2=75 → PASS"
     }
@@ -264,13 +274,29 @@
     },
     "shell_policy": {
       "enabled": true,
-      "protected_patterns": ["contract.json", ".env", "opencode.json", ".session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json", ".leankg/", ".codesearch.db/", ".ck/", ".mv2", "docs/adr/", "memos/"],
-      "write_operators": [">", ">>", "mv", "cp", "tee", "sed -i", "jq", "rm", "chmod", "chown"]
+      "protected_patterns": ["contract.json*", ".env", "!.env.example", ".env*", "opencode.json", ".session/", "session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json", ".leankg/", ".codesearch.db/", ".ck/", ".mv2", "docs/adr/", "memos/", "rules/", "plugins/opencode-workflow-guard/", "workflow-controller.sh", "transition.sh", "loop-guard.sh", "checkpoint.sh", "knowledge-gate.sh", "learning-record.sh", "state-guard.sh", "contract-enforcer.sh", "check-plugin-registration.sh", "auto-score.sh", "judge-coverage.sh", "guard-matcher.sh"],
+      "desc_note": "A leading ! negates an entry (first decisive match wins): !.env.example keeps example env files readable while .env* protects secret variants.",
+      "writers": ["mv", "cp", "tee", "rm", "chmod", "chown", "ln", "dd", "truncate", "install", "rsync", "touch", "shred"],
+      "writer_flags": ["-i", "-sf", "of=", "-o", "-O", "-U", "--update-all"],
+      "opaque_patterns": ["bash -c", "sh -c", "zsh -c", "ksh -c", "dash -c", "eval", "python -c", "python3 -c", "node -e", "node --eval", "perl -e", "ruby -e"],
+      "write_operators": [">", ">>", ">|", "&>"],
+      "desc": "F-03 structural matching: segments split on ; && || | honouring quotes; redirect targets of > >> >| &> checked, N>&M and /dev/null ignored; writers plus command-scoped flags (-i sed/perl/awk, -sf ln, of= dd, -o/-O curl/wget); protected paths matched by canonical component, never substring; opaque forms keep the substring fallback. jq is a reader and was removed from the writer set."
     },
     "retrieval_and_kg_policy": {
       "enabled": true,
       "protected_paths": [".leankg/", ".codesearch.db/", ".ck/", ".mv2", "docs/adr/", "memos/"],
-      "mutating_tool_tokens": ["manage_adr", "upsert", "delete", "remove", "remember", "forget", "save", "index", "ingest"],
+      "mutating_tool_tokens": ["manage_adr", "upsert", "delete", "remove", "remember", "forget", "save", "index", "ingest", "create", "update", "apply", "commit", "push", "sync", "reset", "set", "register", "import", "restore", "rename", "move"],
+      "tool_overrides": {
+        "index_status": "read",
+        "index_repository": "mutate",
+        "remember": "mutate",
+        "forget": "mutate",
+        "recall": "read",
+        "search": "read",
+        "list": "read",
+        "check_index_coverage": "read"
+      },
+      "read_suffixes": ["status", "list", "get", "info", "stats", "health", "search", "query", "trace", "read", "glob", "tree"],
       "mutating_allowed_states": ["PLAN", "PLAN_SCORED", "EXECUTE", "EXECUTE_SCORED", "REVIEW", "REVIEW_SCORED"],
       "routing": {
         "exact_text": "rg via ctx_shell CLI",
@@ -286,6 +312,22 @@
       }
     },
     "require_guard_heartbeat": false,
+    "guard_heartbeat": {
+      "ttl_minutes": 30,
+      "require_session_id": true,
+      "desc": "Liveness signal written by the guard plugin at arm time (op=guard_armed carrying ts, pid and session_id). Verified by the controller only while require_guard_heartbeat is true; shadow by default (F-04)."
+    },
+    "maintenance_lane": {
+      "allowed_tools": ["index_repository"],
+      "max_per_session": 2,
+      "allowed_states": ["INIT", "COMPLETE", "BLOCKED"],
+      "desc": "F-08 sanctioned lane: benign maintenance (re-index) in states where mutating tools are otherwise denied. Audited and rate-limited through controller pre_maintenance."
+    },
+    "policy_manifest": {
+      "file": "session/policy-manifest.json",
+      "files": ["scripts/workflow-controller.sh", "scripts/transition.sh", "scripts/state-guard.sh", "scripts/loop-guard.sh", "scripts/checkpoint.sh", "scripts/knowledge-gate.sh", "scripts/contract-enforcer.sh", "scripts/check-plugin-registration.sh", "scripts/auto-score.sh", "scripts/judge-coverage.sh", "scripts/learning-record.sh", "scripts/lib/guard-matcher.sh", "plugins/opencode-workflow-guard/guard.js", "plugins/opencode-workflow-guard/index.js"],
+      "desc": "F-01 integrity manifest over engine scripts. Hashes are computed at runtime by the controller on first use and verified at every transition; no hand-authored digests. rules.json is covered separately by governance.rules_sha256 audit metadata plus the shell/tool gates on the rules/ root."
+    },
     "retry_total_attempt_cap": 6,
     "version": "0.8.0",
     "desc": "Runtime contract validation and agent→state MCP enforcement",
@@ -349,7 +391,10 @@
         "reviewer": [
           "sumopod/hy4-flash"
         ],
-        "separation_rule": "reviewer primary/default must differ from the executor primary model"
+        "judge": [
+          "opencode/gemini-3.8-flash"
+        ],
+        "separation_rule": "reviewer primary/default must differ from the executor primary model, and the tier-2 judge must differ from both"
       },
       "phase_assignment": {
         "INIT": {
@@ -399,9 +444,9 @@
         },
         "judge": {
           "owner": "orchestrator",
-          "tier": "reviewer",
-          "model": "sumopod/hy4-flash",
-          "desc": "Tier-2 LLM-as-judge scoring subtask; runs on a model different from the orchestrator's own model. A run without a judge response is labeled tier1_only."
+          "tier": "judge",
+          "model": "opencode/gemini-3.8-flash",
+          "desc": "Tier-2 LLM-as-judge scoring subtask; pinned to a third model (resolved live from the model registry, never guessed) so the judge differs from both the executor and the reviewer. A run without a judge response is labeled tier1_only."
         }
       },
       "rule": "A reviewer MUST run on a different model tier than the agent that produced the artifact under review.",
@@ -497,7 +542,7 @@
     },
     "subagent_limits": {
       "max_depth": 1,
-      "max_delegations_per_session": 20,
+      "max_delegations_per_session": 40,
       "desc": "N16 revised: the platform refuses nested subagents below depth 1 (an orchestrator running as a subagent already sits at depth 1); delegation plans must include a self-execution fallback."
     },
     "loop_guard": {

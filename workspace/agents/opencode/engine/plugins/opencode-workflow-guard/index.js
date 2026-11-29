@@ -14,7 +14,7 @@ const v2 = {
       let session_id = null;
       try { session_id = JSON.parse(readFileSync(join(directory, "session", "contract.json"), "utf8")).session?.task_id || null; } catch { /* no contract yet */ }
       appendFileSync(join(directory, "session", "tool-audit.jsonl"),
-        JSON.stringify({ ts: new Date().toISOString(), op: "guard_armed", session_id }) + "\n");
+        JSON.stringify({ ts: new Date().toISOString(), op: "guard_armed", pid: process.pid, session_id }) + "\n");
     } catch { /* best effort: hooks still arm */ }
     await ctx.tool.hook("execute.before", async (event) => {
       await guardTool(directory, event.tool, event.args ?? event.input ?? {});

@@ -268,6 +268,9 @@ Automation and validation under [`scripts/`](scripts/health-check.sh), grouped b
 | Quality gates | `scripts/detect-architecture-patterns.sh` | Architecture pattern detection |
 | Quality gates | `scripts/sdd-gate.sh` | SDD spec gate enforcement |
 | Quality gates | `scripts/loop-validate.sh` | In-loop executor done-gate: JSON parse + `bash -n` sweep + cross-refs; mirrors CI locally before REVIEW |
+| Workflow guard | `scripts/workflow-controller.sh` | Central WorkflowPolicy boundary: protected artifacts, state gates, lanes, break-glass, hash-chained audit |
+| Workflow guard | `scripts/lib/guard-matcher.sh` | Canonical shell and path matcher; mirrored by `plugins/opencode-workflow-guard/guard.js` |
+| Workflow guard | `scripts/eval-tasks/T29-guard-hardening.sh` | Guard regression gate: bash/JS parity corpus, controller, scoring, lane and resilience checks |
 | Boot and runtime | `scripts/boot/engine-check.sh` | Boot-time engine validation |
 | Boot and runtime | `scripts/boot/mcp-check.sh` | Boot-time MCP readiness probe |
 | Boot and runtime | `scripts/mcp-health.sh` | MCP health probes |

@@ -2,6 +2,10 @@
 # learning-record.sh — durable learning records with evidence, verification, and decay.
 # A record is appended only after its evidence references are checked; stable
 # keys are updated in place. Write failures are surfaced as a nonzero exit.
+# Sanctioned lane (F-05): this script is the one allowed write path for the
+# learner's record, including in COMPLETE, where bare shell redirects into
+# session/ stay denied. Direct tool or shell writes to
+# session/learning-records.jsonl are policy denials; run this script instead.
 set -uo pipefail
 LOG="${LEARNING_LOG:-session/learning-records.jsonl}"
 HITS="${LEARNING_HITS_LOG:-session/learning-hits.jsonl}"

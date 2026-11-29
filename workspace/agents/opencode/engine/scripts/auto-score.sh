@@ -48,6 +48,7 @@ MAX_SCORE=100
 RULE_DEDUCTION_MAP=""
 PASS_THRESHOLD=70
 RETRY_MIN=50
+TIER1_FLOOR=70
 
 # Default schema path
 SCHEMA_FILE="$PROJECT_DIR/contract/contract.schema.json"
@@ -641,6 +642,10 @@ load_score_thresholds() {
     fi
     PASS_THRESHOLD="$pass"
     RETRY_MIN="$retry"
+    local floor
+    floor=$(jq -r '.scoring.formula.tier1_floor // 70' "$RULES_FILE" 2>/dev/null) || floor=70
+    [[ "$floor" =~ ^[0-9]+$ ]] || floor=70
+    TIER1_FLOOR="$floor"
 }
 
 validate_score_phase() {
@@ -824,6 +829,14 @@ main() {
         combined_score=$(( (tier1_subtotal + judge_score + 1) / 2 ))
     fi
 
+    # F-06 tier1 floor: a tier-1 failure cannot be averaged into a PASS. Cap
+    # the combined score at the tier-1 subtotal when tier 1 is below the floor.
+    if [[ "$TIER_FILTER" == "all" && "$tier1_subtotal" -lt "$TIER1_FLOOR" ]]; then
+        if [[ "$combined_score" -gt "$tier1_subtotal" ]]; then
+            combined_score="$tier1_subtotal"
+        fi
+    fi
+
     local verdict
     verdict=$(compute_verdict "$combined_score")
     # N2: judge unavailable -> tier1 baseline, verdict capped at RETRY
@@ -909,7 +922,7 @@ main() {
     if [[ -z "$ledger_commit" ]]; then
         ledger_commit="unknown"
     fi
-    if ! jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg phase "${SCORE_PHASE:-}" --argjson combined "$combined_score" --arg verdict "$verdict" --argjson tier1_only "$tier1_only" --arg task_id "$ledger_task_id" --arg agent "$ledger_agent" --arg model "$ledger_model" --arg commit "$ledger_commit" 'if $phase == "" then {timestamp: $ts, phase: null, combined: $combined, verdict: $verdict, tier1_only: $tier1_only, task_id: $task_id, agent: $agent, model: $model, commit: $commit} else {timestamp: $ts, phase: $phase, combined: $combined, verdict: $verdict, tier1_only: $tier1_only, task_id: $task_id, agent: $agent, model: $model, commit: $commit} end' >> "$scores_file" 2>/dev/null; then
+    if ! jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg phase "${SCORE_PHASE:-}" --argjson combined "$combined_score" --argjson tier1 "$tier1_subtotal" --arg verdict "$verdict" --argjson tier1_only "$tier1_only" --arg task_id "$ledger_task_id" --arg agent "$ledger_agent" --arg model "$ledger_model" --arg commit "$ledger_commit" 'if $phase == "" then {timestamp: $ts, phase: null, combined: $combined, tier1: $tier1, verdict: $verdict, tier1_only: $tier1_only, task_id: $task_id, agent: $agent, model: $model, commit: $commit} else {timestamp: $ts, phase: $phase, combined: $combined, tier1: $tier1, verdict: $verdict, tier1_only: $tier1_only, task_id: $task_id, agent: $agent, model: $model, commit: $commit} end' >> "$scores_file" 2>/dev/null; then
         echo "ERROR: failed to append scores ledger: $scores_file; score was not emitted" >&2
         exit 2
     fi

@@ -22,6 +22,22 @@ acquire_file_lock "$CONTRACT" || exit 1
 trap release_file_lock EXIT
 FROM=$(jq -r '.state // "INIT"' "$CONTRACT") || exit 1
 
+# Stamp governance.rules_sha256 at INIT->PLAN when absent. Computed only:
+# never hand-authored, and never overwritten once present (the controller
+# verifies it against the live rules file at every later transition).
+RULES_FILE="${RULES_FILE:-$SCRIPT_DIR/../rules/rules.json}"
+if [[ "$FROM" == "INIT" && "$TO" == "PLAN" ]] \
+  && [[ -z "$(jq -r '.governance.rules_sha256 // empty' "$CONTRACT" 2>/dev/null)" ]] \
+  && [[ -f "$RULES_FILE" ]]; then
+  if command -v sha256sum >/dev/null 2>&1; then
+    _rules_sha=$(sha256sum "$RULES_FILE" | cut -d' ' -f1)
+  else
+    _rules_sha=$(shasum -a 256 "$RULES_FILE" | cut -d' ' -f1)
+  fi
+  jq --arg sha "$_rules_sha" '.governance.rules_sha256 = $sha' "$CONTRACT" > "${CONTRACT}.stamp" \
+    && mv "${CONTRACT}.stamp" "$CONTRACT" || exit 1
+fi
+
 if [[ "$TO" == "COMPLETE" ]]; then
   bash "$SCRIPT_DIR/workflow-controller.sh" pre_completion --agent "$AGENT" || exit 1
 fi

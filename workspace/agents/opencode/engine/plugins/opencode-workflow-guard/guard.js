@@ -3,19 +3,287 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, appendFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
+// workflow-guard plugin.
+//
+// Matching semantics mirror scripts/lib/guard-matcher.sh (the canonical bash
+// implementation). T29-guard-hardening.sh pins bash/JS parity on a shared
+// corpus; when you change one side, change both and extend the corpus.
+
 // Match on name tokens, never exact names: MCP hosts prefix tools with a
-// server name (server_ctx_shell, server_ctx_patch). No host is special-cased.
+// server name (server_ctx_shell, server_ctx_playbook). No host is special-cased.
 const toolParts = (tool) => String(tool || "").toLowerCase().split(/[^a-z0-9]+/);
+const nameTokens = (tool) => String(tool || "").toLowerCase().match(/[a-z0-9_]+/g) || [];
 const isShellTool = (tool) => toolParts(tool).some((p) => p === "bash" || p === "shell");
 const isDelegateTool = (tool) => toolParts(tool).some((p) => p === "task" || p === "subagent");
 const isGuardedTool = (tool) => toolParts(tool).some((p) => p === "edit" || p === "write" || p === "patch");
-// State-writing MCP tools (ADR, knowledge, index, session). Read tools such as
-// recall/search/query never match; no host prefix is hard-coded.
-const MUTATING_TOKENS = new Set(["manage_adr", "upsert", "delete", "remove", "remember", "forget", "save", "index", "ingest"]);
-const isMutatingMcpTool = (tool) => {
-  const raw = String(tool || "").toLowerCase();
-  return [...MUTATING_TOKENS].some((t) => t.includes("_") ? raw.includes(t) : toolParts(raw).includes(t));
+
+// ── Policy (loaded once; defaults keep the guard armed without rules.json) ──
+const DEFAULT_PROTECTED = ["contract.json*", ".env", "!.env.example", ".env*", "opencode.json",
+  ".session/", "session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl",
+  "loop-state.json", "rules/"];
+const DEFAULT_OVERRIDES = { index_status: "read", index_repository: "mutate", remember: "mutate",
+  forget: "mutate", recall: "read", search: "read", list: "read", check_index_coverage: "read" };
+const DEFAULT_SUFFIXES = ["status", "list", "get", "info", "stats", "health", "search", "query",
+  "trace", "read", "glob", "tree"];
+const DEFAULT_MUTATING = ["manage_adr", "upsert", "delete", "remove", "remember", "forget", "save",
+  "index", "ingest", "create", "update", "apply", "commit", "push", "sync", "reset", "set",
+  "register", "import", "restore", "rename", "move"];
+const DEFAULT_LANE = ["index_repository"];
+const AUDIT = "session/tool-audit.jsonl";
+const CONTROLLER = process.env.WORKFLOW_CONTROLLER || "/opt/engine/scripts/workflow-controller.sh";
+const RULES = process.env.RULES_FILE || "/opt/engine/rules/rules.json";
+
+let POLICY = {
+  protected: DEFAULT_PROTECTED,
+  overrides: DEFAULT_OVERRIDES,
+  suffixes: DEFAULT_SUFFIXES,
+  mutating: DEFAULT_MUTATING,
+  lane: DEFAULT_LANE,
 };
+try {
+  const e = JSON.parse(readFileSync(RULES, "utf8")).enforcement || {};
+  POLICY = {
+    protected: [...new Set([...DEFAULT_PROTECTED,
+      ...(e.shell_policy?.protected_patterns || []),
+      ...(e.retrieval_and_kg_policy?.protected_paths || [])])],
+    overrides: { ...DEFAULT_OVERRIDES, ...(e.retrieval_and_kg_policy?.tool_overrides || {}) },
+    suffixes: [...new Set([...DEFAULT_SUFFIXES,
+      ...(e.retrieval_and_kg_policy?.read_suffixes || [])])],
+    mutating: [...new Set([...DEFAULT_MUTATING,
+      ...(e.retrieval_and_kg_policy?.mutating_tool_tokens || [])])],
+    lane: e.maintenance_lane?.allowed_tools?.length ? e.maintenance_lane.allowed_tools : DEFAULT_LANE,
+  };
+} catch { /* defaults keep the fallback armed when rules.json is unavailable */ }
+
+// ── Canonical matcher (mirror of guard-matcher.sh) ──────────────────────────
+const trim = (s) => String(s).replace(/^\s+/, "").replace(/\s+$/, "");
+
+export function splitSegments(cmd) {
+  const out = [];
+  let seg = "";
+  let q = "";
+  const s = String(cmd);
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { seg += c; if (c === q) q = ""; continue; }
+    if (c === "'" || c === '"') { q = c; seg += c; continue; }
+    if (c === ";" || c === "|") {
+      // A pipe only separates when it is not part of the >| no-clobber
+      // redirect operator (previous char is >).
+      if (c === "|" && s[i - 1] === ">") { seg += c; continue; }
+      const t = trim(seg); if (t) out.push(t); seg = ""; continue;
+    }
+    if (c === "&") {
+      if (s[i + 1] === "&") { const t = trim(seg); if (t) out.push(t); seg = ""; i++; continue; }
+      seg += c; continue;
+    }
+    seg += c;
+  }
+  const t = trim(seg);
+  if (t) out.push(t);
+  return out;
+}
+
+export function redirectTargets(seg) {
+  const out = [];
+  const s = String(seg);
+  let q = "";
+  const collect = (start) => {
+    let target = "";
+    let iq = "";
+    for (let i = start; i < s.length; i++) {
+      const c = s[i];
+      if (!target && !iq && /\s/.test(c)) continue;
+      if (!iq && (c === "'" || c === '"')) { iq = c; continue; }
+      if (iq) { if (c === iq) iq = ""; else target += c; continue; }
+      if (/\s/.test(c)) break;
+      target += c;
+    }
+    return target;
+  };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === q) q = ""; continue; }
+    if (c === "'" || c === '"') { q = c; continue; }
+    if (c === ">") {
+      let j = i + 1;
+      if (s[j] === ">" || s[j] === "|") j++;
+      else if (s[j] === "&" && /[0-9-]/.test(s[j + 1] || "")) { i = j + 1; continue; } // N>&M dup
+      else if (s[j] === "&") j++;
+      out.push(collect(j + 1));
+      i = j;
+      continue;
+    }
+    if (c === "&" && s[i + 1] === ">") {
+      q = "";
+      out.push(collect(i + 2));
+      i++;
+      continue;
+    }
+  }
+  return out.filter((t) => t);
+}
+
+const GUARD_WRITERS = new Set(["mv", "cp", "tee", "rm", "chmod", "chown", "ln", "dd", "truncate",
+  "install", "rsync", "touch", "shred"]);
+
+export function writerCmd(seg) {
+  const s = trim(String(seg));
+  if (!s) return false;
+  const first = trim(s.split(/\s+/)[0] || "").replace(/^.*\//, "");
+  if (!first) return false;
+  if (GUARD_WRITERS.has(first)) return true;
+  if (["sed", "perl", "awk"].includes(first)) return /(^|\s)(-i(\.[^\s]*)?|-inplace)(\s|$)/.test(s);
+  if (first === "ln") return /(^|\s)-sf(\s|$)/.test(s);
+  if (first === "dd") return s.includes("of=");
+  if (first === "curl") return /(^|\s)(-o|-O|--output)(\s|=|$)/.test(s);
+  if (first === "wget") return /(^|\s)(-o|-O)(\s|=|$)/.test(s);
+  if (first === "ast-grep") return /(^|\s)(-U|--update-all)(\s|$)/.test(s);
+  return false;
+}
+
+export function isOpaque(cmd) {
+  const s = String(cmd);
+  return /(^|\s)(bash|sh|zsh|ksh|dash)\s+-c(\s|$)/.test(s)
+    || /(^|\s)eval(\s|$)/.test(s)
+    || /(^|\s)(python|python3|perl|ruby)\s+(-c|--eval)(\s|$)/.test(s)
+    || /(^|\s)node\s+(-e|--eval)(\s|$)/.test(s);
+}
+
+const globToRe = (p) => new RegExp(
+  "^" + [...p].map((c) => (c === "*" ? ".*" : c === "?" ? "." : c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("") + "$"
+);
+
+export function isProtectedPath(path, patterns = POLICY.protected) {
+  if (!path) return true;
+  let canonical = resolve(String(path));
+  try { canonical = realpathSync.native(canonical); }
+  catch {
+    try { canonical = join(realpathSync.native(dirname(canonical)), basename(canonical)); }
+    catch { /* normalized path is canonical enough */ }
+  }
+  const comps = canonical.split("/");
+  for (const rawPat of patterns) {
+    if (!rawPat) continue;
+    // A leading ! negates the entry: a matching path is explicitly allowed.
+    // Entries are evaluated in order; the first decisive match wins.
+    const neg = rawPat.startsWith("!");
+    const p = neg ? rawPat.slice(1) : rawPat;
+    const decide = () => { if (neg) return false; return true; };
+    if (p.endsWith("/")) {
+      const pc = p.slice(0, -1).split("/");
+      if (!pc.length) continue;
+      for (let i = 0; i + pc.length <= comps.length; i++) {
+        if (pc.every((x, j) => comps[i + j] === x)) return decide();
+      }
+    } else if (/[?*]/.test(p)) {
+      const re = globToRe(p);
+      for (const c of comps) if (re.test(c)) return decide();
+    } else if (comps.includes(p)) return decide();
+  }
+  return false;
+}
+
+export function shellVerdict(cmd, patterns = POLICY.protected) {
+  const s = String(cmd || "");
+  if (!s) return "WF_MISSING_ARG";
+  if (isOpaque(s)) {
+    for (const p of patterns) {
+      // Glob metacharacters are stripped for the substring probe: the opaque
+      // fallback cannot glob, and "contract.json*" must still match text.
+      const base = String(p || "").replace(/[*?]/g, "");
+      if (base && s.includes(base)) return "WF_OPAQUE_SHELL";
+    }
+    return "WF_ALLOW";
+  }
+  for (const seg of splitSegments(s)) {
+    for (const t of redirectTargets(seg)) {
+      if (t === "/dev/null" || t.endsWith("/dev/null")) continue;
+      if (isProtectedPath(t, patterns)) return "WF_REDIRECT_PROTECTED";
+    }
+    if (writerCmd(seg)) {
+      const toks = seg.split(/\s+/);
+      for (let k = 1; k < toks.length; k++) {
+        let tok = toks[k];
+        tok = tok.replace(/^of=/, "").replace(/^-o=/, "").replace(/^--output=/, "");
+        if (/^-/.test(tok) || tok.includes("=")) continue;
+        if (/^".*"$/.test(tok) || /^'.*'$/.test(tok)) tok = tok.slice(1, -1);
+        if (!tok) continue;
+        if (isProtectedPath(tok, patterns)) return "WF_SHELL_WRITE";
+      }
+    }
+  }
+  return "WF_ALLOW";
+}
+
+// ── Layered tool classification (mirror of guard_classify) ──────────────────
+// Resolution order: explicit tool_overrides entry matched with token-boundary
+// regex on the raw name (server prefixes and underscore joins must not hide
+// the key), then read_suffixes on the final name segment, then a mutating
+// token boundary-matched on the name or equality-matched on an action-like
+// argument token; everything else is unclassified.
+const boundaryRe = (key) => new RegExp(`(^|[^a-z0-9])${key}([^a-z0-9]|$)`);
+export function classifyTool(tool, argTokens = [], policy = POLICY) {
+  const raw = String(tool || "").toLowerCase();
+  if (!raw) return "unclassified";
+  const args = (argTokens || []).map((a) => String(a || "").toLowerCase());
+  for (const [key, value] of Object.entries(policy.overrides || {})) {
+    if (boundaryRe(key).test(raw) || args.includes(key.toLowerCase())) return value;
+  }
+  const segs = raw.split(/[^a-z0-9]+/).filter(Boolean);
+  const last = segs[segs.length - 1] || "";
+  if ((policy.suffixes || []).includes(last)) return "read";
+  for (const m of policy.mutating || []) {
+    if (boundaryRe(m).test(raw) || args.includes(m)) return "mutate";
+  }
+  return "unclassified";
+}
+// Back-compat alias (T27/T5 probe the mutation predicate by name).
+const isMutatingMcpTool = (tool, argTokens) => classifyTool(tool, argTokens) === "mutate";
+// Back-compat name for the controller-absent shell verdict (T12 greps it).
+const fallbackShellWrite = (cmd) => shellVerdict(cmd) !== "WF_ALLOW";
+
+const argTokensOf = (args) => [args.action, args.operation, args.mode]
+  .filter((v) => typeof v === "string" && v);
+
+function controllerEnv(base) {
+  return { ...process.env, CONTRACT_FILE: join(base, "session", "contract.json") };
+}
+
+const codeFrom = (stderr) => (String(stderr || "").match(/\[([A-Z_]+)\]/) || [])[1] || null;
+const firstLine = (stderr) => String(stderr || "").split("\n")[0].replace(/^WorkflowPolicy\[[^\]]*\](\[[A-Z_]+\])?:\s*/, "");
+
+/**
+ * Invoke the central controller and classify the outcome.
+ *   ok      -> exit 0
+ *   denied  -> exit 1 (policy denial; stderr carries the WF_* reason code)
+ *   errored -> timeout, spawn failure, or an unexpected exit status
+ */
+function callController(base, flags) {
+  if (!existsSync(CONTROLLER)) return { kind: "absent", stderr: "controller absent", code: null };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = spawnSync("bash", [CONTROLLER, ...flags], {
+      env: controllerEnv(base), encoding: "utf8", timeout: 3000,
+    });
+    const timedOut = r.error?.code === "ETIMEDOUT";
+    if (timedOut && attempt === 0) continue; // transient scheduler stall: retry once
+    if (r.error || r.status === null || timedOut) {
+      return { kind: "errored", stderr: (r.stderr || "").trim() || "controller timed out", code: null };
+    }
+    if (r.status !== 0) {
+      const why = (r.stderr || "").trim() || `${flags[0]} denied`;
+      return { kind: "denied", stderr: why, code: codeFrom(why) };
+    }
+    return { kind: "ok", out: r.stdout.trim(), code: null, stderr: "" };
+  }
+}
+
+class PolicyError extends Error {}
+const policyThrow = (r) => {
+  throw new PolicyError(`WorkflowPolicy: ${firstLine(r.stderr)} (see session/workflow-audit.jsonl)`);
+};
+const laneTool = (tool) => (POLICY.lane || []).some((x) => String(tool).toLowerCase().includes(x));
+
 const targetsOf = (args) => [...new Set([
   args.filePath, args.file_path, args.path, args.file, args.filename, args.target,
   ...(Array.isArray(args.paths) ? args.paths : []),
@@ -23,36 +291,6 @@ const targetsOf = (args) => [...new Set([
   ...(Array.isArray(args.targets) ? args.targets : []),
 ].filter((v) => typeof v === "string" && v))];
 const targetOf = (args) => targetsOf(args)[0] || null;
-const AUDIT = "session/tool-audit.jsonl";
-const CONTROLLER = process.env.WORKFLOW_CONTROLLER || "/opt/engine/scripts/workflow-controller.sh";
-const RULES = process.env.RULES_FILE || "/opt/engine/rules/rules.json";
-const DEFAULT_PROTECTED = ["contract.json", ".env", "opencode.json", ".session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json"];
-let PROTECTED = DEFAULT_PROTECTED;
-try {
-  const e = JSON.parse(readFileSync(RULES, "utf8")).enforcement || {};
-  PROTECTED = [...new Set([...DEFAULT_PROTECTED, ...(e.shell_policy?.protected_patterns || []), ...(e.retrieval_and_kg_policy?.protected_paths || [])])];
-} catch { /* defaults keep the fallback armed when rules.json is unavailable */ }
-
-function controllerEnv(base) {
-  return { ...process.env, CONTRACT_FILE: join(base, "session", "contract.json") };
-}
-
-/** Invoke the central controller. A nonzero exit is a policy denial. */
-function callController(base, flags) {
-  if (!existsSync(CONTROLLER)) return null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const r = spawnSync("bash", [CONTROLLER, ...flags], {
-      env: controllerEnv(base), encoding: "utf8", timeout: 3000,
-    });
-    const timedOut = r.error?.code === "ETIMEDOUT";
-    if (timedOut && attempt === 0) continue; // transient scheduler stall: retry once
-    if (r.error || r.status !== 0) {
-      const why = (r.stderr || "").trim() || (timedOut ? "controller timed out" : `${flags[0]} denied`);
-      throw new Error(`WorkflowPolicy: ${why} (see session/workflow-audit.jsonl)`);
-    }
-    return r.stdout.trim();
-  }
-}
 
 function agentOf(args) {
   return args.agent || args.subagent_type || args.agent_type || args.subagent || null;
@@ -74,44 +312,85 @@ function fallbackState(base) {
   catch { return "UNKNOWN"; }
 }
 
-function fallbackProtectedTarget(target) {
-  const resolved = resolve(String(target));
-  let canonical = resolved;
-  try { canonical = realpathSync.native(resolved); }
-  catch {
-    try { canonical = join(realpathSync.native(dirname(resolved)), basename(resolved)); } catch { /* use normalized path */ }
-  }
-  return PROTECTED.some((p) => canonical.includes(p)) || /(^|\/)\.session(\/|$)/.test(canonical);
+function auditLine(base, entry) {
+  try { appendFileSync(join(base, AUDIT), JSON.stringify(entry) + "\n"); } catch { /* best effort */ }
 }
 
 /** Safety net when the deployed controller is absent (source checkout). */
 function fallbackGate(base, tool, target) {
   const state = fallbackState(base);
   const entry = { ts: new Date().toISOString(), tool, state, target: target || null };
-  try { appendFileSync(join(base, AUDIT), JSON.stringify(entry) + "\n"); } catch { /* best effort */ }
-  if (state === "BLOCKED") throw new Error(`Workflow guard: contract state is BLOCKED; ${tool} disabled until user intervention.`);
-  if (state === "UNKNOWN") throw new Error(`Workflow guard: contract unparseable; ${tool} blocked.`);
-  if ((isGuardedTool(tool) || isMutatingMcpTool(tool)) && target && fallbackProtectedTarget(target)) {
-    throw new Error("Workflow guard: direct write to a protected workflow artifact blocked");
+  auditLine(base, entry);
+  if (state === "BLOCKED") throw new PolicyError(`Workflow guard: contract state is BLOCKED; ${tool} disabled until user intervention.`);
+  if (state === "UNKNOWN") throw new PolicyError(`Workflow guard: contract unparseable; ${tool} blocked.`);
+  if ((isGuardedTool(tool) || classifyTool(tool) !== "read") && target && isProtectedPath(target)) {
+    throw new PolicyError("Workflow guard: direct write to a protected workflow artifact blocked");
   }
 }
 
-const WRITE_OPERATOR = /(>|>>|\bmv\b|\bcp\b|\btee\b|sed -i|--update-all|\brm\b|\bchmod\b|\bchown\b)/;
-function fallbackShellWrite(cmd) {
-  return WRITE_OPERATOR.test(cmd) && PROTECTED.some((p) => cmd.includes(p));
+function gateShell(base, tool, args) {
+  const cmd = String(args.command || "");
+  const r = callController(base, ["pre_shell", "--command", cmd]);
+  if (r.kind === "ok") return;
+  if (r.kind === "denied") policyThrow(r);
+  if (r.kind === "absent") {
+    // Deployed controller missing (source checkout): plugin fallback keeps the gate.
+    if (fallbackShellWrite(cmd)) {
+      throw new PolicyError("WorkflowPolicy: shell write to a protected artifact is blocked; use transition.sh");
+    }
+    return;
+  }
+  // Controller errored: mutating shell paths fail closed.
+  if (fallbackShellWrite(cmd)) {
+    throw new PolicyError("WorkflowPolicy: shell write to a protected artifact is blocked; use transition.sh");
+  }
+  auditLine(base, { ts: new Date().toISOString(), tool, status: "controller_errored", command: cmd.slice(0, 200) });
 }
 
 function gateToolAction(base, tool, args) {
   const targets = targetsOf(args);
+  const argTokens = argTokensOf(args);
   const flags = ["pre_tool_action", "--tool", tool];
+  for (const t of argTokens) flags.push("--arg-token", t);
   for (const t of targets) flags.push("--target", t);
-  if (callController(base, flags) !== null) return;
-  for (const t of (targets.length ? targets : [null])) fallbackGate(base, tool, t);
+  const r = callController(base, flags);
+  if (r.kind === "ok") return;
+  if (r.kind === "absent") {
+    // Deployed controller missing (source checkout): plugin fallback keeps the gate.
+    for (const t of (targets.length ? targets : [null])) fallbackGate(base, tool, t);
+    return;
+  }
+  if (r.kind === "denied") {
+    // F-08 sanctioned maintenance lane: an allowlisted mutating tool denied in
+    // the current state may be re-routed through the audited, rate-limited lane.
+    // The controller denies lane tools in terminal and non-allowed states with
+    // WF_MUTATING_STATE / WF_UNCLASSIFIED_STATE, so those denials reroute here
+    // too; protected targets never pass the lane.
+    if ((r.code === "WF_MAINTENANCE_DENIED" || r.code === "WF_MUTATING_STATE" || r.code === "WF_UNCLASSIFIED_STATE") && laneTool(tool)) {
+      const mflags = ["pre_maintenance", "--tool", tool];
+      for (const t of targets) mflags.push("--target", t);
+      const m = callController(base, mflags);
+      if (m.kind === "ok") return;
+      if (m.kind === "denied") policyThrow(m);
+      throw new PolicyError(`WorkflowPolicy: maintenance gate errored for ${tool} (see session/workflow-audit.jsonl)`);
+    }
+    policyThrow(r);
+  }
+  // Controller errored: fail closed for non-read tools.
+  if (classifyTool(tool, argTokens) !== "read") {
+    throw new PolicyError(`WorkflowPolicy: controller unavailable; ${tool} is not verifiable as read-only and fails closed (see session/workflow-audit.jsonl)`);
+  }
 }
 
 function auditCompletion(base, flags, tool, status) {
-  if (callController(base, flags) !== null) return;
-  try { appendFileSync(join(base, AUDIT), JSON.stringify({ ts: new Date().toISOString(), tool, status }) + "\n"); } catch { /* best effort */ }
+  const r = callController(base, flags);
+  if (r.kind === "ok") return;
+  if (r.kind === "absent") {
+    // Deployed controller missing (source checkout): local audit keeps the trail.
+    auditLine(base, { ts: new Date().toISOString(), tool, status });
+    return;
+  }
+  auditLine(base, { ts: new Date().toISOString(), tool, status: "controller_errored", phase: flags[0] });
 }
 
 export async function guardTool(directory, tool, args = {}) {
@@ -119,24 +398,23 @@ export async function guardTool(directory, tool, args = {}) {
 
   // Shell writes to policy artifacts are denied by the central controller;
   // the inline check is a fallback when the deployed controller is absent.
-  if (isShellTool(tool)) {
-    const cmd = String(args.command || "");
-    if (callController(base, ["pre_shell", "--command", cmd]) === null && fallbackShellWrite(cmd)) {
-      throw new Error("WorkflowPolicy: shell write to a protected artifact is blocked; use transition.sh");
-    }
-    return;
-  }
+  if (isShellTool(tool)) { gateShell(base, tool, args); return; }
 
   // Delegation must be authorized by agent identity in the current state.
   if (isDelegateTool(tool)) {
     const agent = agentOf(args);
-    if (!agent) throw new Error("WorkflowPolicy: delegation requires an agent identity");
+    if (!agent) throw new PolicyError("WorkflowPolicy: delegation requires an agent identity");
     const attemptHash = createHash("sha256").update(stableStringify(args)).digest("hex");
-    if (callController(base, ["pre_delegation", "--agent", agent, "--attempt-hash", attemptHash]) === null) fallbackGate(base, tool, agent);
-    return;
+    const r = callController(base, ["pre_delegation", "--agent", agent, "--attempt-hash", attemptHash]);
+    if (r.kind === "ok") return;
+    if (r.kind === "denied") policyThrow(r);
+    if (r.kind === "absent") { fallbackGate(base, tool, agent); return; }
+    throw new PolicyError(`WorkflowPolicy: controller unavailable; delegation by ${agent} fails closed (see session/workflow-audit.jsonl)`);
   }
 
-  if (isGuardedTool(tool) || isMutatingMcpTool(tool)) gateToolAction(base, tool, args);
+  if (isGuardedTool(tool) || classifyTool(tool, argTokensOf(args)) !== "read") {
+    gateToolAction(base, tool, args);
+  }
 }
 
 export async function toolCompleted(directory, tool, args = {}, status = "completed") {
@@ -146,9 +424,10 @@ export async function toolCompleted(directory, tool, args = {}, status = "comple
     if (agent) callController(base, ["post_delegation", "--agent", agent]);
   } else if (isShellTool(tool)) {
     auditCompletion(base, ["post_shell", "--command", String(args.command || "")], tool, status);
-  } else if (isGuardedTool(tool) || isMutatingMcpTool(tool)) {
+  } else if (isGuardedTool(tool) || classifyTool(tool, argTokensOf(args)) !== "read") {
     auditCompletion(base, ["post_tool_action", "--tool", tool, "--status", status], tool, status);
   }
 }
 
-export { isShellTool, isDelegateTool, isGuardedTool, isMutatingMcpTool, targetOf, targetsOf };
+export { isShellTool, isDelegateTool, isGuardedTool, isMutatingMcpTool, fallbackShellWrite,
+  targetOf, targetsOf, POLICY };

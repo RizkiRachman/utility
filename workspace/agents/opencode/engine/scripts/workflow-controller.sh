@@ -10,13 +10,32 @@ SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
 RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
 SCHEMA="${SCHEMA_FILE:-$ENGINE_ROOT/contract/contract.schema.json}"
+# Canonical matcher: one decision point shared with guard.js (T29 pins parity).
+source "$SCRIPT_DIR/lib/guard-matcher.sh"
 # One policy read at startup; bash-side split avoids jq on the hot path.
-POLICY=$(jq -r '[ ((( (.enforcement.shell_policy.protected_patterns // []) + (.enforcement.retrieval_and_kg_policy.protected_paths // []) | unique ) | join(","))), (((.enforcement.retrieval_and_kg_policy.mutating_tool_tokens // []) | join("|"))), (((.enforcement.retrieval_and_kg_policy.mutating_allowed_states // []) | join(" "))) ] | .[]' "$RULES" 2>/dev/null)
-{ IFS= read -r PROTECTED_PATTERNS; IFS= read -r MUTATING_TOKENS; IFS= read -r MUTATING_STATES; } <<< "$POLICY"
+POLICY=$(jq -r '[
+  (((.enforcement.shell_policy.protected_patterns // []) + (.enforcement.retrieval_and_kg_policy.protected_paths // []) | unique) | join(",")),
+  ((.enforcement.retrieval_and_kg_policy.mutating_tool_tokens // []) | join("|")),
+  ((.enforcement.retrieval_and_kg_policy.mutating_allowed_states // []) | join(" ")),
+  ((.enforcement.retrieval_and_kg_policy.tool_overrides // {} | to_entries | map(.key + "=" + .value)) | join(",")),
+  ((.enforcement.retrieval_and_kg_policy.read_suffixes // []) | join("|")),
+  ((.enforcement.maintenance_lane.allowed_tools // []) | join(",")),
+  ((.enforcement.maintenance_lane.allowed_states // []) | join(" ")),
+  ((.enforcement.maintenance_lane.max_per_session // 2) | tostring),
+  ((.state_machine.terminal_states // []) | join(" "))
+] | .[]' "$RULES" 2>/dev/null)
+{ IFS= read -r PROTECTED_PATTERNS; IFS= read -r MUTATING_TOKENS; IFS= read -r MUTATING_STATES; \
+  IFS= read -r TOOL_OVERRIDES; IFS= read -r READ_SUFFIXES; IFS= read -r LANE_TOOLS; \
+  IFS= read -r LANE_STATES; IFS= read -r LANE_MAX; IFS= read -r TERMINAL_STATES; } <<< "$POLICY"
+LANE_MAX="${LANE_MAX:-2}"
+TERMINAL_STATES="${TERMINAL_STATES:-COMPLETE}"
+# Protected patterns as a bash array for the matcher.
+IFS=',' read -r -a PROTECTED_PATTERNS_ARR <<< "${PROTECTED_PATTERNS:-}"
 
 START_US=${EPOCHREALTIME/./}
 OP="${1:-}"; [[ $# -gt 0 ]] && shift
 TOOL=""; AGENT=""; TARGET=""; STATUS=""; TO=""; FROM=""; EVIDENCE=""; CMD=""; ATTEMPT_HASH=""
+REASON=""; ARG_TOKENS=()
 TARGETS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -24,7 +43,8 @@ while [[ $# -gt 0 ]]; do
     --target) TARGETS+=("$2"); TARGET="${TARGET:-$2}"; shift 2 ;; --status) STATUS="$2"; shift 2 ;;
     --to) TO="$2"; shift 2 ;; --from) FROM="$2"; shift 2 ;;
     --evidence) EVIDENCE="$2"; shift 2 ;; --command) CMD="$2"; shift 2 ;;
-    --attempt-hash) ATTEMPT_HASH="$2"; shift 2 ;;
+    --attempt-hash) ATTEMPT_HASH="$2"; shift 2 ;; --reason) REASON="$2"; shift 2 ;;
+    --arg-token) ARG_TOKENS+=("$2"); shift 2 ;;
     *) echo "WorkflowPolicy: unknown arg $1" >&2; exit 2 ;;
   esac
 done
@@ -89,10 +109,15 @@ phase_score_threshold() {
 }
 
 ledger_phase_pass() {
-  local ledger="$1" task_id="$2" phase="$3" judge_backed="${4:-false}" threshold
+  local ledger="$1" task_id="$2" phase="$3" judge_backed="${4:-false}" threshold floor
   [[ -f "$ledger" && -n "$task_id" ]] || return 1
   threshold=$(phase_score_threshold "$phase") || return 1
-  jq -e -R -s --arg t "$task_id" --arg p "$phase" --argjson judge "$judge_backed" --argjson threshold "$threshold" '
+  # F-06: a tier-1 subtotal below tier1_floor cannot be averaged into a PASS.
+  # Rows without a tier1 field (legacy ledgers) keep the combined-only check.
+  floor=$(jq -r '.scoring.formula.tier1_floor // 70' "$RULES" 2>/dev/null) || floor=70
+  [[ "$floor" =~ ^[0-9]+$ ]] || floor=70
+  jq -e -R -s --arg t "$task_id" --arg p "$phase" --argjson judge "$judge_backed" \
+    --argjson threshold "$threshold" --argjson floor "$floor" '
     split("\n") | map(select(length > 0)) | map(try fromjson catch null)
     | map(select(type == "object" and .task_id == $t and .phase == $p))
     | last // null
@@ -100,6 +125,7 @@ ledger_phase_pass() {
     | ($row | type == "object")
       and $row.verdict == "PASS"
       and ($row.combined | type == "number" and . >= $threshold)
+      and (($row.tier1 | type) != "number" or $row.tier1 >= $floor)
       and ($judge == false or $row.tier1_only == false)
   ' "$ledger" >/dev/null 2>&1
 }
@@ -126,51 +152,113 @@ fi
 ALLOWED_STATES=$(jq -r '[.state_machine.transitions[] | .from, .to] | map(select(. != "*")) | unique | join(" ")' "$RULES" 2>/dev/null || echo "")
 state_valid() { [[ " $ALLOWED_STATES " == *" $1 "* ]]; }
 
-tool_is_mutating() {
-  local t="${1,,}"
-  [[ -n "$MUTATING_TOKENS" ]] || return 1
-  [[ "$t" =~ (^|[^a-z0-9])($MUTATING_TOKENS)([^a-z0-9]|$) ]]
+# Layered tool classification (F-07), in resolution order:
+#   1. explicit tool_overrides entry on any name or action token
+#   2. read_suffixes on the final name token (takes precedence over mutating
+#      name tokens: index_status stays read)
+#   3. a mutating token in the name or in an action-like argument token
+#   4. everything else is unclassified (audited; denied in terminal states)
+# Prints read|mutate|unclassified. Action-like tokens come from --arg-token
+# flags supplied by guard.js from args.action / args.operation / args.mode.
+guard_classify() {
+  local tool="${1,,}"
+  shift
+  local -a args=()
+  local a m key
+  for a in "$@"; do args+=("${a,,}"); done
+  [[ -n "$tool" ]] || { echo "unclassified"; return 0; }
+  # Explicit overrides: boundary match on the raw name (server prefixes and
+  # underscore joins must not hide the key), equality on arg tokens.
+  if [[ -n "${TOOL_OVERRIDES:-}" ]]; then
+    for ov in ${TOOL_OVERRIDES//,/ }; do
+      key="${ov%%=*}"
+      if [[ "$tool" =~ (^|[^a-z0-9])${key}([^a-z0-9]|$) ]]; then echo "${ov#*=}"; return 0; fi
+      for a in "${args[@]}"; do
+        [[ "$a" == "$key" ]] && { echo "${ov#*=}"; return 0; }
+      done
+    done
+  fi
+  # read_suffixes on the final name segment (non-alphanumeric separators split).
+  if [[ -n "${READ_SUFFIXES:-}" ]]; then
+    local last
+    last=$(printf '%s' "$tool" | tr -c 'a-z0-9' '\n' | sed '/^$/d' | tail -n 1)
+    [[ "|${READ_SUFFIXES}|" == *"|$last|"* ]] && { echo "read"; return 0; }
+  fi
+  if [[ -n "$MUTATING_TOKENS" ]]; then
+    for m in ${MUTATING_TOKENS//|/ }; do
+      [[ "$tool" =~ (^|[^a-z0-9])${m}([^a-z0-9]|$) ]] && { echo "mutate"; return 0; }
+      for a in "${args[@]}"; do
+        [[ "$a" == "$m" ]] && { echo "mutate"; return 0; }
+      done
+    done
+  fi
+  echo "unclassified"
 }
+# Heartbeat liveness (F-04; shadow while require_guard_heartbeat is false).
+# The last guard_armed record must be fresh within the configured TTL, carry a
+# numeric pid, and - when guard_heartbeat.require_session_id is true - carry
+# the session id recorded in the live contract.
 heartbeat_ok() {
   [[ "$(jq -r '.enforcement.require_guard_heartbeat // false' "$RULES" 2>/dev/null)" == "true" ]] || return 0
-  grep -q '"op":"guard_armed"' "$SESSION_DIR/tool-audit.jsonl" 2>/dev/null
+  local rec ts epoch now ttl pid sid cid
+  rec=$(grep '"op":"guard_armed"' "$SESSION_DIR/tool-audit.jsonl" 2>/dev/null | tail -n 1)
+  [[ -n "$rec" ]] || return 1
+  ts=$(printf '%s' "$rec" | jq -r '.ts // empty' 2>/dev/null)
+  [[ -n "$ts" ]] || return 1
+  epoch=$(date -d "$ts" +%s 2>/dev/null) || return 1
+  now=$(date +%s)
+  ttl=$(jq -r '.enforcement.guard_heartbeat.ttl_minutes // 30' "$RULES" 2>/dev/null)
+  [[ "$ttl" =~ ^[0-9]+$ ]] || ttl=30
+  (( now - epoch >= 0 && now - epoch <= ttl * 60 )) || return 1
+  pid=$(printf '%s' "$rec" | jq -r '.pid // empty' 2>/dev/null)
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  if [[ "$(jq -r '.enforcement.guard_heartbeat.require_session_id // false' "$RULES" 2>/dev/null)" == "true" ]]; then
+    sid=$(printf '%s' "$rec" | jq -r '.session_id // empty' 2>/dev/null)
+    cid=$(jq -r '.session.task_id // empty' "$CONTRACT" 2>/dev/null)
+    [[ -n "$sid" && -n "$cid" && "$sid" == "$cid" ]] || return 1
+  fi
+  return 0
 }
 
-# Durable, fail-closed audit. A policy event with no audit record is a denial.
+# Durable, fail-closed audit with a hash chain (F-11). Each record carries the
+# sha256 of the previous record plus a hash over its own body (without the
+# hash field); pre_completion verifies the chain. Only workflow-audit.jsonl
+# is chained; tool-audit.jsonl stays unchained. A policy event with no audit
+# record is a denial.
 audit() {
-  local op="$1" status="$2" detail="$3" line
+  local op="$1" status="$2" detail="$3" body prev hash line
   mkdir -p "$SESSION_DIR" 2>/dev/null || return 1
   local ms=$(( (${EPOCHREALTIME/./} - START_US) / 1000 ))
-  line=$(jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg op "$op" --arg status "$status" \
-    --arg state "$STATE" --arg detail "$detail" --arg rid "$OP" --argjson ms "$ms" \
-    '{ts:$ts,op:$op,status:$status,state:$state,detail:$detail,rule_id:$rid,eval_ms:$ms}') || return 1
+  prev=""
+  if [[ -f "$AUDIT" ]]; then
+    prev=$(tail -n 1 "$AUDIT" 2>/dev/null | jq -r '.hash // empty' 2>/dev/null) || prev=""
+  fi
+  body=$(jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg op "$op" --arg status "$status" \
+    --arg state "$STATE" --arg detail "$detail" --arg rid "$OP" --argjson ms "$ms" --arg prev "$prev" \
+    '{ts:$ts,op:$op,status:$status,state:$state,detail:$detail,rule_id:$rid,eval_ms:$ms,prev_hash:$prev}') || return 1
+  hash=$(printf '%s' "$body" | sha256_stream) || return 1
+  line=$(printf '%s' "$body" | jq -c --arg h "$hash" '. + {hash:$h}') || return 1
   printf '%s\n' "$line" >> "$AUDIT" || return 1
 }
 allow() {
   audit "$OP" allow "$1" || { echo "WorkflowPolicy[$OP]: audit persistence failed" >&2; exit 1; }
   echo "$2"
 }
+# deny REASON [REASON_CODE]: stable reason codes travel on stderr and in the
+# audit record so agents can rank and trend denials (I-05).
 deny() {
-  echo "WorkflowPolicy[$OP]: $1" >&2
-  audit "$OP" deny "$1" 2>/dev/null || true
+  local msg="$1" code="${2:-WF_UNKNOWN}"
+  echo "WorkflowPolicy[$OP][$code]: $msg" >&2
+  audit "$OP" deny "code=$code $msg" 2>/dev/null || true
   exit 1
 }
 
-# Writes that must never bypass the sanctioned transition command.
+# Writes that must never bypass the sanctioned transition command. Matching
+# is delegated to the canonical matcher: canonical component comparison after
+# realpath -m, never substring (F-03), so .env does not match .env.example and
+# contract.json* globs cover .prev/.new/.lockdir variants.
 protected_target() {
-  local t="$1" resolved p
-  if command -v realpath >/dev/null 2>&1; then
-    resolved=$(realpath -m -- "$t" 2>/dev/null) || return 0
-  else
-    resolved=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$t" 2>/dev/null) || return 0
-  fi
-  # Patterns come from rules.json, so shell and direct-write gates cannot drift.
-  local -a patterns=()
-  IFS=',' read -r -a patterns <<< "$PROTECTED_PATTERNS"
-  for p in "${patterns[@]}"; do
-    [[ -n "$p" && "$resolved" == *"$p"* ]] && return 0
-  done
-  return 1
+  guard_is_protected_path "$1" "${PROTECTED_PATTERNS_ARR[@]}"
 }
 
 # Evidence must resolve to an artifact, not just be a non-empty string.
@@ -198,55 +286,183 @@ resolve_evidence() {
 }
 
 # Shell writes to policy artifacts bypass every other boundary; deny them.
+# The verdict comes from the canonical matcher (quote-aware segments, redirect
+# targets, writers, opaque substring fallback). On a denial it prints the
+# firing classification (opaque|redirect|writer) on stdout so deny() can
+# attach a precise reason code.
 protected_shell_write() {
-  local cmd="$1" pattern writes=false
-  [[ -n "$cmd" ]] || return 1
-  case "$cmd" in
-    *'>'*|*'mv '*|*'cp '*|*'tee '*|*'sed -i'*|*'--update-all'*|*' -U '*|*'rm '*|*'chmod '*|*'chown '*) writes=true ;;
+  local code
+  code=$(guard_shell_verdict "$1" "${PROTECTED_PATTERNS_ARR[@]}")
+  [[ "$code" == "WF_ALLOW" ]] && return 1
+  case "$code" in
+    WF_OPAQUE_SHELL) echo "opaque_shell" ;;
+    WF_REDIRECT_PROTECTED) echo "redirect_protected" ;;
+    *) echo "shell_write" ;;
   esac
-  [[ "$writes" == true ]] || return 1
-  pattern=$(jq -r '.enforcement.shell_policy.protected_patterns[]?' "$RULES" 2>/dev/null)
-  [[ -n "$pattern" ]] || pattern=$'contract.json\n.env\nopencode.json\n.session/\nworkflow-audit.jsonl\nscores.jsonl'
-  while IFS= read -r p; do
-    [[ -n "$p" && "$cmd" == *"$p"* ]] && return 0
-  done <<< "$pattern"
-  return 1
+  return 0
+}
+
+# F-01/F-10 policy integrity. Two layers:
+#   - governance.rules_sha256 is AUDIT metadata: stamped at INIT->PLAN by
+#     transition.sh, stamped here on first use, and re-stamped (audited) when
+#     the rules file legitimately changes mid-session. Sanctioned
+#     reconfiguration - T15 tunes require_score between transitions - is never
+#     denied on its account; deployed-layout rules/ is shell- and tool-gated.
+#   - the runtime policy manifest gates ENGINE SCRIPTS: stamped on first use,
+#     verified at every transition, tamper = deny.
+policy_integrity() {
+  local rules_sha have rel f recorded actual manifest="$SESSION_DIR/policy-manifest.json" mline
+  if command -v sha256sum >/dev/null 2>&1; then
+    rules_sha=$(sha256sum "$RULES" | cut -d' ' -f1)
+  else
+    rules_sha=$(shasum -a 256 "$RULES" | cut -d' ' -f1)
+  fi
+  [[ -n "$rules_sha" ]] || deny "unable to compute rules sha256" "$(wf_reason_code policy_tamper)"
+  have=$(jq -r '.governance.rules_sha256 // empty' "$CONTRACT" 2>/dev/null || echo "")
+  if [[ -z "$have" ]]; then
+    jq --arg sha "$rules_sha" '.governance.rules_sha256 = $sha' "$CONTRACT" > "${CONTRACT}.stamp" 2>/dev/null \
+      && mv "${CONTRACT}.stamp" "$CONTRACT" || deny "unable to stamp governance.rules_sha256" "$(wf_reason_code policy_tamper)"
+    audit policy_stamp allow "stamped governance.rules_sha256 on first use"
+  elif [[ "$have" != "$rules_sha" ]]; then
+    jq --arg sha "$rules_sha" '.governance.rules_sha256 = $sha' "$CONTRACT" > "${CONTRACT}.stamp" 2>/dev/null \
+      && mv "${CONTRACT}.stamp" "$CONTRACT" || true
+    audit policy_rules_changed allow "rules.json changed mid-session; sha re-stamped as audit metadata"
+  fi
+  local -a mfiles=()
+  mapfile -t mfiles < <(jq -r '.enforcement.policy_manifest.files[]?' "$RULES" 2>/dev/null)
+  [[ ${#mfiles[@]} -gt 0 ]] || return 0
+  if [[ ! -f "$manifest" ]]; then
+    mline=$(jq -n --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{generated_at:$ts,scripts:{}}')
+    for rel in "${mfiles[@]}"; do
+      # Same resolution as the verify loop below, so absolute entries (eval
+      # harnesses pinning temp copies) are stamped, not silently skipped.
+      case "$rel" in /*) f="$rel" ;; *) f="$ENGINE_ROOT/$rel" ;; esac
+      [[ -f "$f" ]] || continue
+      if command -v sha256sum >/dev/null 2>&1; then actual=$(sha256sum "$f" | cut -d' ' -f1); else actual=$(shasum -a 256 "$f" | cut -d' ' -f1); fi
+      mline=$(printf '%s' "$mline" | jq -c --arg b "$(basename "$rel")" --arg h "$actual" '.scripts[$b] = $h')
+    done
+    printf '%s\n' "$mline" > "${manifest}.tmp" && mv "${manifest}.tmp" "$manifest" \
+      || deny "unable to stamp policy manifest" "$(wf_reason_code policy_tamper)"
+    audit policy_manifest_stamp allow "stamped runtime policy manifest on first use"
+    return 0
+  fi
+  for rel in "${mfiles[@]}"; do
+    # Absolute manifest entries are honored (eval harnesses pin temp copies);
+    # relative entries resolve against the engine root.
+    case "$rel" in /*) f="$rel" ;; *) f="$ENGINE_ROOT/$rel" ;; esac
+    [[ -f "$f" ]] || continue
+    if command -v sha256sum >/dev/null 2>&1; then actual=$(sha256sum "$f" | cut -d' ' -f1); else actual=$(shasum -a 256 "$f" | cut -d' ' -f1); fi
+    recorded=$(jq -r --arg b "$(basename "$rel")" '.scripts[$b] // empty' "$manifest" 2>/dev/null)
+    [[ -n "$recorded" ]] || continue
+    [[ "$recorded" == "$actual" ]] || deny "policy manifest tamper detected: $rel" "$(wf_reason_code policy_tamper)"
+  done
+  return 0
+}
+
+# F-11: verify the workflow-audit.jsonl hash chain. A legacy prefix without
+# hash fields is accepted only before the first chained record.
+audit_chain_ok() {
+  [[ -f "$AUDIT" ]] || return 0
+  local line prev hash body calc last=""
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    hash=$(printf '%s' "$line" | jq -r '.hash // empty' 2>/dev/null) || hash=""
+    if [[ -z "$hash" ]]; then
+      [[ -z "$last" ]] || return 1
+      continue
+    fi
+    prev=$(printf '%s' "$line" | jq -r '.prev_hash // empty' 2>/dev/null) || prev=""
+    [[ "$prev" == "$last" ]] || return 1
+    body=$(printf '%s' "$line" | jq -c 'del(.hash)' 2>/dev/null) || return 1
+    calc=$(printf '%s' "$body" | sha256_stream) || return 1
+    [[ "$calc" == "$hash" ]] || return 1
+    last="$hash"
+  done < "$AUDIT"
+  return 0
 }
 
 case "$OP" in
   pre_shell)
-    [[ -n "$CMD" ]] || deny "missing --command"
-    [[ "$STATE" != "UNKNOWN" ]] || deny "contract unparseable"
-    state_valid "$STATE" || deny "state $STATE not declared in rules.json"
-    protected_shell_write "$CMD" && deny "protected artifact write via shell: $CMD"
+    [[ -n "$CMD" ]] || deny "missing --command" "$(wf_reason_code missing_arg)"
+    [[ "$STATE" != "UNKNOWN" ]] || deny "contract unparseable" "$(wf_reason_code contract_unparsed)"
+    state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
+    kind=$(protected_shell_write "$CMD") && deny "protected artifact write via shell: $CMD" "$(wf_reason_code "$kind")"
     allow "shell ${CMD:0:80}" "ALLOW shell command" ;;
   post_shell)
     allow "shell ${CMD:0:80}" "AUDITED shell ${CMD:0:80}" ;;
   pre_tool_action)
-    [[ -n "$TOOL" ]] || deny "missing --tool"
-    [[ "$STATE" != "UNKNOWN" ]] || deny "contract unparseable"
-    state_valid "$STATE" || deny "state $STATE not declared in rules.json"
+    [[ -n "$TOOL" ]] || deny "missing --tool" "$(wf_reason_code missing_arg)"
+    [[ "$STATE" != "UNKNOWN" ]] || deny "contract unparseable" "$(wf_reason_code contract_unparsed)"
+    state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     # A live session (state.md present) must have a contract. Source checkouts may not.
-    [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || deny "contract missing in live session"
-    if tool_is_write "$TOOL" || tool_is_mutating "$TOOL"; then
-      [[ ${#TARGETS[@]} -gt 0 ]] || deny "missing --target for $TOOL"
+    [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || deny "contract missing in live session" "$(wf_reason_code contract_missing)"
+    class=$(guard_classify "$TOOL" "${ARG_TOKENS[@]}")
+    if tool_is_write "$TOOL" || [[ "$class" != "read" ]]; then
+      [[ ${#TARGETS[@]} -gt 0 ]] || deny "missing --target for $TOOL" "$(wf_reason_code missing_arg)"
       for t in "${TARGETS[@]}"; do
-        protected_target "$t" && deny "protected target $t (use transition.sh for contract.json)"
+        protected_target "$t" && deny "protected target $t (use transition.sh for contract.json, pre_policy_edit for policy files, pre_maintenance for index_repository)" "$(wf_reason_code protected_target)"
       done
-      if tool_is_mutating "$TOOL"; then
-        [[ -z "$MUTATING_STATES" || " $MUTATING_STATES " == *" $STATE "* ]] || deny "mutating tool $TOOL not allowed in state $STATE"
+      # COMPLETE is terminal (F-07): only read-classified tools flow through;
+      # sanctioned post-completion writes use the learner lane scripts.
+      if [[ " $TERMINAL_STATES " == *" $STATE "* ]]; then
+        case "$class" in
+          mutate) deny "mutating tool $TOOL not allowed in terminal state $STATE" "$(wf_reason_code mutating_state)" ;;
+          *) deny "tool $TOOL (class $class) not allowed in terminal state $STATE" "$(wf_reason_code unclassified_state)" ;;
+        esac
+      fi
+      # State gate (F-07): mutating-classified tools only in states that allow
+      # them. This is the exact predicate of the removed tool_is_mutating,
+      # expressed through the single classification path: host write tools
+      # (edit/write/patch, class unclassified) stay state-unrestricted, while
+      # any boundary match of a mutating token (name or arg token) is mutate.
+      if [[ "$class" == "mutate" ]]; then
+        [[ -z "$MUTATING_STATES" || " $MUTATING_STATES " == *" $STATE "* ]] || \
+          deny "mutating tool $TOOL not allowed in state $STATE" "$(wf_reason_code mutating_state)"
       fi
     fi
-    allow "$TOOL ${TARGET:-}" "ALLOW tool=$TOOL state=$STATE" ;;
+    allow "$TOOL ${TARGET:-}" "ALLOW tool=$TOOL state=$STATE class=$class" ;;
   post_tool_action)
     allow "$TOOL" "AUDITED tool=$TOOL" ;;
+  pre_maintenance)
+    # F-08 sanctioned lane: allowlisted, audited, rate-limited maintenance in
+    # states where mutating tools are otherwise denied. Policy artifacts are
+    # never reachable through this lane.
+    [[ -n "$TOOL" ]] || deny "missing --tool" "$(wf_reason_code missing_arg)"
+    [[ "$STATE" != "UNKNOWN" ]] || deny "contract unparseable" "$(wf_reason_code contract_unparsed)"
+    state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
+    lane_ok=0
+    for x in ${LANE_TOOLS//,/ }; do [[ "$TOOL" == *"$x"* ]] && lane_ok=1; done
+    [[ "$lane_ok" == 1 ]] || deny "tool $TOOL is not in the maintenance lane (allowed: $LANE_TOOLS)" "$(wf_reason_code maintenance_lane)"
+    [[ " $LANE_STATES " == *" $STATE "* ]] || deny "maintenance lane not available in state $STATE (allowed: $LANE_STATES)" "$(wf_reason_code maintenance_lane)"
+    for t in "${TARGETS[@]}"; do
+      protected_target "$t" && deny "protected target $t (maintenance lane never covers policy artifacts)" "$(wf_reason_code protected_target)"
+    done
+    used=0
+    [[ -f "$AUDIT" ]] && used=$(grep -c '"op":"pre_maintenance","status":"allow"' "$AUDIT" 2>/dev/null) || used=0
+    [[ "$used" =~ ^[0-9]+$ ]] || used=0
+    (( used < LANE_MAX )) || deny "maintenance lane rate-limited for this session ($used/$LANE_MAX pre_maintenance grants)" "$(wf_reason_code maintenance_lane)"
+    allow "$TOOL ${TARGET:-}" "ALLOW maintenance tool=$TOOL state=$STATE ($((used + 1))/$LANE_MAX)" ;;
+  pre_policy_edit)
+    # I-14 break-glass: a host-only env grant plus a non-empty reason. The
+    # grant must be fresh (under 15 minutes) and every use is loudly audited
+    # as WF-BREAKGLASS. This is the only sanctioned path that may touch the
+    # protected policy files.
+    [[ "${WORKFLOW_OPERATOR_BREAKGLASS:-}" == "1" ]] || deny "policy edits require the host-only WORKFLOW_OPERATOR_BREAKGLASS=1 grant" "$(wf_reason_code breakglass_required)"
+    [[ -n "$REASON" ]] || deny "break-glass requires --reason" "$(wf_reason_code breakglass_required)"
+    if [[ -n "${WORKFLOW_OPERATOR_BREAKGLASS_TS:-}" ]]; then
+      bg_now=$(date +%s)
+      bg_age=$(( bg_now - WORKFLOW_OPERATOR_BREAKGLASS_TS ))
+      (( bg_age >= 0 && bg_age < 900 )) || deny "break-glass grant expired (must be under 15 minutes old)" "$(wf_reason_code breakglass_required)"
+    fi
+    [[ ${#TARGETS[@]} -gt 0 ]] || deny "missing --target for policy edit" "$(wf_reason_code missing_arg)"
+    allow "WF-BREAKGLASS policy edit target=${TARGET:-} reason=${REASON}" "ALLOW break-glass policy edit" ;;
   pre_delegation)
-    [[ -n "$AGENT" ]] || deny "missing --agent"
-    [[ "$ATTEMPT_HASH" =~ ^[a-fA-F0-9]{64}$ ]] || deny "missing or invalid --attempt-hash"
-    [[ "$STATE" != "BLOCKED" && "$STATE" != "UNKNOWN" ]] || deny "state $STATE"
-    [[ -f "$CONTRACT" ]] || deny "no contract for delegation"
+    [[ -n "$AGENT" ]] || deny "missing --agent" "$(wf_reason_code missing_arg)"
+    [[ "$ATTEMPT_HASH" =~ ^[a-fA-F0-9]{64}$ ]] || deny "missing or invalid --attempt-hash" "$(wf_reason_code missing_arg)"
+    [[ "$STATE" != "BLOCKED" && "$STATE" != "UNKNOWN" ]] || deny "state $STATE" "$(wf_reason_code invalid_state)"
+    [[ -f "$CONTRACT" ]] || deny "no contract for delegation" "$(wf_reason_code contract_missing)"
     args=(--contract "$CONTRACT" --agent "$AGENT")
-    bash "$SCRIPT_DIR/state-guard.sh" "${args[@]}" >/dev/null 2>&1 || deny "agent $AGENT not permitted in $STATE"
+    bash "$SCRIPT_DIR/state-guard.sh" "${args[@]}" >/dev/null 2>&1 || deny "agent $AGENT not permitted in $STATE" "$(wf_reason_code agent_denied)"
     loop_diff_hash=""
     if command -v git >/dev/null 2>&1; then
       loop_diff_hash=$(
@@ -264,8 +480,8 @@ case "$OP" in
     fi
     loop_task=$(jq -r '.session.task_id // "unknown"' "$CONTRACT" 2>/dev/null || echo unknown)
     loop_hash=$(printf '%s\n' "$loop_task" "$STATE" "$AGENT" "$ATTEMPT_HASH" "$loop_diff_hash" | sha256_stream)
-    [[ "$loop_hash" =~ ^[a-fA-F0-9]{64}$ ]] || deny "unable to fingerprint delegation attempt"
-    heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed"
+    [[ "$loop_hash" =~ ^[a-fA-F0-9]{64}$ ]] || deny "unable to fingerprint delegation attempt" "$(wf_reason_code loop_unavailable)"
+    heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
     loop_rc=0
     # Serialize loop-state updates across concurrent subagents.
     exec 199>"$SESSION_DIR/.loop.lock" 2>/dev/null || true
@@ -276,27 +492,30 @@ case "$OP" in
     [[ -x /usr/bin/flock ]] && /usr/bin/flock -u 199 2>/dev/null || true
     exec 199>&- 2>/dev/null || true
     if [[ "$loop_rc" -eq 2 ]]; then
-      deny "identical delegation attempt hash: change approach"
+      deny "identical delegation attempt hash: change approach" "$(wf_reason_code loop_repeat)"
     elif [[ "$loop_rc" -eq 3 ]]; then
-      deny "delegation loop limit exceeded"
+      deny "delegation loop limit exceeded" "$(wf_reason_code loop_limit)"
     elif [[ "$loop_rc" -ne 0 ]]; then
-      deny "loop guard unavailable or invalid"
+      deny "loop guard unavailable or invalid" "$(wf_reason_code loop_unavailable)"
     fi
     allow "$AGENT" "ALLOW delegation agent=$AGENT state=$STATE" ;;
   post_delegation)
     allow "$AGENT" "AUDITED delegation agent=$AGENT" ;;
   pre_transition)
-    heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed"
-    [[ -n "$TO" ]] || deny "missing --to"
-    [[ -n "$AGENT" ]] || deny "agent identity required for transition"
-    [[ -n "$EVIDENCE" ]] || deny "evidence id required"
-    [[ "$STATE" != "UNKNOWN" ]] || deny "contract is invalid or does not satisfy its schema"
-    state_valid "$STATE" || deny "state $STATE not declared in rules.json"
+    heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
+    [[ -n "$TO" ]] || deny "missing --to" "$(wf_reason_code missing_arg)"
+    [[ -n "$AGENT" ]] || deny "agent identity required for transition" "$(wf_reason_code missing_arg)"
+    [[ -n "$EVIDENCE" ]] || deny "evidence id required" "$(wf_reason_code missing_arg)"
+    [[ "$STATE" != "UNKNOWN" ]] || deny "contract is invalid or does not satisfy its schema" "$(wf_reason_code contract_unparsed)"
+    state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     FROM="$STATE"
-    phase_evidence_ok "$(evidence_kind "$EVIDENCE")" || deny "evidence kind not permitted for $FROM->$TO"
-    resolve_evidence "$EVIDENCE" || deny "evidence $EVIDENCE does not resolve to an artifact"
+    # COMPLETE is terminal (F-10): no edge may leave it, including to BLOCKED.
+    [[ " $TERMINAL_STATES " != *" $FROM "* ]] || deny "state $FROM is terminal; follow-up work opens a new session" "$(wf_reason_code illegal_transition)"
+    policy_integrity
+    phase_evidence_ok "$(evidence_kind "$EVIDENCE")" || deny "evidence kind not permitted for $FROM->$TO" "$(wf_reason_code evidence_denied)"
+    resolve_evidence "$EVIDENCE" || deny "evidence $EVIDENCE does not resolve to an artifact" "$(wf_reason_code evidence_denied)"
     args=(--contract "$CONTRACT" --to "$TO" --agent "$AGENT")
-    bash "$SCRIPT_DIR/state-guard.sh" "${args[@]}" >/dev/null 2>&1 || deny "illegal transition $STATE -> $TO (agent $AGENT)"
+    bash "$SCRIPT_DIR/state-guard.sh" "${args[@]}" >/dev/null 2>&1 || deny "illegal transition $STATE -> $TO (agent $AGENT)" "$(wf_reason_code illegal_transition)"
     allow "$STATE->$TO evidence=$EVIDENCE" "ALLOW transition $STATE -> $TO" ;;
   post_transition)
     allow "${FROM:-?}->${TO:-?}" "AUDITED transition ${FROM:-?} -> ${TO:-?}" ;;
@@ -329,9 +548,10 @@ case "$OP" in
     else
       missing="$missing learning_record"
     fi
-    [[ -z "$missing" ]] || deny "incomplete evidence:$missing"
+    audit_chain_ok || deny "workflow audit hash chain broken (tamper-evident trail, F-11)" "$(wf_reason_code audit_failure)"
+    [[ -z "$missing" ]] || deny "incomplete evidence:$missing" "$(wf_reason_code evidence_denied)"
     allow "completion evidence present" "ALLOW completion" ;;
   *)
-    echo "usage: workflow-controller.sh {pre_shell|post_shell|pre_tool_action|post_tool_action|pre_delegation|post_delegation|pre_transition|post_transition|pre_completion} [flags]" >&2
+    echo "usage: workflow-controller.sh {pre_shell|post_shell|pre_tool_action|post_tool_action|pre_maintenance|pre_policy_edit|pre_delegation|post_delegation|pre_transition|post_transition|pre_completion} [flags]" >&2
     exit 2 ;;
 esac
