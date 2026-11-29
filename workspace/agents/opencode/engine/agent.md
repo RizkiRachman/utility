@@ -85,7 +85,7 @@ INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVI
 
 ```
 agents/     → 17 agent instruction files (orchestrator, product-manager, scrum-master, developer, devops-engineer, quality-analyst, security-engineer, …)
-skills/     → 46 skill directories (system-analyst, writing-plans, spec-driven-development, …)
+skills/     → 47 skill directories (system-analyst, writing-plans, spec-driven-development, …)
 commands/   → slash commands (impeccable)
 contract/   → contract.template.json, contract.schema.json, state.template.md
 rules/      → rules.json (state machine transitions, scoring thresholds, cross-model review)
@@ -107,7 +107,7 @@ The engine ships inside the container image (`COPY engine/ /opt/engine/`) and is
    ├── opencode.json → (bind-mounted) config/opencode.json
    ├── agent.md   → /opt/engine/agent.md      (instructions[0])
    ├── agents/    → /opt/engine/agents/        17 agent instruction files
-   ├── skills/    → /opt/engine/skills/        46 skill directories
+   ├── skills/    → /opt/engine/skills/        47 skill directories
    ├── commands/  → /opt/engine/commands/      slash commands
    ├── rules/     → /opt/engine/rules/         rules.json (state machine)
    ├── contract/  → /opt/engine/contract/      contract.template.json, contract.schema.json, state.template.md
@@ -127,7 +127,7 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 ├── /opt/engine/agents/            ← 17 agent instruction files
 ├── /opt/engine/doc/               ← Workflow guides, project.md, reports
 ├── /opt/engine/rules/             ← rules.json (state machine, scoring, cross-model review)
-├── /opt/engine/skills/            ← 46 skill directories
+├── /opt/engine/skills/            ← 47 skill directories
 ├── /opt/engine/commands/          ← slash commands
 ├── /opt/engine/contract/          ← contract.template.json, contract.schema.json, state.template.md
 ├── /opt/engine/usage/             ← 4 tool usage guides
@@ -228,7 +228,7 @@ See [`/opt/engine/doc/workflow.md`](/opt/engine/doc/workflow.md) for the canonic
 |------|-------------|-------|
 | **lean-ctx** | File reads, shell, search, edit, impact analysis, knowledge persistence, sessions | `/opt/engine/usage/lean-ctx.md` |
 | **Context7** | Library/framework docs lookup | `/opt/engine/usage/context7.md` |
-| **rag MCP** (`rag_search` / `rag_index` / `rag_status` / `rag_get`) | Semantic search over workspace code, docs, and engine skills before unfamiliar work | `/home/node/workspace/agents/opencode/rag/README.md` |
+| **codebase-memory-mcp** | Code graph over indexed repositories: structural search, call tracing, blast radius | `/opt/engine/config/cbmcp-usage.md` |
 | **Firecrawl plugin** | First-party V2 plugin: keyless developer search, keyed alexandria gated to ask, CLI skills registered at runtime | `/opt/engine/plugins/opencode-firecrawl/VENDORED.md` |
 
 ### 4.3 Tool Comparison Matrix
@@ -247,19 +247,19 @@ See [`/opt/engine/doc/workflow.md`](/opt/engine/doc/workflow.md) for the canonic
 | **Single arbitrary page** | fetch MCP (`fetch`) | Keyless one-off HTTP GET; zero-dependency fallback |
 | **Multi-model consensus** | `@council` subagent | Fresh-context adversarial review for high-stakes decisions |
 
-### 4.4 Retrieval Balance (rag MCP)
+### 4.4 Retrieval Balance (code graph)
 
-`rag_search` over the workspace index is advisory, not a gate. Use it when entering an unfamiliar area, discovering project conventions, surveying existing implementations before writing code, or answering questions that span workspace code and docs. Skip it when the file is already in context, when `ctx_search` answers an exact-symbol lookup, or when the edit is trivial.
+Codebase-memory-mcp graph answers are advisory, not a gate. Use them when entering an unfamiliar repository, surveying structure before non-trivial work, or answering questions that span many files. Skip them when the file is already in context, when `ctx_search` answers an exact-symbol lookup in the engine workspace, or when the edit is trivial.
 
 Guardrails:
 
 1. Snippets are discovery anchors: open the cited file region with `ctx_read` before editing or quoting it as fact.
-2. Stale index: if files changed since the last index, run `rag_index` first (incremental, hash-based, cheap).
+2. Stale graph: if files changed heavily since the last index, re-run `index_repository` (async for large repositories) and confirm with `check_index_coverage`.
 3. Empty or weak hits: say so and fall back to `ctx_search` and direct reads. Never present memory-filled gaps as project facts.
 4. Cite hits as `path:startline` so humans can verify.
-5. Skip the search when the answer is already in context or you hold the exact file; `rag_search` is for discovery across the workspace, not for reading a known file.
+5. Skip the graph when you already hold the exact file; it is for whole-repository discovery, not for reading a known file.
 
-Index scope: `/home/node/workspace`, built automatically at session boot when the server starts; run `rag_index` after bulk changes.
+Scope: per-repository indexes under `~/.cache/codebase-memory-mcp/`; index the repository root once, then query.
 
 ### 4.5 Retrieval Routing - ask the right layer once
 
@@ -269,13 +269,13 @@ Every retrieval question has exactly one right tool. Query the wrong layer and y
 |------|------|------|
 | Exact symbol, callers, blast radius | `ctx_search` symbol / `ctx_impact` | grep sweeps across files |
 | Syntax-shaped code pattern | `ast-grep` CLI | structural match, not text or embedding search |
-| "How does our code do X" | `rag_search` | opening many files to re-derive |
+| "How does our code do X" | `codebase-memory-mcp` `search_graph` (engine code: lean-ctx) | opening many files to re-derive |
 | Library / framework API | `context7` | guessing from memory, random web search |
 | Errors, issues, PR discussions | `firecrawl_developer_search` | broad web search |
 | Single known page | `fetch` | scrape-first patterns |
 | Past decisions, conventions, lessons | `ctx_knowledge recall` | re-deriving from scratch |
 
-Scope `rag_search` with `glob` (e.g. `agents/opencode/engine/**`) before widening the query. Run `rag_index` after bulk edits - it is incremental and hash-based.
+Scope graph queries to one indexed repository before widening the search; engine-internal questions go to lean-ctx. Re-index after bulk edits with `index_repository` (async for large repositories).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -289,7 +289,7 @@ One owner per capability; agents must use the designated tool, not a parallel pa
 |---|---|---|
 | Repo reads, search, shell | lean-ctx (`ctx_read`/`ctx_search`/`ctx_shell`) | Mandatory access layer; native read/bash bypass = governance violation |
 | Library / framework docs | context7 | Official docs lookup; never guess from memory |
-| Semantic workspace search | rag (`rag_search`) | Discovery across the workspace; verify hits before editing |
+| Repository code graph | codebase-memory-mcp (`search_graph`, `trace_path`) | Structural discovery in indexed repositories; verify against source before editing |
 | Structural AST search | ast-grep CLI | Pattern-level code search; lean-ctx stays symbol/callgraph owner |
 | Single known page | fetch | Keyless one-off HTTP GET |
 | Broad web search | websearch | Current events beyond library docs |
@@ -389,10 +389,10 @@ This is the T3 ceremony. T2 tasks run the verify loop and the humanizer gate; T1
 
 1. **Refine phase** - Delegate to @product-manager: capture intent, write Given-When-Then acceptance criteria, declare scope + non-goals. Attach user-journey or story-map diagrams via diagram-design when intent spans multiple actors.
 2. **Discuss phase** - 5-lens check: Business, System, Dev, QA, DevOps. Clarify requirements.
-  - **Domain context (advisory)**: `rag_search` supplies domain context when the request touches unfamiliar code or docs.
+  - **Domain context (advisory)**: the codebase-memory-mcp graph supplies domain context when the request touches unfamiliar code or docs.
 3. **Plan phase** - Delegate to @system-analyst: impact analysis, edge cases, implementation plan. @software-architect reviews the plan (independent model). Plans spanning >3 files or crossing services include an architecture/impact diagram (diagram-design).
 4. **Spec gate** (if >3 files, cross-service, or >30 min) - Gate check: `lean-ctx ctx_shell /opt/engine/scripts/sdd-gate.sh --file session/contract.json || STOP` - Write GWT-format specs. Cross-examine via DDD.
-5. **Execute phase** - Delegate to @developer: implement plan step by step, write tests alongside code. @devops-engineer owns pipeline/deploy/migration. @fixer for scoped fixes. UI tasks load design-taste-frontend; developer passes the impeccable detector before marking UI work done (EXECUTE exit gate). Advisory retrieval: the developer consults `rag_search` for project conventions before writing non-trivial code, then verifies hits against the file before editing.
+5. **Execute phase** - Delegate to @developer: implement plan step by step, write tests alongside code. @devops-engineer owns pipeline/deploy/migration. @fixer for scoped fixes. UI tasks load design-taste-frontend; developer passes the impeccable detector before marking UI work done (EXECUTE exit gate). Advisory retrieval: the developer consults the codebase-memory-mcp graph for project conventions before writing non-trivial code, then verifies hits against the file before editing.
   - **Context gate**: @developer loads project standards via `/skill context-standards` before edits when the target project defines `context/` files; @quality-analyst verifies compliance during review.
 6. **Review phase** - Delegate to @quality-analyst (5-axis) AND @security-engineer (security) on the **reviewer model**, independent from the executor. Conflicting verdicts → BLOCKED, arbitrated by @council. UI diffs get the impeccable design-lens (slop detector) inside the readability axis.
 7. **Process gate** - @scrum-master audits transitions, enforces gates, and owns the Definition of Done before COMPLETE. Unblocks BLOCKED sessions.

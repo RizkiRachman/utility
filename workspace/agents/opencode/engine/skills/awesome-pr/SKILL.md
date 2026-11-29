@@ -100,6 +100,7 @@ Closes #<N>
 - Rollback plan  -  how to revert in production without data loss.
 - Self-review done  -  read your own diff as a reviewer before requesting one.
 - Linked issue  -  every PR closes or references an issue.
+- Branch synced  -  pulled the latest base branch and reran gates before PR creation.
 
 ## Small PRs
 
@@ -119,6 +120,13 @@ Closes #<N>
 - Request **1–2 reviewers**, not the whole team  -  more is noise, fewer is a bus-factor risk.
 - **State what to focus on** in the PR description or a comment: risky area, novel design, subtle edge case.
 - Example: "Reviewer focus: the retry loop in `sync.go`  -  backoff math and the timeout interaction."
+
+## Before Creating a PR (mandatory)
+
+- Always sync the working branch with the latest base branch before opening or updating a PR. Run `git fetch origin <base>` then `git pull --rebase origin <base>` (use merge instead only when the branch policy requires it).
+- If the branch has no upstream, set it first: `git branch --set-upstream-to=origin/<base> <branch>`, then pull.
+- Resolve any conflicts, rerun the relevant gates after the pull, and push the synced branch. Never open a PR from a stale branch.
+- This applies to every creation path: `gh pr create`, the compare URL, and the REST API fallback.
 
 ## Create the PR
 

@@ -127,7 +127,7 @@ Every tool call is one full LLM inference. Discipline:
 3. Gate-first: check policy before composing a command; reroute blocked commands.
 4. **No re-discovery**: work only from the context given in this prompt/envelope; do not re-read state already provided.
 5. **Single-shot verdicts**: mechanical decisions are one no-tools inference on the cheapest capable model  -  never a tool-loop turn.
-6. **Route retrieval**: scope rag_search with `glob` for domain-targeted queries; one well-routed query over several broad ones.
+6. **Route retrieval**: one well-routed query over several broad ones; graph queries target one indexed repository, engine symbols go to lean-ctx.
 
 Full reference: engine agent.md §4.5 and §6 Tool Call Economy.
 7. **Done gate**  -  run `scripts/loop-validate.sh` (bash -n + jq + cross-refs) before declaring any change done; fix FAILs first, never skip.

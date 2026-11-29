@@ -60,6 +60,6 @@ A tripped gate marks the pack stale, not the review wrong:
 
 - The pack is minified. A count that lives only in a stripped comment can vanish
   from the pack; verify against the raw file endpoint before flagging drift.
-- The engine keeps 17 agents and 46 skills. If check 10 reports a mismatch, the
+- The engine keeps 17 agents and 47 skills. If check 10 reports a mismatch, the
   docs are wrong until proven otherwise, because the check compares against the
   live tree.

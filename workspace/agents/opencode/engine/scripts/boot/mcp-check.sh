@@ -7,8 +7,8 @@
 # entrypoint, so no bashisms.
 #
 # The baked surface is deny-first: the built-in servers (lean-ctx, context7,
-# fetch, rag) ship with the image and must answer or the boot fails;
-# optional servers (falkordb) only warn.
+# fetch, codebase-memory-mcp) ship with the image and must answer or the boot
+# fails.
 #
 # Env consumed (defaults live in entrypoint.sh):
 #   MCP_CHECK_ENABLED         true|false  enable the preflight (default: true)
@@ -26,7 +26,7 @@
 # Built-in servers ship with the image and must answer; anything else is
 # optional and warn-only. Space-separated, matched exactly.
 #
-MCP_CHECK_BUILTIN="${MCP_CHECK_BUILTIN:-lean-ctx context7 fetch rag}"
+MCP_CHECK_BUILTIN="${MCP_CHECK_BUILTIN:-lean-ctx context7 fetch codebase-memory-mcp}"
 
 # Defensive defaults so the module also works when sourced standalone (the
 # entrypoint normally sets all of these before sourcing).
@@ -43,7 +43,7 @@ mcp_is_builtin() {
 }
 
 # Cheap post-server assertions: the baked skills manifest matches the shipped
-# skill directories, and the vendored firecrawl plugin is present.
+# skill directories, and the vendored firecrawl and cbmcp plugins are present.
 #
 # Criticality: a manifest count mismatch means the image shipped an inconsistent
 # skill surface, so it counts as a boot failure. A missing manifest file and a
@@ -80,6 +80,16 @@ mcp_check_assets() {
     echo "[entrypoint]   OK    firecrawl plugin present"
   else
     echo "[entrypoint]   WARN  firecrawl plugin missing ($engine_root/plugins/opencode-firecrawl)" >&2
+  fi
+
+  if [ -d "$engine_root/plugins/opencode-cbmcp" ]; then
+    if [ -f "$engine_root/plugins/opencode-cbmcp/index.ts" ] && [ -f "$engine_root/plugins/opencode-cbmcp/package.json" ]; then
+      echo "[entrypoint]   OK    cbmcp plugin present"
+    else
+      echo "[entrypoint]   WARN  cbmcp plugin incomplete ($engine_root/plugins/opencode-cbmcp: index.ts + package.json required)" >&2
+    fi
+  else
+    echo "[entrypoint]   WARN  cbmcp plugin missing ($engine_root/plugins/opencode-cbmcp)" >&2
   fi
 }
 

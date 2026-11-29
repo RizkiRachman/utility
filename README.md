@@ -5,8 +5,8 @@ Containerized AI coding agents that plan, build, and ship under a scored, gated 
 <p>
   <img alt="opencode: 2.x" src="https://img.shields.io/badge/opencode-2.x-111111">
   <img alt="lean-ctx: 3.12.x" src="https://img.shields.io/badge/lean--ctx-3.12.x-8B5CF6">
-  <img alt="MCP servers: 5" src="https://img.shields.io/badge/MCP%20servers-5-2d3142">
-  <img alt="agents: 17, skills: 46" src="https://img.shields.io/badge/agents%2017%20%C2%B7%20skills%2046-1F883D">
+  <img alt="MCP servers: 4" src="https://img.shields.io/badge/MCP%20servers-4-2d3142">
+  <img alt="agents: 17, skills: 47" src="https://img.shields.io/badge/agents%2017%20%C2%B7%20skills%2047-1F883D">
   <img alt="docker compose: 5 services" src="https://img.shields.io/badge/docker%20compose-5%20services-2496ED?logo=docker&logoColor=white">
   <img alt="validate workflow" src="https://github.com/RizkiRachman/utility/actions/workflows/validate.yml/badge.svg">
 </p>
@@ -27,7 +27,7 @@ Containerized AI coding agents that plan, build, and ship under a scored, gated 
 
 ## What this is
 
-A Docker Compose stack where AI coding agents do real work. The product is the OpenCode container under workspace/agents/opencode: it ships the Workflow State Engine (17 agents, 46 skills, contract-driven scoring), lean-ctx code intelligence, and five MCP servers, pre-populated for offline builds. Scratch work lives in workspace/sandbox, one folder per session.
+A Docker Compose stack where AI coding agents do real work. The product is the OpenCode container under workspace/agents/opencode: it ships the Workflow State Engine (17 agents, 47 skills, contract-driven scoring), lean-ctx code intelligence, and four MCP servers, pre-populated for offline builds. Scratch work lives in workspace/sandbox, one folder per session.
 
 The stack runs without network access after the first pull: rules, skills, MCP servers, plugins, and a package store travel inside the image. Versions resolve once at populate time and land in an audit manifest; the offline store is the lockfile.
 
@@ -35,8 +35,7 @@ The stack runs without network access after the first pull: rules, skills, MCP s
 
 ```mermaid
 flowchart LR
-    OC["opencode :4096<br/>OpenCode + engine + 5 MCP"]
-    FK["falkordb<br/>governance event graph"]
+    OC["opencode :4096<br/>OpenCode + engine + 4 MCP"]
     PRE["opencode-preinstall<br/>fills the offline store"]
     SCH["scheduler + maintenance<br/>daily engine tasks"]
     PAGES["utility-digest.pages.dev<br/>repomix digest"]
@@ -48,41 +47,37 @@ flowchart LR
 
 | Service | Role |
 |---|---|
-| opencode | The product: OpenCode CLI, engine, five MCP servers, baked allowlist |
-| falkordb | Graph store for the governance event pipe: one TRANSITION edge per contract state change |
+| opencode | The product: OpenCode CLI, engine, four MCP servers, baked allowlist |
 | opencode-preinstall | Populates the offline package store (profile tools) |
 | opencode-scheduler / opencode-maintenance | Daily drift-detect, archive, heal tasks (profile scheduler) |
 
 ## Topology
 
-Inside the opencode container the engine talks to five MCP servers and two vendored plugins:
+Inside the opencode container the engine talks to four MCP servers and three vendored plugins:
 
 ```mermaid
 flowchart TB
     SERVE["opencode serve :4096"]
     subgraph ENG["Workflow State Engine (/opt/engine)"]
         AG["17 agents"]
-        SK["46 skills"]
+        SK["47 skills"]
         GATES["contract + scoring gates<br/>rules + judge, score >= 70"]
     end
-    subgraph MCP["5 registered MCP servers"]
+    subgraph MCP["4 registered MCP servers"]
         LC["lean-ctx<br/>code intelligence"]
         C7["context7<br/>library docs"]
         FE["fetch<br/>keyless HTTP GET"]
-        RG["rag<br/>workspace index"]
-        FKG["falkordb<br/>governance graph"]
     end
-    PL["plugins<br/>firecrawl + workflow-guard"]
+    PL["plugins<br/>firecrawl + workflow-guard + cbmcp"]
     SERVE --> ENG
     ENG --> MCP
     ENG --- PL
-    GATES -->|"governance-event.sh<br/>spool"| FKG
 ```
 
 ## Workflow engine at a glance
 
 - **State machine**: INIT -> PLAN -> PLAN_SCORED -> EXECUTE -> EXECUTE_SCORED -> REVIEW -> REVIEW_SCORED -> COMPLETE, with BLOCKED escalation; every transition is scored (rule checks + LLM judge, 70 or above passes).
-- **Governance event pipe**: every successful state transition emits an event, and the spool drains into FalkorDB as (Task)-[:TRANSITION]->(State) edges.
+- **Code graph MCP**: the baked codebase-memory-mcp server indexes repositories into a SQLite graph for structural search, call tracing, and blast-radius analysis.
 - **Atomic lock release**: contract and loop-state mutations serialize through file locks; release moves the lockdir out of the namespace with one rename, so no waiter can observe a half-released lock.
 - **Contention tolerance**: concurrent eval sections allow RACE_TOLERANCE_PCT percent (default 10) of lost lock events before failing.
 - **Cross-model review**: reviewers and the tier-2 judge run sumopod/hy4-flash while the executor runs glm-5.3-flash, so no agent audits its own model's output.
@@ -98,7 +93,7 @@ docker compose -f docker-compose.example.yaml up -d --build
 open http://[IP_ADDRESS]:4096                         # pairing screen, enter your key once
 ```
 
-The first command fills the offline package store; repeat it to update the stack. The second builds the image and starts the opencode stack plus falkordb (the governance event graph). Add --profile scheduler for the daily maintenance containers. On a shared host, add the [socket proxy overlay](workspace/agents/opencode/README.md#socket-proxy-overlay) to keep the Docker API behind a filtered read-only proxy (opt-in; nothing breaks without it).
+The first command fills the offline package store; repeat it to update the stack. The second builds the image and starts the opencode stack. Add --profile scheduler for the daily maintenance containers. On a shared host, add the [socket proxy overlay](workspace/agents/opencode/README.md#socket-proxy-overlay) to keep the Docker API behind a filtered read-only proxy (opt-in; nothing breaks without it).
 
 ## Configuration at a glance
 
@@ -116,7 +111,7 @@ Full tables live in the opencode README. The essentials:
 
 ```text
 utility/
-├── docker-compose.example.yaml       # agent stack + falkordb
+├── docker-compose.example.yaml       # agent stack
 ├── .github/workflows/                # validate.yml (CI gates), deploy-digest.yml (Pages digest)
 └── workspace/
     ├── agents/
@@ -134,7 +129,7 @@ utility/
 | workspace/agents/opencode/ | The product: quick start, configuration, MCP servers, model policy, security notes, socket proxy overlay |
 | workspace/agents/opencode/engine/ | Workflow State Engine reference: state machine, agents, scripts, scoring |
 | workspace/agents/opencode/docs/opencode-workflow.md | Diagrams: offline store to runtime build flow, orchestration state machine |
-| workspace/agents/opencode/docs/semantic-index-routing.md | When to use rag_search vs lean-ctx precision tools |
+| workspace/agents/opencode/docs/semantic-index-routing.md | When to use the code graph, lean-ctx, or ast-grep |
 | workspace/sandbox/ | Session playground rules |
 | workspace/certs/ | TLS certificate sourcing and mirroring |
 
@@ -151,7 +146,6 @@ The offline package store, version resolution, and the corporate CA pipeline are
 | An agent cannot run a command | Add it to config/lean-ctx-config.toml (with rationale) and rebuild, or run lean-ctx allow inside the container |
 | Model provider errors at session start | Check SUMOPOD_API_KEY is set (primary) and OPENCODE_API_KEY is set (OpenCode auth) |
 | Cloudflare Pages PR build fails: Unknown option: --exclude | The dashboard build command predates the workflow and uses the removed repomix flag; deploy-digest.yml PATCHes it back to sh scripts/pages-build.sh on every main push, or fix it once in the Pages dashboard |
-| Governance events missing from FalkorDB | Ingest is best-effort: check the falkordb container is up and FALKORDB_HOST/FALKORDB_PORT resolve; the spool (session/governance-events.jsonl) is retained until it drains |
 
 ## Contributing and License
 

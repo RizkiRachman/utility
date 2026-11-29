@@ -21,7 +21,7 @@ import { pathToFileURL } from "node:url";
 const [g, tmp] = process.argv.slice(2);
 const m = await import(pathToFileURL(g).href);
 const cases = [
-  ["codebase-memory-mcp_manage_adr", true], ["rag_index", true],
+  ["codebase-memory-mcp_manage_adr", true], ["codebase-memory-mcp_index_repository", true],
   ["lean-ctx_ctx_knowledge_remember", true], ["lean-ctx_ctx_knowledge_recall", false],
   ["lean-ctx_ctx_read", false], ["context7_query_docs", false],
 ];

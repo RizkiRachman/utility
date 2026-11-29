@@ -23,7 +23,7 @@ Mandatory tool-call discipline for all agents. Every tool call is one full LLM i
 | Question type | Tool (1 call) | Never |
 |---|---|---|
 | Exact symbol, callers, blast radius | ctx_search symbol / ctx_impact | grep sweeps |
-| How does our code do X | rag_search (scope with glob) | opening many files |
+| How does our code do X | codebase-memory-mcp `search_graph` (engine code: lean-ctx) | opening many files |
 | Library/framework API | context7 | guessing, random web |
 | Errors, issues, PR discussions | firecrawl_developer_search | broad web search |
 | Single known page | fetch | scrape-first |

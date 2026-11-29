@@ -81,7 +81,7 @@
       "effect": "allow"
     },
     {
-      "action": "rag_*",
+      "action": "codebase-memory-mcp_*",
       "resource": "*",
       "effect": "allow"
     },
@@ -133,7 +133,8 @@
   ],
   "plugins": [
     "/opt/engine/plugins/opencode-firecrawl",
-    "/opt/engine/plugins/opencode-workflow-guard"
+    "/opt/engine/plugins/opencode-workflow-guard",
+    "/opt/engine/plugins/opencode-cbmcp"
   ],
   "providers": {
     "sumopod": {
@@ -222,6 +223,11 @@
           "effect": "allow"
         },
         {
+          "action": "codebase-memory-mcp_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
           "action": "memory_*",
           "resource": "*",
           "effect": "allow"
@@ -281,6 +287,11 @@
         },
         {
           "action": "context7_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
           "resource": "*",
           "effect": "allow"
         },
@@ -346,6 +357,11 @@
           "action": "lean-ctx_*",
           "resource": "*",
           "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
+          "resource": "*",
+          "effect": "allow"
         }
       ]
     },
@@ -402,6 +418,11 @@
         },
         {
           "action": "lean-ctx_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
           "resource": "*",
           "effect": "allow"
         }
@@ -462,6 +483,11 @@
           "action": "lean-ctx_*",
           "resource": "*",
           "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
+          "resource": "*",
+          "effect": "allow"
         }
       ]
     },
@@ -518,6 +544,11 @@
         },
         {
           "action": "lean-ctx_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
           "resource": "*",
           "effect": "allow"
         }
@@ -578,6 +609,11 @@
           "action": "lean-ctx_*",
           "resource": "*",
           "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
+          "resource": "*",
+          "effect": "allow"
         }
       ]
     },
@@ -634,6 +670,11 @@
         },
         {
           "action": "lean-ctx_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
           "resource": "*",
           "effect": "allow"
         }
@@ -694,6 +735,11 @@
           "action": "lean-ctx_*",
           "resource": "*",
           "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
+          "resource": "*",
+          "effect": "allow"
         }
       ]
     },
@@ -750,6 +796,11 @@
         },
         {
           "action": "lean-ctx_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
           "resource": "*",
           "effect": "allow"
         }
@@ -810,6 +861,11 @@
           "action": "lean-ctx_*",
           "resource": "*",
           "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
+          "resource": "*",
+          "effect": "allow"
         }
       ]
     },
@@ -866,6 +922,11 @@
         },
         {
           "action": "lean-ctx_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
           "resource": "*",
           "effect": "allow"
         }
@@ -926,6 +987,11 @@
           "action": "lean-ctx_*",
           "resource": "*",
           "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
+          "resource": "*",
+          "effect": "allow"
         }
       ]
     },
@@ -982,6 +1048,11 @@
         },
         {
           "action": "lean-ctx_*",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
           "resource": "*",
           "effect": "allow"
         }
@@ -1042,6 +1113,11 @@
           "action": "lean-ctx_*",
           "resource": "*",
           "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
+          "resource": "*",
+          "effect": "allow"
         }
       ]
     },
@@ -1100,6 +1176,11 @@
           "action": "lean-ctx_*",
           "resource": "*",
           "effect": "allow"
+        },
+        {
+          "action": "codebase-memory-mcp_*",
+          "resource": "*",
+          "effect": "allow"
         }
       ]
     },
@@ -1151,7 +1232,7 @@
   },
   "instructions": [
     "/opt/engine/agent.md",
-    "/opt/engine/config/rag-usage.md"
+    "/opt/engine/config/cbmcp-usage.md"
   ],
   "compaction": {
     "auto": true,
@@ -1185,32 +1266,11 @@
           "mcp-server-fetch"
         ]
       },
-      "rag": {
+      "codebase-memory-mcp": {
         "type": "local",
         "command": [
-          "node",
-          "/opt/rag/server.js"
-        ],
-        "enabled": true
-      },
-      "falkordb": {
-        "type": "local",
-        "command": [
-          "docker",
-          "run",
-          "-i",
-          "--rm",
-          "--network",
-          "utility_default",
-          "-e",
-          "FALKORDB_HOST=falkordb",
-          "-e",
-          "FALKORDB_PORT=6379",
-          "-e",
-          "MCP_TRANSPORT=stdio",
-          "kg-mcpserver:local"
-        ],
-        "enabled": true
+          "/usr/local/bin/codebase-memory-mcp"
+        ]
       }
     }
   }

@@ -1,2 +1,0 @@
-build artifact payload from target/classes
-this compiled leftover must never be indexed

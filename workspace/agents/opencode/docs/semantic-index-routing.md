@@ -1,45 +1,48 @@
-# Workspace Index Routing - rag, lean-ctx, ast-grep
+# Workspace Index Routing - code graph, lean-ctx, ast-grep
 
-Three retrieval layers serve agents in this environment. rag is the semantic
-workspace index for discovery; lean-ctx is the precision layer; ast-grep adds
-structural AST search. No embedding model runs in this stack: rag is SQLite
-FTS5 plus hashed vectors, lean-ctx is lexical/symbol/callgraph, ast-grep is
-syntax pattern matching.
+Three retrieval layers serve agents in this environment. codebase-memory-mcp is
+the repository code graph for discovery; lean-ctx is the precision layer;
+ast-grep adds structural AST search. No embedding model runs in this stack:
+codebase-memory-mcp is SQLite (structural, BM25, and semantic graph search),
+lean-ctx is lexical/symbol/callgraph, ast-grep is syntax pattern matching.
 
 ## Layer comparison
 
-| | rag (rag_search) | lean-ctx | ast-grep |
+| | codebase-memory-mcp | lean-ctx | ast-grep |
 | --- | --- | --- | --- |
-| scope | whole workspace, git-independent | project code intelligence | code syntax patterns |
-| strength | broad discovery across docs, feedback, sandboxes | exact symbols, callers, blast radius | matches a shape no regex can express |
-| refresh | rag_index (incremental, hash-based) | live index | none: patterns run on the tree |
-| failure mode | silently stale; stale hits look authoritative | misses cross-repo docs | verbose patterns on odd formatting |
+| scope | per-repository code graph (indexed once, then queried) | project code intelligence | code syntax patterns |
+| strength | architecture overviews, call tracing, blast radius across many files | exact symbols, callers, blast radius in the live tree | matches a shape no regex can express |
+| refresh | index_repository (async for large repositories) | live index | none: patterns run on the tree |
+| failure mode | silently stale; stale hits look authoritative | misses content outside the indexed project | verbose patterns on odd formatting |
 
 ## Routing
 
-- Concept questions, project conventions, unfamiliar-area discovery:
-  rag_search first, then verify hits against the source with ctx_read.
-- Workspace-only content (feedback files, sandbox artifacts, session
-  notes): rag_search only.
-- Exact symbols, callers, blast radius: never rag. Use lean-ctx
-  ctx_search and ctx_callgraph; semantic indexes are not precision tools.
+- Concept questions, architecture overviews, unfamiliar-repository discovery:
+  the graph first (get_architecture, search_graph), then verify hits against
+  the source with ctx_read.
+- Engine-internal symbols, callers, blast radius: lean-ctx ctx_search and
+  ctx_callgraph are authoritative; the graph is a discovery aid, not a
+  precision tool.
 - Syntax-shaped questions (every call site matching a shape, a JSX prop, a
-  function signature): ast-grep with a structural pattern, not grep and not
-  rag. ast-grep is a CLI baked into the image and pinned in
-  pre-install/versions.lock; run patterns with
-  `ast-grep run -p '<pattern>' -l <lang>` or a YAML rule file.
+  function signature): ast-grep with a structural pattern, not grep. ast-grep
+  is a CLI baked into the image and pinned in pre-install/versions.lock; run
+  patterns with `ast-grep run -p '<pattern>' -l <lang>` or a YAML rule file.
 
 ## Refresh discipline
 
-After each merge: fetch and fast-forward the canonical clone, then run
-rag_index once (it is hash-based and skips unchanged files).
+After heavy churn in an indexed repository, re-run index_repository (async for
+large repositories) and confirm coverage with check_index_coverage before
+trusting structural answers.
 
 ## Observed failure history (why this doc exists)
 
-- rag ran for days without a refresh; thousands of stale files made
-  answers authoritative-sounding and wrong.
-- Treat hits as discovery anchors, never as verified facts: open the
-  cited file region before quoting or editing.
-- An earlier embedding-backed AST index was removed from the stack: it
-  pulled torch and transformers into the image for local embeddings. The
-  three layers above answer the same questions without an embedding model.
+- A retrieval layer ran for days without a refresh; thousands of stale files
+  made answers authoritative-sounding and wrong. Treat graph hits as discovery
+  anchors, never as verified facts: open the cited file region before quoting
+  or editing.
+- An earlier embedding-backed AST index was removed from the stack: it pulled
+  torch and transformers into the image for local embeddings. The three layers
+  above answer the same questions without an embedding model.
+- A workspace-wide retrieval MCP was removed with the same lesson applied:
+  repository-scoped indexes with explicit refresh beat one broad, silently
+  stale index.

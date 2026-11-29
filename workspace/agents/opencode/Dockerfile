@@ -23,6 +23,12 @@ ARG MCP_SERVER_FETCH_VERSION=""
 # compat shim next to the real binary; only the `ast-grep` member is baked,
 # never the shim (coreutils owns /usr/bin/sg).
 ARG AST_GREP_VERSION=""
+# Code-graph MCP server (binary: codebase-memory-mcp). The -portable static
+# build is used: the image base is Debian 12 and the dynamic build needs
+# glibc 2.38. The network fallback is pinned-only: it never resolves a
+# latest tag; this ARG is the only pin (last-resort default 0.12.1) and the
+# downloaded binary is sha256-verified against pre-install/digests.sha256.
+ARG CODEBASE_MEMORY_MCP_VERSION=""
 # Vendored first-party plugin (@firecrawl/opencode) + its runtime dep
 ARG ZOD_VERSION=""
 ARG FIRECRAWL_CLI_VERSION=""
@@ -253,6 +259,60 @@ RUN --mount=from=preinstall,src=/,dst=/pi,ro \
     fi; \
     ast-grep --version
 
+# codebase-memory-mcp: code-graph MCP server (stdio, SQLite graph, 17
+# tools). Store-first like the other binaries: populate-preinstall.sh bakes
+# bin/codebase-memory-mcp from the release tarball's binary member. The
+# -portable static build is mandatory on this Debian 12 base (the dynamic
+# build needs glibc 2.38). The network tier below is the fallback: it is
+# PINNED-ONLY and digest-verified. It never looks up a latest tag: the
+# CODEBASE_MEMORY_MCP_VERSION ARG (last-resort default 0.12.1, a verified
+# working tag - never a bare @latest) pins the release, and the extracted
+# binary is sha256-verified against the pin recorded for
+# bin/codebase-memory-mcp in pre-install/digests.sha256 before install.
+# A missing pin line or a hash mismatch fails the build loudly, so the
+# network tier REQUIRES the maintainer to have run
+# populate-preinstall.sh --update-digests first. The upstream `install`
+# subcommand is never invoked: it writes agent configs/skills/hooks that
+# collide with engine-owned surfaces.
+# Pin manifest for the digest check below (same git-tracked file the digest
+# gate enforces; a pin update invalidates all later layers by design).
+COPY pre-install/digests.sha256 /tmp/cbm-digests/digests.sha256
+RUN --mount=from=preinstall,src=/,dst=/pi,ro \
+    set -eux; \
+    store_ok=false; \
+    if [ -f /pi/bin/codebase-memory-mcp ]; then \
+      install -m 0755 /pi/bin/codebase-memory-mcp /usr/local/bin/codebase-memory-mcp; \
+      codebase-memory-mcp --version >/dev/null 2>&1 && store_ok=true || rm -f /usr/local/bin/codebase-memory-mcp; \
+    fi; \
+    if [ "$store_ok" != true ]; then \
+      echo "store codebase-memory-mcp missing or wrong-arch - fetching from network"; \
+      if [ -z "${CODEBASE_MEMORY_MCP_VERSION}" ]; then \
+        CODEBASE_MEMORY_MCP_VERSION="0.12.1"; \
+      fi; \
+      echo "codebase-memory-mcp: ${CODEBASE_MEMORY_MCP_VERSION} (pinned, digest-verified)"; \
+      case "${TARGETARCH}" in \
+        arm64) CBM_ARCH=arm64 ;; \
+        amd64) CBM_ARCH=amd64 ;; \
+        *) CBM_ARCH=amd64 ;; \
+      esac; \
+      curl -fsSL "https://github.com/DeusData/codebase-memory-mcp/releases/download/v${CODEBASE_MEMORY_MCP_VERSION}/codebase-memory-mcp-linux-${CBM_ARCH}-portable.tar.gz" -o /tmp/cbm.tar.gz; \
+      tar -xzf /tmp/cbm.tar.gz -C /tmp codebase-memory-mcp; \
+      CBM_EXPECTED=$(awk '$2=="bin/codebase-memory-mcp"{print $1}' /tmp/cbm-digests/digests.sha256); \
+      if [ -z "${CBM_EXPECTED}" ]; then \
+        echo "FATAL: no digest pin for bin/codebase-memory-mcp in pre-install/digests.sha256; refusing to install an unverified binary - run populate-preinstall.sh --update-digests first" >&2; \
+        exit 1; \
+      fi; \
+      CBM_ACTUAL=$(sha256sum /tmp/codebase-memory-mcp | cut -d" " -f1); \
+      if [ "${CBM_ACTUAL}" != "${CBM_EXPECTED}" ]; then \
+        echo "FATAL: codebase-memory-mcp ${CODEBASE_MEMORY_MCP_VERSION} sha256 mismatch (expected ${CBM_EXPECTED}, got ${CBM_ACTUAL}); refusing to install an unverified binary" >&2; \
+        exit 1; \
+      fi; \
+      install -m 0755 /tmp/codebase-memory-mcp /usr/local/bin/codebase-memory-mcp; \
+      rm -f /tmp/codebase-memory-mcp /tmp/cbm.tar.gz; \
+    fi; \
+    rm -rf /tmp/cbm-digests; \
+    codebase-memory-mcp --version
+
 # Prepare OpenCode configuration and persistent-data directories.
 RUN mkdir -p \
       /home/node/.config/opencode \
@@ -302,11 +362,6 @@ COPY engine/ /opt/engine/
 # against the shipped skill directories without scanning at runtime.
 RUN bash /opt/engine/scripts/gen-skills-manifest.sh /opt/engine/skills.json \
  && jq -e '.count > 0' /opt/engine/skills.json >/dev/null
-
-# RAG MCP server: zero-dependency node script (rag/server.js -> /opt/rag).
-# Image-baked as the base; compose additionally bind-mounts ./rag:/opt/rag:ro
-# so server edits activate without a rebuild (the mount wins when present).
-COPY rag/ /opt/rag/
 
 # Vendored @firecrawl/opencode plugin: install its single runtime dependency
 # (zod) from the offline store into the plugin dir, and firecrawl-cli
