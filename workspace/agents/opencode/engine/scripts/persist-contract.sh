@@ -34,6 +34,7 @@ SCORE=""
 FROM_FILE=""
 RUN_VALIDATE=false
 VERBOSE=false
+RESTORE=false
 
 # Colors
 RED='\033[0;31m'
@@ -52,6 +53,7 @@ Options:
   --from-file P  Install an already-prepared contract file atomically
   --score N      Score value to inject before writing
   --validate     Validate the staged file before replacing the target
+  --restore      Restore the last valid contract from <file>.prev
   --verbose      Verbose output
   --help         Show this message
 EOF
@@ -65,6 +67,7 @@ while [[ $# -gt 0 ]]; do
         --from-file) require_option_value "$0" "$1" "${2-}" || exit 2; FROM_FILE="$2"; shift 2 ;;
         --score) require_option_value "$0" "$1" "${2-}" || exit 2; SCORE="$2"; shift 2 ;;
         --validate) RUN_VALIDATE=true; shift ;;
+        --restore) RESTORE=true; shift ;;
         --verbose) VERBOSE=true; shift ;;
         --help|-h) usage ;;
         *) echo "ERROR: Unknown option: $1" >&2; exit 2 ;;
@@ -87,6 +90,15 @@ cleanup() {
 # Lock the selected contract, not the default path established before parsing.
 acquire_file_lock "$CONTRACT_FILE" || exit 2
 trap cleanup EXIT
+
+if [[ "$RESTORE" == true ]]; then
+    PREV="${CONTRACT_FILE}.prev"
+    [[ -f "$PREV" ]] || { echo "ERROR: no snapshot at $PREV" >&2; exit 1; }
+    jq -e . "$PREV" >/dev/null 2>&1 || { echo "ERROR: snapshot is not valid JSON: $PREV" >&2; exit 1; }
+    mv "$PREV" "$CONTRACT_FILE" || { echo "ERROR: restore rename failed" >&2; exit 2; }
+    [[ "$VERBOSE" == true ]] && echo -e "${GREEN}[PASS]${NC} Restored $CONTRACT_FILE from snapshot"
+    exit 0
+fi
 
 if [[ "$VERBOSE" == true ]]; then
     echo -e "${YELLOW}[INFO]${NC} Persisting: $CONTRACT_FILE"
@@ -172,6 +184,11 @@ if [[ "$RUN_VALIDATE" == true ]]; then
 fi
 
 # --- Commit by same-filesystem rename -------------------------------------
+# Keep the last known-good contract so an UNKNOWN fault has a deterministic
+# rollback path. Only a valid JSON snapshot is retained.
+if [[ -f "$CONTRACT_FILE" ]] && jq -e . "$CONTRACT_FILE" >/dev/null 2>&1; then
+    cp "$CONTRACT_FILE" "${CONTRACT_FILE}.prev" 2>/dev/null || true
+fi
 if ! mv "$TEMP_FILE" "$CONTRACT_FILE"; then
     echo "ERROR: Rename failed: $TEMP_FILE → $CONTRACT_FILE" >&2
     exit 2

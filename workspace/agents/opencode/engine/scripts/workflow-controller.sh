@@ -10,13 +10,18 @@ SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
 RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
 SCHEMA="${SCHEMA_FILE:-$ENGINE_ROOT/contract/contract.schema.json}"
+# One policy read at startup; bash-side split avoids jq on the hot path.
+POLICY=$(jq -r '[ ((( (.enforcement.shell_policy.protected_patterns // []) + (.enforcement.retrieval_and_kg_policy.protected_paths // []) | unique ) | join(","))), (((.enforcement.retrieval_and_kg_policy.mutating_tool_tokens // []) | join("|"))), (((.enforcement.retrieval_and_kg_policy.mutating_allowed_states // []) | join(" "))) ] | .[]' "$RULES" 2>/dev/null)
+{ IFS= read -r PROTECTED_PATTERNS; IFS= read -r MUTATING_TOKENS; IFS= read -r MUTATING_STATES; } <<< "$POLICY"
 
+START_US=${EPOCHREALTIME/./}
 OP="${1:-}"; [[ $# -gt 0 ]] && shift
 TOOL=""; AGENT=""; TARGET=""; STATUS=""; TO=""; FROM=""; EVIDENCE=""; CMD=""; ATTEMPT_HASH=""
+TARGETS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --tool) TOOL="$2"; shift 2 ;; --agent) AGENT="$2"; shift 2 ;;
-    --target) TARGET="$2"; shift 2 ;; --status) STATUS="$2"; shift 2 ;;
+    --target) TARGETS+=("$2"); TARGET="${TARGET:-$2}"; shift 2 ;; --status) STATUS="$2"; shift 2 ;;
     --to) TO="$2"; shift 2 ;; --from) FROM="$2"; shift 2 ;;
     --evidence) EVIDENCE="$2"; shift 2 ;; --command) CMD="$2"; shift 2 ;;
     --attempt-hash) ATTEMPT_HASH="$2"; shift 2 ;;
@@ -121,13 +126,24 @@ fi
 ALLOWED_STATES=$(jq -r '[.state_machine.transitions[] | .from, .to] | map(select(. != "*")) | unique | join(" ")' "$RULES" 2>/dev/null || echo "")
 state_valid() { [[ " $ALLOWED_STATES " == *" $1 "* ]]; }
 
+tool_is_mutating() {
+  local t="${1,,}"
+  [[ -n "$MUTATING_TOKENS" ]] || return 1
+  [[ "$t" =~ (^|[^a-z0-9])($MUTATING_TOKENS)([^a-z0-9]|$) ]]
+}
+heartbeat_ok() {
+  [[ "$(jq -r '.enforcement.require_guard_heartbeat // false' "$RULES" 2>/dev/null)" == "true" ]] || return 0
+  grep -q '"op":"guard_armed"' "$SESSION_DIR/tool-audit.jsonl" 2>/dev/null
+}
+
 # Durable, fail-closed audit. A policy event with no audit record is a denial.
 audit() {
   local op="$1" status="$2" detail="$3" line
   mkdir -p "$SESSION_DIR" 2>/dev/null || return 1
+  local ms=$(( (${EPOCHREALTIME/./} - START_US) / 1000 ))
   line=$(jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg op "$op" --arg status "$status" \
-    --arg state "$STATE" --arg detail "$detail" \
-    '{ts:$ts,op:$op,status:$status,state:$state,detail:$detail}') || return 1
+    --arg state "$STATE" --arg detail "$detail" --arg rid "$OP" --argjson ms "$ms" \
+    '{ts:$ts,op:$op,status:$status,state:$state,detail:$detail,rule_id:$rid,eval_ms:$ms}') || return 1
   printf '%s\n' "$line" >> "$AUDIT" || return 1
 }
 allow() {
@@ -142,16 +158,19 @@ deny() {
 
 # Writes that must never bypass the sanctioned transition command.
 protected_target() {
-  local t="$1" resolved b
+  local t="$1" resolved p
   if command -v realpath >/dev/null 2>&1; then
     resolved=$(realpath -m -- "$t" 2>/dev/null) || return 0
   else
     resolved=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$t" 2>/dev/null) || return 0
   fi
-  b=$(basename "$resolved")
-  [[ "$b" == "contract.json" || "$b" == "scores.jsonl" || "$b" == "workflow-audit.jsonl" ||
-    "$b" == "tool-audit.jsonl" || "$b" == "loop-state.json" || "$b" == .env* ||
-    "$b" == "opencode.json" || "$resolved" == *"/.session/"* || "$resolved" == */.session ]]
+  # Patterns come from rules.json, so shell and direct-write gates cannot drift.
+  local -a patterns=()
+  IFS=',' read -r -a patterns <<< "$PROTECTED_PATTERNS"
+  for p in "${patterns[@]}"; do
+    [[ -n "$p" && "$resolved" == *"$p"* ]] && return 0
+  done
+  return 1
 }
 
 # Evidence must resolve to an artifact, not just be a non-empty string.
@@ -183,7 +202,7 @@ protected_shell_write() {
   local cmd="$1" pattern writes=false
   [[ -n "$cmd" ]] || return 1
   case "$cmd" in
-    *'>'*|*'mv '*|*'cp '*|*'tee '*|*'sed -i'*|*'rm '*|*'chmod '*|*'chown '*) writes=true ;;
+    *'>'*|*'mv '*|*'cp '*|*'tee '*|*'sed -i'*|*'--update-all'*|*' -U '*|*'rm '*|*'chmod '*|*'chown '*) writes=true ;;
   esac
   [[ "$writes" == true ]] || return 1
   pattern=$(jq -r '.enforcement.shell_policy.protected_patterns[]?' "$RULES" 2>/dev/null)
@@ -209,9 +228,14 @@ case "$OP" in
     state_valid "$STATE" || deny "state $STATE not declared in rules.json"
     # A live session (state.md present) must have a contract. Source checkouts may not.
     [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || deny "contract missing in live session"
-    if tool_is_write "$TOOL"; then
-      [[ -n "$TARGET" ]] || deny "missing --target for $TOOL"
-      protected_target "$TARGET" && deny "protected target $TARGET (use transition.sh for contract.json)"
+    if tool_is_write "$TOOL" || tool_is_mutating "$TOOL"; then
+      [[ ${#TARGETS[@]} -gt 0 ]] || deny "missing --target for $TOOL"
+      for t in "${TARGETS[@]}"; do
+        protected_target "$t" && deny "protected target $t (use transition.sh for contract.json)"
+      done
+      if tool_is_mutating "$TOOL"; then
+        [[ -z "$MUTATING_STATES" || " $MUTATING_STATES " == *" $STATE "* ]] || deny "mutating tool $TOOL not allowed in state $STATE"
+      fi
     fi
     allow "$TOOL ${TARGET:-}" "ALLOW tool=$TOOL state=$STATE" ;;
   post_tool_action)
@@ -241,10 +265,16 @@ case "$OP" in
     loop_task=$(jq -r '.session.task_id // "unknown"' "$CONTRACT" 2>/dev/null || echo unknown)
     loop_hash=$(printf '%s\n' "$loop_task" "$STATE" "$AGENT" "$ATTEMPT_HASH" "$loop_diff_hash" | sha256_stream)
     [[ "$loop_hash" =~ ^[a-fA-F0-9]{64}$ ]] || deny "unable to fingerprint delegation attempt"
+    heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed"
     loop_rc=0
+    # Serialize loop-state updates across concurrent subagents.
+    exec 199>"$SESSION_DIR/.loop.lock" 2>/dev/null || true
+    [[ -x /usr/bin/flock ]] && /usr/bin/flock -x 199 2>/dev/null || true
     bash "$SCRIPT_DIR/loop-guard.sh" \
       --contract "$CONTRACT" --state "$SESSION_DIR/loop-state.json" \
       --task "$loop_task" --phase "$STATE" --hash "$loop_hash" >/dev/null 2>&1 || loop_rc=$?
+    [[ -x /usr/bin/flock ]] && /usr/bin/flock -u 199 2>/dev/null || true
+    exec 199>&- 2>/dev/null || true
     if [[ "$loop_rc" -eq 2 ]]; then
       deny "identical delegation attempt hash: change approach"
     elif [[ "$loop_rc" -eq 3 ]]; then
@@ -256,6 +286,7 @@ case "$OP" in
   post_delegation)
     allow "$AGENT" "AUDITED delegation agent=$AGENT" ;;
   pre_transition)
+    heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed"
     [[ -n "$TO" ]] || deny "missing --to"
     [[ -n "$AGENT" ]] || deny "agent identity required for transition"
     [[ -n "$EVIDENCE" ]] || deny "evidence id required"

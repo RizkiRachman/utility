@@ -9,9 +9,29 @@ const toolParts = (tool) => String(tool || "").toLowerCase().split(/[^a-z0-9]+/)
 const isShellTool = (tool) => toolParts(tool).some((p) => p === "bash" || p === "shell");
 const isDelegateTool = (tool) => toolParts(tool).some((p) => p === "task" || p === "subagent");
 const isGuardedTool = (tool) => toolParts(tool).some((p) => p === "edit" || p === "write" || p === "patch");
-const targetOf = (args) => args.filePath || args.file_path || args.path || args.file || args.filename || args.target || null;
+// State-writing MCP tools (ADR, knowledge, index, session). Read tools such as
+// recall/search/query never match; no host prefix is hard-coded.
+const MUTATING_TOKENS = new Set(["manage_adr", "upsert", "delete", "remove", "remember", "forget", "save", "index", "ingest"]);
+const isMutatingMcpTool = (tool) => {
+  const raw = String(tool || "").toLowerCase();
+  return [...MUTATING_TOKENS].some((t) => t.includes("_") ? raw.includes(t) : toolParts(raw).includes(t));
+};
+const targetsOf = (args) => [...new Set([
+  args.filePath, args.file_path, args.path, args.file, args.filename, args.target,
+  ...(Array.isArray(args.paths) ? args.paths : []),
+  ...(Array.isArray(args.files) ? args.files : []),
+  ...(Array.isArray(args.targets) ? args.targets : []),
+].filter((v) => typeof v === "string" && v))];
+const targetOf = (args) => targetsOf(args)[0] || null;
 const AUDIT = "session/tool-audit.jsonl";
 const CONTROLLER = process.env.WORKFLOW_CONTROLLER || "/opt/engine/scripts/workflow-controller.sh";
+const RULES = process.env.RULES_FILE || "/opt/engine/rules/rules.json";
+const DEFAULT_PROTECTED = ["contract.json", ".env", "opencode.json", ".session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json"];
+let PROTECTED = DEFAULT_PROTECTED;
+try {
+  const e = JSON.parse(readFileSync(RULES, "utf8")).enforcement || {};
+  PROTECTED = [...new Set([...DEFAULT_PROTECTED, ...(e.shell_policy?.protected_patterns || []), ...(e.retrieval_and_kg_policy?.protected_paths || [])])];
+} catch { /* defaults keep the fallback armed when rules.json is unavailable */ }
 
 function controllerEnv(base) {
   return { ...process.env, CONTRACT_FILE: join(base, "session", "contract.json") };
@@ -61,11 +81,7 @@ function fallbackProtectedTarget(target) {
   catch {
     try { canonical = join(realpathSync.native(dirname(resolved)), basename(resolved)); } catch { /* use normalized path */ }
   }
-  const parts = canonical.replaceAll("\\", "/").split("/");
-  const name = parts[parts.length - 1];
-  return name.startsWith(".env") ||
-    new Set(["contract.json", "scores.jsonl", "workflow-audit.jsonl", "tool-audit.jsonl", "loop-state.json", "opencode.json"]).has(name) ||
-    parts.includes(".session");
+  return PROTECTED.some((p) => canonical.includes(p)) || /(^|\/)\.session(\/|$)/.test(canonical);
 }
 
 /** Safety net when the deployed controller is absent (source checkout). */
@@ -75,15 +91,27 @@ function fallbackGate(base, tool, target) {
   try { appendFileSync(join(base, AUDIT), JSON.stringify(entry) + "\n"); } catch { /* best effort */ }
   if (state === "BLOCKED") throw new Error(`Workflow guard: contract state is BLOCKED; ${tool} disabled until user intervention.`);
   if (state === "UNKNOWN") throw new Error(`Workflow guard: contract unparseable; ${tool} blocked.`);
-  if (isGuardedTool(tool) && target && fallbackProtectedTarget(target)) {
+  if ((isGuardedTool(tool) || isMutatingMcpTool(tool)) && target && fallbackProtectedTarget(target)) {
     throw new Error("Workflow guard: direct write to a protected workflow artifact blocked");
   }
 }
 
-const PROTECTED_SHELL = ["contract.json", ".env", "opencode.json", ".session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json"];
-const WRITE_OPERATOR = /(>|>>|\bmv\b|\bcp\b|\btee\b|sed -i|\brm\b|\bchmod\b|\bchown\b)/;
+const WRITE_OPERATOR = /(>|>>|\bmv\b|\bcp\b|\btee\b|sed -i|--update-all|\brm\b|\bchmod\b|\bchown\b)/;
 function fallbackShellWrite(cmd) {
-  return WRITE_OPERATOR.test(cmd) && PROTECTED_SHELL.some((p) => cmd.includes(p));
+  return WRITE_OPERATOR.test(cmd) && PROTECTED.some((p) => cmd.includes(p));
+}
+
+function gateToolAction(base, tool, args) {
+  const targets = targetsOf(args);
+  const flags = ["pre_tool_action", "--tool", tool];
+  for (const t of targets) flags.push("--target", t);
+  if (callController(base, flags) !== null) return;
+  for (const t of (targets.length ? targets : [null])) fallbackGate(base, tool, t);
+}
+
+function auditCompletion(base, flags, tool, status) {
+  if (callController(base, flags) !== null) return;
+  try { appendFileSync(join(base, AUDIT), JSON.stringify({ ts: new Date().toISOString(), tool, status }) + "\n"); } catch { /* best effort */ }
 }
 
 export async function guardTool(directory, tool, args = {}) {
@@ -108,11 +136,7 @@ export async function guardTool(directory, tool, args = {}) {
     return;
   }
 
-  if (!isGuardedTool(tool)) return;
-  const target = targetOf(args);
-  const flags = ["pre_tool_action", "--tool", tool];
-  if (target) flags.push("--target", String(target));
-  if (callController(base, flags) === null) fallbackGate(base, tool, target);
+  if (isGuardedTool(tool) || isMutatingMcpTool(tool)) gateToolAction(base, tool, args);
 }
 
 export async function toolCompleted(directory, tool, args = {}, status = "completed") {
@@ -121,14 +145,10 @@ export async function toolCompleted(directory, tool, args = {}, status = "comple
     const agent = agentOf(args);
     if (agent) callController(base, ["post_delegation", "--agent", agent]);
   } else if (isShellTool(tool)) {
-    if (callController(base, ["post_shell", "--command", String(args.command || "")]) === null) {
-      try { appendFileSync(join(base, AUDIT), JSON.stringify({ ts: new Date().toISOString(), tool, status }) + "\n"); } catch { /* best effort */ }
-    }
-  } else if (isGuardedTool(tool)) {
-    if (callController(base, ["post_tool_action", "--tool", tool, "--status", status]) === null) {
-      try { appendFileSync(join(base, AUDIT), JSON.stringify({ ts: new Date().toISOString(), tool, status }) + "\n"); } catch { /* best effort */ }
-    }
+    auditCompletion(base, ["post_shell", "--command", String(args.command || "")], tool, status);
+  } else if (isGuardedTool(tool) || isMutatingMcpTool(tool)) {
+    auditCompletion(base, ["post_tool_action", "--tool", tool, "--status", status], tool, status);
   }
 }
 
-export { isShellTool, isDelegateTool, isGuardedTool, targetOf };
+export { isShellTool, isDelegateTool, isGuardedTool, isMutatingMcpTool, targetOf, targetsOf };
