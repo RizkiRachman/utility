@@ -76,7 +76,8 @@ RUN --mount=from=preinstall,src=/,dst=/pi,ro \
     if [ -z "$pins" ]; then pins=0; fi; \
     if [ "$pins" -gt 0 ]; then \
       echo "digest gate: $pins pin(s) in pre-install/digests.sha256 - ENFORCING (populate-preinstall.sh --verify-digests)"; \
-      PREINSTALL_STORE=/pi sh /tmp/digest-gate/populate-preinstall.sh --verify-digests; \
+      PREINSTALL_STORE=/pi sh /tmp/digest-gate/populate-preinstall.sh --verify-digests || \
+        { echo "REMEDY: pins in pre-install/digests.sha256 are host-architecture-specific and enforced fail-closed - regenerate them on the build host (after a bump or arch change) with: docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall-pins  (runs populate-preinstall.sh --update-digests then --verify-digests)" >&2; exit 1; }; \
     else \
       echo "digest gate: 0 pins (comment-only manifest) - pre-population build, verification SKIPPED; run --update-digests once with network access to enable enforcement"; \
     fi; \

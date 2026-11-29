@@ -37,10 +37,12 @@ The stack runs without network access after the first pull: rules, skills, MCP s
 flowchart LR
     OC["opencode :4096<br/>OpenCode + engine + 4 MCP"]
     PRE["opencode-preinstall<br/>fills the offline store"]
+    PIN["opencode-preinstall-pins<br/>digests.sha256 pins"]
     SCH["scheduler + maintenance<br/>daily engine tasks"]
     PAGES["utility-digest.pages.dev<br/>repomix digest"]
     OC <-->|"governance events<br/>(TRANSITION edges)"| FK
     PRE -->|"pre-install/<br/>build context"| OC
+    PIN -->|"digests.sha256<br/>build gate"| OC
     SCH -->|"drift-detect, archive, heal"| OC
     OC -->|"repomix pack"| PAGES
 ```
@@ -49,6 +51,7 @@ flowchart LR
 |---|---|
 | opencode | The product: OpenCode CLI, engine, four MCP servers, baked allowlist |
 | opencode-preinstall | Populates the offline package store (profile tools) |
+| opencode-preinstall-pins | Regenerates and verifies `pre-install/digests.sha256` pins on the build host (profile tools; separate service so downloads are never auto-pinned) |
 | opencode-scheduler / opencode-maintenance | Daily drift-detect, archive, heal tasks (profile scheduler) |
 
 ## Topology
@@ -89,11 +92,12 @@ From the repository root:
 ```bash
 cp workspace/agents/opencode/.env.template .env    # fill in OPENCODE_API_KEY, SUMOPOD_API_KEY, CONTEXT7_API_KEY
 docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall
+docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall-pins
 docker compose -f docker-compose.example.yaml up -d --build
 open http://[IP_ADDRESS]:4096                         # pairing screen, enter your key once
 ```
 
-The first command fills the offline package store; repeat it to update the stack. The second builds the image and starts the opencode stack. Add --profile scheduler for the daily maintenance containers. On a shared host, add the [socket proxy overlay](workspace/agents/opencode/README.md#socket-proxy-overlay) to keep the Docker API behind a filtered read-only proxy (opt-in; nothing breaks without it).
+The first command fills the offline package store (populate). The second runs `opencode-preinstall-pins`: it regenerates `pre-install/digests.sha256` from the freshly populated store and verifies it. The third builds the image and starts the opencode stack. Repeat all of them to update the stack. Pins are host-architecture-specific: the pins service OVERWRITES `pre-install/digests.sha256` (TOFU), so regenerate pins on the build host after every version bump or architecture change, and do not commit pins regenerated on a different host. The `--verify-digests` call immediately after `--update-digests` re-hashes what was just written and is not independent validation; real enforcement happens on subsequent populate and build runs, which fail closed on drift. Add --profile scheduler for the daily maintenance containers. On a shared host, add the [socket proxy overlay](workspace/agents/opencode/README.md#socket-proxy-overlay) to keep the Docker API behind a filtered read-only proxy (opt-in; nothing breaks without it).
 
 ## Configuration at a glance
 

@@ -42,11 +42,12 @@ From the repository root:
 ```bash
 cp workspace/agents/opencode/.env.template .env              # fill in your keys
 docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall
+docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall-pins
 docker compose -f docker-compose.example.yaml up -d --build
 open http://127.0.0.1:4096                                   # pairing screen, enter your key once
 ```
 
-The preinstall step fills the workspace-root `pre-installer/` for the host arch; skip it only when the store is already populated. Standalone build and run, without the repository compose file:
+The `opencode-preinstall` step fills the workspace-root `pre-installer/` for the host arch; skip it only when the store is already populated. The `opencode-preinstall-pins` step (same image, mounts, and working dir) regenerates `pre-install/digests.sha256` from that store and verifies it - a separate service on purpose: auto-pinning freshly downloaded artifacts inside `opencode-preinstall` would defeat the supply-chain gate. Pins are host-architecture-specific and must be regenerated on the build host after a version bump or architecture change; the pins service OVERWRITES `pre-install/digests.sha256` (TOFU - the pins are only as trustworthy as the connection that populated the store), and `--verify-digests` immediately after `--update-digests` re-hashes what was just written, so it is not independent validation. Real enforcement happens on subsequent populate and build runs, which fail closed on any drift from the recorded pins. The standalone equivalent of the pins step: `sh populate-preinstall.sh --update-digests && sh populate-preinstall.sh --verify-digests`. Standalone build and run, without the repository compose file:
 
 ```bash
 docker build --build-context preinstall=../../pre-installer -t opencode:local .
@@ -206,7 +207,7 @@ Details: [engine/doc/health-check.md](engine/doc/health-check.md).
 
 ## Offline Pre-Install Store
 
-The workspace-root `pre-installer/` store holds apt `.deb` files, pip wheels, npm tarballs, git sources, and prebuilt binaries for the host arch: populate reads `uname -m` (`x86_64` to `x64`, `aarch64` to `arm64`) and prunes the other one. The compose `opencode-preinstall` service (profile `tools`) is a throwaway `node:22-bookworm-slim` container that fills it; repeat runs skip everything already present and prune stale copies. The image build consumes the store via the `preinstall` build context; without it, installs fall back to the network and fail in offline environments. The store is gitignored by design; `versions.lock`, `digests.sha256` and `packages-apt.txt` are tracked. The apt tier is offline-first: `packages-apt.txt` is the single source of truth (13 base packages), `apt-closure.sh` expands it to the recursive dependency closure (virtuals and OR-alternatives resolved by apt's own solver, whose unpack/configure schedule lands in `store/apt/install-order.txt`), and `REFRESH_APT=1` forces a re-fetch. At build time `apt-install.sh` replays that schedule with `dpkg --unpack` and `dpkg --configure` - Pre-Depends need the prerequisite configured at unpack time, so configure checkpoints sit between unpacks - (OFFLINE tier), falling back to `apt-get` only when the store is absent, partial, wrong-arch or a dpkg run fails - every fallback logs loudly. First-fetch debs carry the usual TOFU window until `--update-digests` records pins. Maintainer verification: `docker build --network none -f workspace/agents/opencode/Dockerfile --build-context preinstall=workspace/pre-installer workspace/agents/opencode` (requires a populated, pin-verified store; the build fails closed otherwise). The root [README](../../../README.md) covers auto-latest resolution, `versions.lock`, and the ML closure (`REFRESH_ML=1`).
+The workspace-root `pre-installer/` store holds apt `.deb` files, pip wheels, npm tarballs, git sources, and prebuilt binaries for the host arch: populate reads `uname -m` (`x86_64` to `x64`, `aarch64` to `arm64`) and prunes the other one. The compose `opencode-preinstall` service (profile `tools`) is a throwaway `node:22-bookworm-slim` container that fills it; repeat runs skip everything already present and prune stale copies. The image build consumes the store via the `preinstall` build context; without it, installs fall back to the network and fail in offline environments. The store is gitignored by design; `versions.lock`, `digests.sha256` and `packages-apt.txt` are tracked. The apt tier is offline-first: `packages-apt.txt` is the single source of truth (13 base packages), `apt-closure.sh` expands it to the recursive dependency closure (virtuals and OR-alternatives resolved by apt's own solver, whose unpack/configure schedule lands in `store/apt/install-order.txt`), and `REFRESH_APT=1` forces a re-fetch. At build time `apt-install.sh` replays that schedule with `dpkg --unpack` and `dpkg --configure` - Pre-Depends need the prerequisite configured at unpack time, so configure checkpoints sit between unpacks - (OFFLINE tier), falling back to `apt-get` only when the store is absent, partial, wrong-arch or a dpkg run fails - every fallback logs loudly. First-fetch debs carry the usual TOFU window until `--update-digests` records pins. The compose `opencode-preinstall-pins` service (profile `tools`) wraps regenerate + verify as one command: it OVERWRITES `digests.sha256` from the local store, so run it on the build host after a bump or arch change; the trailing `--verify-digests` re-hashes what the update just wrote (not independent validation - enforcement is the next populate or build). Maintainer verification: `docker build --network none -f workspace/agents/opencode/Dockerfile --build-context preinstall=workspace/pre-installer workspace/agents/opencode` (requires a populated, pin-verified store; the build fails closed otherwise). The root [README](../../../README.md) covers auto-latest resolution, `versions.lock`, and the ML closure (`REFRESH_ML=1`).
 
 ## Components
 
@@ -307,6 +308,7 @@ flowchart LR
         SCH["opencode-scheduler<br/>drift-detect daily"]
         MN["opencode-maintenance<br/>archive + heal daily"]
         PRE["opencode-preinstall<br/>offline package store"]
+        PIN["opencode-preinstall-pins<br/>digests.sha256 regenerate + verify"]
         G["scheduled-runner.sh<br/>engine scripts"]
     end
     PAGES["utility-digest.pages.dev<br/>repomix digest"]
@@ -314,6 +316,7 @@ flowchart LR
     SCH -->|"drift-detect"| G
     MN -->|"archive, heal"| G
     PRE -->|"fills pre-installer,<br/>build context"| OC
+    PIN -->|"digests.sha256<br/>build gate"| OC
     CI -->|"deploy-digest.yml"| PAGES
 ```
 
@@ -323,6 +326,7 @@ flowchart LR
 | `opencode-scheduler` | Daily maintenance: runs drift detection between persisted engine state and workspace files |
 | `opencode-maintenance` | Daily maintenance: runs session snapshot cleanup and self-healing validation |
 | `opencode-preinstall` | Build helper: populates the offline package store used as Docker build context |
+| `opencode-preinstall-pins` | Maintainer helper: regenerates and verifies `pre-install/digests.sha256` from the populated store (profile tools; pins are host-architecture-specific, TOFU overwrite, never chained into `opencode-preinstall`) |
 
 ```text
 Host browser -> 127.0.0.1:4096 (loopback, published) -> opencode serve :4096
@@ -403,6 +407,7 @@ On every push, GitHub Actions validates the tree (JSON, shell syntax, cross-refe
 |---|---|---|
 | Build fails fetching from GitHub behind the corporate proxy | The proxy re-signs TLS with a root the image does not trust | Drop your CA `.crt` into the workspace-root `certs/` and run `sh certs/sync-certs.sh`, re-run the preinstall service, rebuild. `certs/detect-zscaler.sh` also refreshes auto-detected roots on every populate run |
 | `EBADPLATFORM`, or a missing platform package on x64 | The store held arm64 tarballs; arch now follows `TARGETARCH` at build and `uname -m` at populate | One preinstall run self-heals the store (it prunes the other arch); then rebuild |
+| Build digest gate fails with `pinned artifact missing from store` or many `store artifact with no digest pin` FATALs | Pins in `pre-install/digests.sha256` were recorded on another architecture or before a bump; pins are host-architecture-specific | Run the `opencode-preinstall-pins` service on the build host (populate -> pins -> build); never hand-edit hash values |
 | Store stays on an old package version | The store is the lockfile, so a rebuild alone never moves a version | Re-run the preinstall service: a skip-path prune removes stale copies and a changed version is fetched. The ML closure refreshes only with `REFRESH_ML=1` |
 | An agent cannot run a binary (for example `opencode`) | lean-ctx's baked allowlist does not include it | Add the bare name to `shell_allowlist_extra` in `config/lean-ctx-config.toml` and rebuild, or run `lean-ctx allow <cmd>` inside the container |
 | Forgot the key | OpenCode's pairing screen expects `OPENCODE_SERVER_PASSWORD` from the repository root `.env` | Run `grep OPENCODE_SERVER_PASSWORD .env` from the repository root; change it there and restart the `opencode` service |

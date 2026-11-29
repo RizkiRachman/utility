@@ -36,8 +36,10 @@ From the repository root:
 
 ```bash
 docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall
+docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall-pins
 # or, without compose (needs network + sh):
 sh workspace/agents/opencode/populate-preinstall.sh
+sh workspace/agents/opencode/populate-preinstall.sh --update-digests && sh workspace/agents/opencode/populate-preinstall.sh --verify-digests
 ```
 
 The populate script fetches every artifact once, then stays idempotent and
@@ -46,7 +48,17 @@ re-fetched, and stale copies are pruned (single-match globs in the Dockerfile
 tiers break if two versions of one package sit in the store). The cert
 refresh (wire probe plus `certs/sync-certs.sh`) runs before the downloads so
 corporate MITM proxies are trusted. Resolved versions land in
-`agents/opencode/pre-install/versions.lock`.
+`agents/opencode/pre-install/versions.lock`. The second command
+(`opencode-preinstall-pins`, same image and mounts as the populate service)
+regenerates `agents/opencode/pre-install/digests.sha256` from the store just
+populated and verifies it. Pins are host-architecture-specific: regenerate
+them on the build host after a version bump or architecture change. The pins
+run OVERWRITES the pin manifest (TOFU), and `--verify-digests` immediately
+after `--update-digests` re-hashes what was just written - it is not
+independent validation; real enforcement is the next populate or build run,
+which fail closed on drift. Do not commit pins regenerated on a different
+host than the maintainer's: pins recorded on one architecture fail builds on
+every other architecture.
 
 ## What the store holds
 
@@ -101,7 +113,11 @@ run on a trusted connection. After pins exist, every later populate run and
 every `--verify-digests` gate re-hashes the files, so post-first-fetch
 tampering is detected. First-fetch substitution is not; name that window when
 reviewing store changes. Each dependency bump costs one re-pin
-(`--update-digests`) plus one verify.
+(`--update-digests`) plus one verify. The compose `opencode-preinstall-pins`
+service (profile `tools`) runs both as one command on the build host - but
+that trailing verify immediately re-hashes what the update just wrote, so it
+is not independent validation; enforcement happens on the next populate or
+build.
 
 CI policy: verification runs on every push and pull request through the
 "Offline store digest gate" in
