@@ -63,6 +63,5 @@ check_dir() {
 }
 check_dir "$SCRIPT_DIR"
 check_dir "$SCRIPT_DIR/../agents/opencode/certs"
-check_dir "$SCRIPT_DIR/../agents/openui/app/certs"
 echo "certs allowlist check: $n file(s) checked"
 exit $fail

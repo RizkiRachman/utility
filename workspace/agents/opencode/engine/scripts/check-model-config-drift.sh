@@ -43,7 +43,7 @@ def resolve(path):
     elif path.startswith("workspace/agents/opencode/config/"):
         cands.append(os.path.join("/home/node/.config/opencode", os.path.basename(path)))
         cands.append(os.path.join(engine_root, "config", os.path.basename(path)))
-    elif path.startswith("workspace/agents/openui/") or path in ("README.md", "docker-compose.example.yaml"):
+    elif path in ("README.md", "docker-compose.example.yaml"):
         cands.append(None)  # not shipped to the engine runtime
     else:
         cands.append(os.path.join(engine_root, os.path.basename(path)))

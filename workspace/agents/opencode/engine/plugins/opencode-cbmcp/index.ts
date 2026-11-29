@@ -11,6 +11,13 @@
  * through the missing cbmcp_armed row in session/tool-audit.jsonl plus the
  * boot asset checks (check-plugin-registration.sh, mcp_check_assets).
  *
+ * Zero imports is a KEEP, and the blocker is concrete: a static ESM import
+ * of node:fs throws at module load wherever node builtins are absent,
+ * turning a degraded heartbeat into a failed plugin load so the hooks
+ * never arm. The production host is Bun, where global require exists; a
+ * dynamic import() would add async plumbing to a diagnostic-only
+ * heartbeat.
+ *
  * Hooks (best-effort against the OpenCode v2 hook API; exact event names
  * are unverified here because no bun runtime is available in this sandbox,
  * and registration failures are swallowed by the guards below):

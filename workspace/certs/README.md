@@ -12,10 +12,10 @@ Single source for corporate CA certificates feeding every image build.
 Behind a TLS-inspecting proxy (Zscaler and friends), every HTTPS chain
 presents the proxy's own certificate instead of the real site CA, so the
 intercepting cert can be read straight off the wire. All interception certs
-and manual corporate roots live HERE and only here. The submodule cert dirs
-(`agents/opencode/certs`, `agents/openui/app/certs`) are mirrors, not
-sources: they are refreshed by `sync-certs.sh` and must never be edited
-directly, because the Dockerfiles `COPY certs/` from them at build time.
+and manual corporate roots live HERE and only here. The submodule cert dir
+(`agents/opencode/certs`) is a mirror, not a source: it is refreshed by
+`sync-certs.sh` and must never be edited directly, because the Dockerfile
+`COPY certs/` from it at build time.
 
 ## Table of Contents
 
@@ -155,14 +155,12 @@ flowchart LR
     PARENT["certs/<br/>single source"]
     SYNC["sync-certs.sh<br/>seed + exact mirror"]
     OC["agents/opencode/certs/"]
-    UI["agents/openui/app/certs/"]
     GATE["check-certs.sh<br/>allowlist gate<br/>(enforced end of sync)"]
     DZ --> PARENT
     MANUAL --> PARENT
     WIRE --> DZ
     PARENT --> SYNC
     SYNC --> OC
-    SYNC --> UI
     SYNC --> GATE
 ```
 

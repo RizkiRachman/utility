@@ -91,5 +91,42 @@ process.exit(fail ? 1 : 0);
 NODE
   ) && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL namespaced end-to-end gate: $out"; }
 fi
+
+# cbmcp battery: heartbeat statuses are consumer-side visibility only - rc
+# stays 0 in every heartbeat branch and boot never hard-fails. The fixture
+# directory MUST be named literally opencode-cbmcp: the checker gates the
+# heartbeat scan on basename "$PLUGIN" == "opencode-cbmcp", so a generic
+# dir name leaves heartbeat=skipped and the missing-status assert cannot
+# pass. CBMCP_TOOL_AUDIT is pinned per case so the scan never depends on
+# the runner's cwd.
+mkdir -p "$D/opencode-cbmcp"
+printf 'export const placeholder = true;' > "$D/opencode-cbmcp/index.ts"
+printf '{"name":"opencode-cbmcp","exports":{"./index":"./index.ts"}}' > "$D/opencode-cbmcp/package.json"
+printf '{"plugins":["%s"]}' "$D/opencode-cbmcp" > "$D/cbmcp.json"
+CB_CFG="$D/cbmcp.json"; CB_PLUGIN="$D/opencode-cbmcp"; CB_NOAUDIT="$D/does-not-exist.jsonl"
+cbmcp_check() {
+  local label="$1" audit="$2" key="$3" want="$4" out rc got
+  out=$(CBMCP_TOOL_AUDIT="$audit" bash "$S" "$CB_CFG" "$CB_PLUGIN" 2>/dev/null); rc=$?
+  got=$(echo "$out" | jq -r "$key")
+  [[ "$got" == "$want" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $label: $key expected $want, got $got"; }
+  [[ "$rc" == "0" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $label: expected rc 0, got $rc"; }
+}
+# 1. No ledger: heartbeat skipped with a stderr notice, status registered.
+cbmcp_check "cbmcp no audit: status" "$CB_NOAUDIT" ".status" "registered"
+cbmcp_check "cbmcp no audit: heartbeat" "$CB_NOAUDIT" ".heartbeat" "skipped"
+CBMCP_TOOL_AUDIT="$CB_NOAUDIT" bash "$S" "$CB_CFG" "$CB_PLUGIN" >/dev/null 2>"$D/cbmcp-notice.txt"
+grep -q "notice: cbmcp_armed scan skipped" "$D/cbmcp-notice.txt" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL cbmcp no audit: skipped notice missing"; }
+# 2. Armed: cbmcp_armed at setup time -> status registered, heartbeat present.
+mkdir -p "$D/cb-session"
+printf '{"ts":"2026-01-01T00:00:00Z","op":"cbmcp_armed"}' > "$D/cb-session/tool-audit.jsonl"
+cbmcp_check "cbmcp armed: status" "$D/cb-session/tool-audit.jsonl" ".status" "registered"
+cbmcp_check "cbmcp armed: heartbeat" "$D/cb-session/tool-audit.jsonl" ".heartbeat" "present"
+# 3. Ledger without the armed marker: distinct registered_heartbeat_missing,
+#    rc 0; tools_verified stays an informational JSON field.
+printf '{"ts":"2026-01-01T00:00:00Z","op":"unrelated_op"}' > "$D/cb-session/tool-audit.jsonl"
+cbmcp_check "cbmcp other op: status" "$D/cb-session/tool-audit.jsonl" ".status" "registered_heartbeat_missing"
+cbmcp_check "cbmcp other op: heartbeat" "$D/cb-session/tool-audit.jsonl" ".heartbeat" "absent"
+cbmcp_check "cbmcp other op: tools_verified informational" "$D/cb-session/tool-audit.jsonl" ".tools_verified" "absent"
+
 echo "T14 plugin registration: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]
