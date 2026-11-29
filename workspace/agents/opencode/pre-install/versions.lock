@@ -15,7 +15,3 @@ apt-release=bookworm
 apt-arch=arm64
 apt-packages=12
 apt-debs=116
-apt-pinned=0
-digests-file=pre-install/digests.sha256
-digests-pins=0
-digests-enforced=false

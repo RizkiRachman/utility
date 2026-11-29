@@ -70,158 +70,6 @@ STORE_DIR="${PREINSTALL_STORE:-$REPO_ROOT/pre-installer}"
 # The version lock stays inside the agents/opencode submodule (git-tracked).
 LOCK_FILE="$SCRIPT_DIR/pre-install/versions.lock"
 mkdir -p "$(dirname "$LOCK_FILE")"
-# --- digest pinning modes (S3/P2-9) ----------------------------------------
-# populate (default): fetch artifacts; at the END of the run re-verify EVERY
-#   recorded digest (pinned artifacts are hashed again even when a fetch
-#   guard skipped them - this closes the skip path) and warn on store files
-#   with no pin.
-# --verify-digests: OFFLINE gate - no network, no resolvers. Exits 1 on any
-#   digest mismatch (file quarantined), missing pinned file, OR store file
-#   with no manifest entry (reverse sweep).
-# --update-digests: maintainer path - REGENERATES digests.sha256 from the
-#   current store (sorted, deduped) after all fetchers run. NOT an append:
-#   a dependency bump must not leave the old pin behind and FATAL the gate
-#   forever. One-time re-pin cost per bump - noted in README.
-# Digests file: pre-install/digests.sha256 ("<sha256>  <store-relative-path>").
-# Policy: recorded digests are ENFORCED (mismatch aborts the run and
-#   quarantines the file); unrecorded artifacts warn in populate mode and
-#   FAIL the gate in verify mode.
-#
-# TOFU window (disclosed, not hidden): the FIRST fetch of an artifact cannot
-# be digest-verified - there is no prior pin to check against (Trust On First
-# Use). Once --update-digests records pins, every later populate run and
-# every --verify-digests gate re-hashes the pinned files, so post-first-fetch
-# tampering is detected. First-fetch substitution is NOT; the pins themselves
-# come from a maintainer run on a trusted connection.
-DIGESTS_FILE="$SCRIPT_DIR/pre-install/digests.sha256"
-POPULATE_MODE=populate
-case "${1:-}" in
-  --verify-digests) POPULATE_MODE=verify ;;
-  --update-digests) POPULATE_MODE=update-digests ;;
-  esac
-# One sha256 line per store artifact FILE. Git-mirror clones are directory
-# tree state - out of scope for line digests; noted in the lock file instead.
-
-# Count REAL pins: non-comment, non-blank lines. A comment-only manifest (as
-# shipped) has ZERO pins - a non-empty file is not enforcement.
-digest_pin_count() {
-  [ -f "$DIGESTS_FILE" ] || { echo 0; return 0; }
-  _c=0
-  _c=$(grep -cvE '^[[:space:]]*(#|$)' "$DIGESTS_FILE" 2>/dev/null) || _c=0
-  echo "${_c:-0}"
-}
-
-# Store artifact FILES (same glob set as the update sweep; git-mirror clone
-# dirs are directory state, out of scope for line digests).
-store_artifact_count() {
-  _n=0
-  for _f in "$STORE_DIR"/npm/*.tgz "$STORE_DIR"/pip/*.whl "$STORE_DIR"/bin/* \
-            "$STORE_DIR"/apt/*.deb "$STORE_DIR"/dist/*; do
-    if [ -f "$_f" ]; then _n=$((_n + 1)); fi
-  done
-  echo "$_n"
-}
-
-# Move a store artifact that failed its pin OUT of the store so no consumer
-# (Dockerfile globs, runtime) can use it; print the path for the operator.
-quarantine() { # quarantine <store-relative-path>
-  mkdir -p "$STORE_DIR/.quarantine" 2>/dev/null || true
-  _name=$(printf '%s' "$1" | tr '/' '_')
-  if mv "$STORE_DIR/$1" "$STORE_DIR/.quarantine/$_name" 2>/dev/null; then
-    echo "QUARANTINED: $STORE_DIR/.quarantine/$_name (was $1)" >&2
-  else
-    echo "WARN: could not quarantine $STORE_DIR/$1 - remove it manually" >&2
-  fi
-}
-
-digest_check() { # digest_check <absolute-marker-path>
-  [ -f "$1" ] || return 0
-  rel=${1#"$STORE_DIR/"}
-  [ "$rel" != "$1" ] || return 0
-  recorded=$(awk -v r="$rel" "\$2==r {print \$1; exit}" "$DIGESTS_FILE" 2>/dev/null)
-  actual=$(sha256sum "$1" | cut -d" " -f1)
-  if [ -n "$recorded" ]; then
-    if [ "$recorded" != "$actual" ]; then
-      echo "FATAL: digest mismatch for $rel (recorded $recorded, actual $actual)" >&2
-      quarantine "$rel"
-      exit 1
-    fi
-  elif [ "$POPULATE_MODE" = update-digests ]; then
-    : # entries come from the end-of-run full regenerate (sorted, deduped)
-  else
-    echo "WARN: no digest recorded for $rel - run with --update-digests to record" >&2
-  fi
-}
-
-# Entry parser: `read -r sum rel` splits on any whitespace run, so both the
-# sha256sum-style two-space form and a single-space form parse correctly
-# (a fixed two-space strip silently breaks on single-space lines).
-verify_all_digests() {
-  pins=$(digest_pin_count)
-  store_count=$(store_artifact_count)
-  if [ "$pins" -eq 0 ]; then
-    if [ "$store_count" -gt 0 ]; then
-      if [ "$POPULATE_MODE" = verify ]; then
-        echo "FATAL: $DIGESTS_FILE pins NOTHING (0 non-comment entries) but the store holds $store_count artifact(s) - nothing is enforced; run --update-digests once with network access" >&2
-        exit 1
-      fi
-      echo "WARN: TOFU - $store_count store artifact(s) with 0 pins: nothing is enforced yet; run --update-digests to record pins" >&2
-      return 0
-    fi
-    echo "WARN: nothing pinned (TOFU): empty store and empty pin set - first-fetch integrity is unverified until --update-digests records pins" >&2
-    return 0
-  fi
-  fail=0
-  while read -r sum rel || [ -n "$sum" ]; do
-    case "$sum" in ""|\#*) continue ;; esac
-    case "$sum" in
-      [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) : ;;
-      *) echo "FATAL: malformed pin line (expected \"<sha256> <path>\"): $sum" >&2; fail=1; continue ;;
-    esac
-    if [ ! -f "$STORE_DIR/$rel" ]; then
-      echo "FATAL: pinned artifact missing from store: $rel" >&2
-      fail=1
-      continue
-    fi
-    actual=$(sha256sum "$STORE_DIR/$rel" | cut -d" " -f1)
-    if [ "$sum" != "$actual" ]; then
-      echo "FATAL: digest mismatch for $rel (recorded $sum, actual $actual)" >&2
-      quarantine "$rel"
-      fail=1
-    fi
-  done < "$DIGESTS_FILE"
-  # Sweep every store file against the manifest: verify mode FAILS on files
-  # with no pin (an unpinned file could otherwise ride into the build outside
-  # the gate); populate/update end-of-run only warns.
-  for f in "$STORE_DIR"/npm/*.tgz "$STORE_DIR"/pip/*.whl "$STORE_DIR"/bin/* \
-           "$STORE_DIR"/apt/*.deb "$STORE_DIR"/dist/*; do
-    [ -f "$f" ] || continue
-    rel=${f#"$STORE_DIR/"}
-    # Exact match (N1): the manifest's path column must equal the store file
-    # name byte-for-byte. A regex here would interpolate the file name into
-    # an ERE - `+`/`[`/`(`/`*` in names false-FAIL validly pinned artifacts
-    # and an unescaped `.` is a wildcard bypass. Same approach as
-    # digest_check above: awk with an exact string comparison.
-    if awk -v r="$rel" '$2==r {found=1; exit} END {exit !found}' "$DIGESTS_FILE" 2>/dev/null; then
-      continue
-    fi
-    if [ "$POPULATE_MODE" = verify ]; then
-      echo "FATAL: store artifact with no digest pin: $rel" >&2
-      fail=1
-    else
-      echo "WARN: no digest recorded for $rel - run with --update-digests to record" >&2
-    fi
-  done
-  if [ "$fail" -ne 0 ]; then
-    echo "REMEDY: pins in pre-install/digests.sha256 are host-architecture-specific and enforced fail-closed - regenerate them on the build host (after a bump or arch change) with: docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall-pins  (runs populate-preinstall.sh --update-digests then --verify-digests)" >&2
-    exit 1
-  fi
-  echo "==> digest verification OK ($pins pin(s) re-verified)"
-}
-if [ "$POPULATE_MODE" = verify ]; then
-  verify_all_digests
-  exit 0
-fi
 mkdir -p "$STORE_DIR/npm" "$STORE_DIR/pip" "$STORE_DIR/bin" "$STORE_DIR/apt" \
   "$STORE_DIR/git" "$STORE_DIR/dist"
 
@@ -501,7 +349,7 @@ mark_skipped() {
   echo "  skipped: $1"
 }
 
-# --- digest verification (S3/P2-9) -----------------------------------------
+# --- fetch guards ------------------------------------------------------------
 
 # Generic skip-if-exists guard for one store artifact.
 #
@@ -521,7 +369,6 @@ fetch_if_missing() {
     return 1
   fi
   "$@" || exit $?
-  digest_check "$marker"
 }
 
 # --------------------------------------------------------------------------
@@ -848,7 +695,6 @@ echo "==> docker CLI binary"
 if [ -e "$STORE_DIR/bin/docker" ]; then
   mark_skipped "docker-cli ${DOCKER_CLI_VERSION} (binary already in store)"
 elif fetch_docker_cli; then
-  digest_check "$STORE_DIR/bin/docker"
   mark_added "docker-cli ${DOCKER_CLI_VERSION}"
 else
   echo "WARN: docker CLI fetch FAILED - builds fall back to network" >&2
@@ -859,13 +705,6 @@ fi
 # store lacks it. Release zips carry BOTH an `sg` compat shim and the real
 # `ast-grep` binary; only the ast-grep member is extracted and stored, NEVER
 # as `sg` (coreutils ships /usr/bin/sg; a collision would shadow it).
-# Digest pinned: pre-install/digests.sha256 -> bin/ast-grep. The release
-# publishes no checksum FILES; provenance = zip sha256
-# 22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47,
-# cross-verified against the GitHub API asset digest at pin time (2026-11-28).
-# Re-pin via --update-digests on version bump or store-arch change (the pin is
-# the x86_64-unknown-linux-gnu build; populate prunes the store to host arch).
-# Never fabricate.
 fetch_ast_grep() {
   case "$(uname -m)" in
     x86_64)  AG_TARGET=x86_64-unknown-linux-gnu ;;
@@ -892,7 +731,6 @@ echo "==> ast-grep binary"
 if [ -e "$STORE_DIR/bin/ast-grep" ]; then
   mark_skipped "ast-grep ${AST_GREP_VERSION} (binary already in store)"
 elif fetch_ast_grep; then
-  digest_check "$STORE_DIR/bin/ast-grep"
   mark_added "ast-grep ${AST_GREP_VERSION}"
 else
   echo "WARN: ast-grep fetch FAILED - builds fall back to network" >&2
@@ -906,13 +744,9 @@ fi
 # image base is Debian 12 (bookworm, glibc 2.36) and the dynamic build needs
 # glibc 2.38. The upstream `install` command and its install.sh are NEVER
 # run: they write agent configs, skills, and hooks that collide with
-# engine-owned surfaces. Digest pinned by the maintainer --update-digests
-# run; provenance = tarball sha256 cross-verified against the GitHub API
-# asset digest (releases/download/v<ver>/codebase-memory-mcp-linux-<arch>
-# -portable.tar.gz) and the release checksums.txt. Never fabricate.
-# Version bump: delete bin/codebase-memory-mcp from the store, re-run
-# populate, then re-pin via --update-digests (the store file name carries no
-# version, mirroring ast-grep/lean-ctx).
+# engine-owned surfaces. The store file name carries no version (mirroring
+# ast-grep/lean-ctx); a version bump deletes bin/codebase-memory-mcp from
+# the store, then re-runs populate.
 fetch_codebase_memory_mcp() {
   case "$(uname -m)" in
     x86_64)  CBM_ARCH=amd64 ;;
@@ -936,7 +770,6 @@ echo "==> codebase-memory-mcp binary"
 if [ -e "$STORE_DIR/bin/codebase-memory-mcp" ]; then
   mark_skipped "codebase-memory-mcp ${CODEBASE_MEMORY_MCP_VERSION} (binary already in store)"
 elif fetch_codebase_memory_mcp; then
-  digest_check "$STORE_DIR/bin/codebase-memory-mcp"
   mark_added "codebase-memory-mcp ${CODEBASE_MEMORY_MCP_VERSION}"
 else
   echo "WARN: codebase-memory-mcp fetch FAILED - builds fall back to network" >&2
@@ -960,7 +793,6 @@ echo "==> terraform binary"
 if [ -e "$TF_STORE_PATH" ]; then
   mark_skipped "terraform ${TERRAFORM_VERSION} (${TF_ARCH}) (zip already in store)"
 elif fetch_terraform; then
-  digest_check "$TF_STORE_PATH"
   mark_added "terraform ${TERRAFORM_VERSION}"
 else
   echo "WARN: terraform fetch FAILED - build falls back to network" >&2
@@ -1043,40 +875,8 @@ fi
 # The platform arch is part of what the store holds: without it a re-run on a
 # different machine silently mixes arm64 and x64 tarballs.
 # --------------------------------------------------------------------------
-# --update-digests REGENERATES the manifest from the current store (truncate +
-# full sweep, sorted, deduped) instead of appending: after a dependency bump
-# the old pin would otherwise linger next to the new artifact and FATAL the
-# gate on every later run. Regeneration re-pins everything once - the cost of
-# a bump, noted in README.
-if [ "$POPULATE_MODE" = update-digests ]; then
-  echo "==> regenerating $DIGESTS_FILE from the store (sorted, deduped)"
-  {
-    printf '%s\n' "# resolved by populate-preinstall.sh --update-digests (maintainer run with network)"
-    printf '%s\n' "# one line per store artifact: \"<sha256>  <store-relative-path>\""
-    printf '%s\n' "# recorded digests are enforced on every populate run and by --verify-digests"
-    for f in "$STORE_DIR"/npm/*.tgz "$STORE_DIR"/pip/*.whl "$STORE_DIR"/bin/* \
-             "$STORE_DIR"/apt/*.deb "$STORE_DIR"/dist/*; do
-      [ -f "$f" ] || continue
-      printf '%s  %s\n' "$(sha256sum "$f" | cut -d' ' -f1)" "${f#"$STORE_DIR/"}"
-    done | LC_ALL=C sort -u
-  } > "$DIGESTS_FILE"
-fi
-
-# End-of-run digest gate (N5): every normal populate run re-hashes EVERY
-# pinned artifact before declaring success (fetch-guard skips included) and
-# warns on store files with no pin. A mismatch quarantines the file and
-# aborts. This runs BEFORE versions.lock is written so the lock only ever
-# records a state that passed the gate.
-echo "==> digest gate: end-of-run re-verification of pinned artifacts"
-verify_all_digests
-
-# digests-enforced comes from the PIN COUNT (real non-comment entries), not
-# file size - a comment-only manifest is NOT enforcement.
-digest_pins=$(digest_pin_count)
 # apt coverage (offline apt tier): the release/arch the closure was resolved
-# for, the manifest size, the store's deb count, and how many of those debs
-# carry digest pins (0 until the maintainer --update-digests run;
-# digests-pins below counts every tier).
+# for, the manifest size, and the store's deb count.
 apt_lock_manifest=$(apt_manifest_pkgs 2>/dev/null | grep -c . || true)
 apt_lock_release=$( { . /etc/os-release 2>/dev/null || true; printf '%s' "${VERSION_CODENAME:-unknown}"; } )
 apt_lock_arch=$(dpkg --print-architecture 2>/dev/null || echo unknown)
@@ -1084,7 +884,6 @@ apt_lock_debs=0
 for _f in "$STORE_DIR"/apt/*.deb; do
   if [ -f "$_f" ]; then apt_lock_debs=$((apt_lock_debs + 1)); fi
 done
-apt_lock_pins=$(awk '$2 ~ /^apt\// && $1 !~ /^#/ { n++ } END { print n+0 }' "$DIGESTS_FILE" 2>/dev/null || echo 0)
 {
   printf '%s\n' "# resolved by populate-preinstall.sh (latest-at-populate-time; env overrides recorded as pins)"
   printf '%s\n' "opencode=$OPENCODE_VERSION"
@@ -1103,10 +902,6 @@ apt_lock_pins=$(awk '$2 ~ /^apt\// && $1 !~ /^#/ { n++ } END { print n+0 }' "$DI
   printf '%s\n' "apt-arch=$apt_lock_arch"
   printf '%s\n' "apt-packages=$apt_lock_manifest"
   printf '%s\n' "apt-debs=$apt_lock_debs"
-  printf '%s\n' "apt-pinned=$apt_lock_pins"
-  printf "%s\n" "digests-file=pre-install/digests.sha256"
-  printf "%s\n" "digests-pins=$digest_pins"
-  printf "%s\n" "digests-enforced=$( [ "$digest_pins" -gt 0 ] && echo true || echo false )"
 } > "$LOCK_FILE"
 
 echo ""

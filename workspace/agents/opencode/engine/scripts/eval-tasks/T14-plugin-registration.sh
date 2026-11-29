@@ -27,8 +27,31 @@ check "config missing" "$D/nope.json" ".status" "config_missing"
 [[ "$(cat "$D/last_rc")" == "2" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL missing rc"; }
 out=$(env PATH=/usr/bin:/bin bash "$S" "$D/ok.json" "$D/plugin" 2>/dev/null); rc=$?
 [[ "$(printf '%s' "$out" | jq -r '.node_available')" == "false" && "$rc" == "1" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL node unavailable rc/flag"; }
-rm "$D/plugin/index.js"
+# All conventional entrypoints must be gone for files_missing: package.json
+# alone does not make a directory a plugin.
+rm "$D/plugin/index.js" "$D/plugin/guard.js"
 check "files missing" "$D/ok.json" ".status" "files_missing"
+
+# TypeScript-only plugin: package.json + index.ts with no JS files is a valid
+# conventional layout - the gate must accept it (the Firecrawl plugin declares
+# "main": "index.ts" and "exports": {".": "./index.ts"} with no JS files).
+mkdir -p "$D/ts-plugin"
+printf 'export const greeting = "hi";\n' > "$D/ts-plugin/index.ts"
+printf '{"name":"ts-plugin","main":"index.ts","exports":{".":"./index.ts"}}' > "$D/ts-plugin/package.json"
+printf '{"plugins":["%s"]}' "$D/ts-plugin" > "$D/ts.json"
+out=$(bash "$S" "$D/ts.json" "$D/ts-plugin" 2>/dev/null); ts_rc=$?
+[[ "$(printf '%s' "$out" | jq -r '.status')" == "registered" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ts plugin: status expected registered, got $(printf '%s' "$out" | jq -r '.status')"; }
+[[ "$(printf '%s' "$out" | jq -r '.files_ok')" == "true" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ts plugin: files_ok expected true"; }
+[[ "$ts_rc" == "0" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ts plugin: expected rc 0, got $ts_rc"; }
+
+# index.ts without package.json is still files_missing: the manifest is what
+# makes a directory resolvable as a plugin.
+mkdir -p "$D/ts-no-pkg"
+printf 'export const x = 1;\n' > "$D/ts-no-pkg/index.ts"
+printf '{"plugins":["%s"]}' "$D/ts-no-pkg" > "$D/ts-no-pkg.json"
+out=$(bash "$S" "$D/ts-no-pkg.json" "$D/ts-no-pkg" 2>/dev/null); ts_rc=$?
+[[ "$(printf '%s' "$out" | jq -r '.status')" == "files_missing" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ts no pkg: status expected files_missing, got $(printf '%s' "$out" | jq -r '.status')"; }
+[[ "$ts_rc" == "1" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ts no pkg: expected rc 1, got $ts_rc"; }
 
 # Guard shape probe: names are normalized by token, so any MCP host prefix
 # works; setup() must register both hooks and leave an armed heartbeat.

@@ -1,7 +1,7 @@
 # codebase-memory-mcp Usage
 
 <!-- omit from toc -->
-How the code-graph MCP server is wired in this container, when agents should reach for it, and how it is pinned and verified.
+How the code-graph MCP server is wired in this container, when agents should reach for it, and how it is version-pinned.
 
 <a id="readme-top"></a>
 
@@ -49,6 +49,5 @@ Graph answers are advisory: verify against source with lean-ctx reads before edi
 ## Maintenance (maintainer host)
 
 - Version pin: `agents/opencode/pre-install/versions.lock` (`codebase-memory-mcp=`). Populate resolves the latest GitHub release when the env var is unset.
-- Digests: after a populate run on the maintainer host, re-pin with `populate-preinstall.sh --update-digests`, then verify with `--verify-digests`. Never hand-edit `pre-install/digests.sha256`.
-- Version bump: delete `bin/codebase-memory-mcp` from the store, re-run populate, re-pin digests.
+- Version bump: delete `bin/codebase-memory-mcp` from the store, re-run populate.
 - The upstream `install` / `update` subcommands are never run in this image: they write agent configs, instruction files, and hooks that collide with engine-owned surfaces. The server is wired through `config/opencode.json` only.
