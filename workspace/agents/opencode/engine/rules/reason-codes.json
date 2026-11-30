@@ -1,0 +1,140 @@
+{
+  "allow": {
+    "rule": "controller.allow",
+    "description": "The operation was allowed by policy and audited.",
+    "sanctioned_alternative": "No action needed; the code travels on audit records for ranking and trending.",
+    "severity": "low"
+  },
+  "agent_denied": {
+    "rule": "state_machine.agent_permissions",
+    "description": "The agent is not permitted in the current contract state.",
+    "sanctioned_alternative": "Delegate to an agent that state-guard.sh permits for this state.",
+    "severity": "low"
+  },
+  "audit_failure": {
+    "rule": "audit.hash_chain",
+    "description": "The workflow audit hash chain is broken or the audit record could not be persisted.",
+    "sanctioned_alternative": "Investigate the workflow audit log for tampering or a full disk before continuing; audit failure is fail-closed.",
+    "severity": "high"
+  },
+  "breakglass_required": {
+    "rule": "policy.breakglass_grant",
+    "description": "A protected policy edit lacks the WORKFLOW_OPERATOR_BREAKGLASS grant, a non-empty reason, or grant freshness.",
+    "sanctioned_alternative": "Repeat with the host-only WORKFLOW_OPERATOR_BREAKGLASS=1 grant, a fresh timestamp, and --reason.",
+    "severity": "high"
+  },
+  "contract_missing": {
+    "rule": "session.live_contract",
+    "description": "A live session (state.md present) has no contract.json.",
+    "sanctioned_alternative": "Restore contract.json from the latest session snapshot or re-scaffold it from the template.",
+    "severity": "high"
+  },
+  "contract_unparsed": {
+    "rule": "contract.schema_validation",
+    "description": "The contract failed schema validation or could not be parsed.",
+    "sanctioned_alternative": "Repair session/contract.json through the sanctioned persist path so it validates against contract.schema.json.",
+    "severity": "high"
+  },
+  "evidence_denied": {
+    "rule": "transition.phase_evidence",
+    "description": "Transition evidence is missing, of a kind this edge forbids, or does not resolve to an artifact.",
+    "sanctioned_alternative": "Pass evidence that resolves for this edge: file:, phase:, ledger:PASS, or manual: for BLOCKED exits.",
+    "severity": "medium"
+  },
+  "heartbeat_missing": {
+    "rule": "enforcement.guard_heartbeat",
+    "description": "The workflow guard plugin heartbeat is missing, stale, or lacks the required session id.",
+    "sanctioned_alternative": "Arm the workflow-guard plugin so fresh guard_armed records land in the tool audit.",
+    "severity": "medium"
+  },
+  "illegal_transition": {
+    "rule": "state_machine.declared_edges",
+    "description": "The requested state transition is not a declared edge, lacks permissions, or leaves a terminal state.",
+    "sanctioned_alternative": "Use a declared edge from the current state; terminal states require opening a new session.",
+    "severity": "medium"
+  },
+  "invalid_state": {
+    "rule": "state_machine.declared_states",
+    "description": "The contract state is not declared in the rules.json state machine.",
+    "sanctioned_alternative": "Repair the contract state through the sanctioned persist path; states must exist in rules.json.",
+    "severity": "medium"
+  },
+  "loop_limit": {
+    "rule": "enforcement.loop_guard",
+    "description": "The delegation loop limit for this phase was exceeded.",
+    "sanctioned_alternative": "Change strategy or escalate to the user; the loop budget for this phase is exhausted.",
+    "severity": "medium"
+  },
+  "loop_repeat": {
+    "rule": "enforcement.loop_guard",
+    "description": "An identical delegation attempt hash was retried.",
+    "sanctioned_alternative": "Change the approach instead of repeating the identical attempt.",
+    "severity": "low"
+  },
+  "loop_unavailable": {
+    "rule": "enforcement.loop_guard",
+    "description": "The loop guard could not fingerprint the attempt or was unavailable or invalid.",
+    "sanctioned_alternative": "Restore loop-guard.sh and a readable git worktree, then retry the delegation.",
+    "severity": "medium"
+  },
+  "maintenance_lane": {
+    "rule": "enforcement.maintenance_lane",
+    "description": "The tool is outside the maintenance lane allowlist, the lane is unavailable in this state, or the rate limit is exhausted.",
+    "sanctioned_alternative": "Use a lane-allowed tool within the permitted states and the per-session rate budget.",
+    "severity": "low"
+  },
+  "missing_arg": {
+    "rule": "controller.arguments",
+    "description": "A required operation flag was missing or malformed.",
+    "sanctioned_alternative": "Supply the flag the usage line requires, such as --tool, --agent, --target, or --evidence.",
+    "severity": "low"
+  },
+  "mutating_state": {
+    "rule": "tool_gate.state_gate",
+    "description": "A mutating tool ran in a contract state that does not allow it.",
+    "sanctioned_alternative": "Advance the contract state first or use the sanctioned maintenance lane where available.",
+    "severity": "medium"
+  },
+  "opaque_shell": {
+    "rule": "shell_policy.opaque_indirection",
+    "description": "Opaque shell indirection (bash -c, eval, inline interpreter code) touched a protected artifact substring.",
+    "sanctioned_alternative": "Run the command directly without -c or eval wrappers so the guard can parse it; use apply-patch.py specs for edits.",
+    "severity": "high"
+  },
+  "policy_tamper": {
+    "rule": "policy.integrity_manifest",
+    "description": "A governed engine script or the rules file changed against the runtime policy manifest or could not be hashed.",
+    "sanctioned_alternative": "Let the sanctioned first-use flow re-stamp the manifest; never hand-edit the runtime manifest.",
+    "severity": "high"
+  },
+  "protected_target": {
+    "rule": "tool_gate.protected_artifacts",
+    "description": "A write-class tool targeted a protected workflow artifact.",
+    "sanctioned_alternative": "Use transition.sh for contract.json, the pre_policy_edit breakglass op for policy files, or pre_maintenance for maintenance tools.",
+    "severity": "high"
+  },
+  "redirect_protected": {
+    "rule": "shell_policy.redirect_targets",
+    "description": "A shell redirect (>, >>, >|, &>) targeted a protected workflow artifact.",
+    "sanctioned_alternative": "Redirect to a non-protected path; policy artifacts are written only by sanctioned scripts.",
+    "severity": "high"
+  },
+  "shell_write": {
+    "rule": "shell_policy.writer_protected_arg",
+    "description": "A writer command carried a protected workflow artifact path as an argument.",
+    "sanctioned_alternative": "Use the sanctioned lane scripts for policy artifacts or target a non-protected path.",
+    "severity": "high"
+  },
+  "unclassified_state": {
+    "rule": "tool_gate.terminal_state",
+    "description": "A tool that is not classified read-only ran in a terminal state.",
+    "sanctioned_alternative": "Open a new session for follow-up work; terminal states accept read-classified tools only.",
+    "severity": "medium"
+  },
+  "unknown": {
+    "rule": "controller.unknown_reason",
+    "description": "No stable reason code matched; the catch-all code was emitted.",
+    "sanctioned_alternative": "Map the denial to a canonical wf_reason_code case so the code carries a stable vocabulary.",
+    "severity": "low"
+  }
+}

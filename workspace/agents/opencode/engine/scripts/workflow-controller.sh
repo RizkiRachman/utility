@@ -29,6 +29,10 @@ POLICY=$(jq -r '[
   IFS= read -r LANE_STATES; IFS= read -r LANE_MAX; IFS= read -r TERMINAL_STATES; } <<< "$POLICY"
 LANE_MAX="${LANE_MAX:-2}"
 TERMINAL_STATES="${TERMINAL_STATES:-COMPLETE}"
+# Rollout mode for the file-based foundation checks (shadow default). The
+# mode travels on audit records only; no allow/deny logic reads it yet.
+ROLLOUT_MODE=$(jq -r '.rollout.default_mode // "shadow"' "$RULES" 2>/dev/null)
+ROLLOUT_MODE="${ROLLOUT_MODE:-shadow}"
 # Protected patterns as a bash array for the matcher.
 IFS=',' read -r -a PROTECTED_PATTERNS_ARR <<< "${PROTECTED_PATTERNS:-}"
 
@@ -225,20 +229,57 @@ heartbeat_ok() {
 # hash field); pre_completion verifies the chain. Only workflow-audit.jsonl
 # is chained; tool-audit.jsonl stays unchained. A policy event with no audit
 # record is a denial.
+#
+# O(1) audit head (WP3, shadow): <AUDIT>.head caches {"seq":N,"hash":"..."}
+# for the last chained record. prev_hash still comes from the log tail, the
+# authoritative source; a present head is cross-checked against it, and a
+# missing, unreadable, or disagreeing head only warns on stderr. No deny path
+# reads the head yet. With the head absent, its initial seq is derived from
+# counting the existing log lines, so legacy logs keep verifying.
 audit() {
-  local op="$1" status="$2" detail="$3" body prev hash line
+  local op="$1" status="$2" detail="$3" body prev hash line seq
+  local head_f="${AUDIT}.head" head_hash="" head_seq="" tail_hash=""
   mkdir -p "$SESSION_DIR" 2>/dev/null || return 1
   local ms=$(( (${EPOCHREALTIME/./} - START_US) / 1000 ))
-  prev=""
   if [[ -f "$AUDIT" ]]; then
-    prev=$(tail -n 1 "$AUDIT" 2>/dev/null | jq -r '.hash // empty' 2>/dev/null) || prev=""
+    tail_hash=$(tail -n 1 "$AUDIT" 2>/dev/null | jq -r '.hash // empty' 2>/dev/null) || tail_hash=""
+  fi
+  prev="$tail_hash"
+  if [[ -f "$head_f" ]]; then
+    head_hash=$(jq -r '.hash // empty' "$head_f" 2>/dev/null) || head_hash=""
+    head_seq=$(jq -r '.seq // empty' "$head_f" 2>/dev/null) || head_seq=""
+    if [[ -z "$head_hash" ]]; then
+      echo "WorkflowPolicy[audit]: audit head unreadable; falling back to log tail" >&2
+    elif [[ "$head_hash" != "$tail_hash" ]]; then
+      echo "WorkflowPolicy[audit]: audit head disagrees with log tail (shadow); using log tail" >&2
+    else
+      prev="$head_hash"
+    fi
   fi
   body=$(jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg op "$op" --arg status "$status" \
     --arg state "$STATE" --arg detail "$detail" --arg rid "$OP" --argjson ms "$ms" --arg prev "$prev" \
-    '{ts:$ts,op:$op,status:$status,state:$state,detail:$detail,rule_id:$rid,eval_ms:$ms,prev_hash:$prev}') || return 1
+    --arg mode "$ROLLOUT_MODE" \
+    '{ts:$ts,op:$op,status:$status,state:$state,detail:$detail,rule_id:$rid,eval_ms:$ms,mode:$mode,prev_hash:$prev}') || return 1
   hash=$(printf '%s' "$body" | sha256_stream) || return 1
   line=$(printf '%s' "$body" | jq -c --arg h "$hash" '. + {hash:$h}') || return 1
   printf '%s\n' "$line" >> "$AUDIT" || return 1
+  # Atomically refresh the head (temp + rename) right after the append. The
+  # log tail stays authoritative: a failed head write is a warning only.
+  if [[ -n "$head_hash" && "$head_hash" == "$tail_hash" && "$head_seq" =~ ^[0-9]+$ ]]; then
+    seq=$((head_seq + 1))
+  else
+    seq=$(wc -l < "$AUDIT" 2>/dev/null) || seq=""
+    seq="${seq//[[:space:]]/}"
+    [[ "$seq" =~ ^[0-9]+$ ]] || seq=0
+  fi
+  if printf '{"seq":%d,"hash":"%s"}\n' "$seq" "$hash" > "${head_f}.tmp" 2>/dev/null \
+    && mv -f "${head_f}.tmp" "$head_f" 2>/dev/null; then
+    :
+  else
+    rm -f "${head_f}.tmp" 2>/dev/null
+    echo "WorkflowPolicy[audit]: audit head update failed (shadow); log tail remains authoritative" >&2
+  fi
+  return 0
 }
 allow() {
   audit "$OP" allow "$1" || { echo "WorkflowPolicy[$OP]: audit persistence failed" >&2; exit 1; }
@@ -360,26 +401,44 @@ policy_integrity() {
 }
 
 # F-11: verify the workflow-audit.jsonl hash chain. A legacy prefix without
-# hash fields is accepted only before the first chained record.
+# hash fields is accepted only before the first chained record. On failure
+# AUDIT_CHAIN_BROKEN_SEQ holds the 1-based seq (record index) of the first
+# broken record, so --verify-chain can report it without changing the
+# verdicts pre_completion depends on.
+AUDIT_CHAIN_BROKEN_SEQ=""
 audit_chain_ok() {
+  AUDIT_CHAIN_BROKEN_SEQ=""
   [[ -f "$AUDIT" ]] || return 0
-  local line prev hash body calc last=""
+  local line prev hash body calc last="" seq=0
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
+    seq=$((seq + 1))
     hash=$(printf '%s' "$line" | jq -r '.hash // empty' 2>/dev/null) || hash=""
     if [[ -z "$hash" ]]; then
-      [[ -z "$last" ]] || return 1
+      [[ -z "$last" ]] || { AUDIT_CHAIN_BROKEN_SEQ=$seq; return 1; }
       continue
     fi
     prev=$(printf '%s' "$line" | jq -r '.prev_hash // empty' 2>/dev/null) || prev=""
-    [[ "$prev" == "$last" ]] || return 1
-    body=$(printf '%s' "$line" | jq -c 'del(.hash)' 2>/dev/null) || return 1
-    calc=$(printf '%s' "$body" | sha256_stream) || return 1
-    [[ "$calc" == "$hash" ]] || return 1
+    [[ "$prev" == "$last" ]] || { AUDIT_CHAIN_BROKEN_SEQ=$seq; return 1; }
+    body=$(printf '%s' "$line" | jq -c 'del(.hash)' 2>/dev/null) || { AUDIT_CHAIN_BROKEN_SEQ=$seq; return 1; }
+    calc=$(printf '%s' "$body" | sha256_stream) || { AUDIT_CHAIN_BROKEN_SEQ=$seq; return 1; }
+    [[ "$calc" == "$hash" ]] || { AUDIT_CHAIN_BROKEN_SEQ=$seq; return 1; }
     last="$hash"
   done < "$AUDIT"
   return 0
 }
+
+# --verify-chain (WP3): read-only chain verification. Walks the whole log
+# with the same checks pre_completion runs and prints OK or the first broken
+# seq. No policy evaluation, no writes; exit 0 only on a valid chain.
+if [[ "$OP" == "--verify-chain" ]]; then
+  if audit_chain_ok; then
+    echo "OK"
+    exit 0
+  fi
+  echo "BROKEN seq=${AUDIT_CHAIN_BROKEN_SEQ:-unknown}"
+  exit 1
+fi
 
 case "$OP" in
   pre_shell)
@@ -552,6 +611,6 @@ case "$OP" in
     [[ -z "$missing" ]] || deny "incomplete evidence:$missing" "$(wf_reason_code evidence_denied)"
     allow "completion evidence present" "ALLOW completion" ;;
   *)
-    echo "usage: workflow-controller.sh {pre_shell|post_shell|pre_tool_action|post_tool_action|pre_maintenance|pre_policy_edit|pre_delegation|post_delegation|pre_transition|post_transition|pre_completion} [flags]" >&2
+    echo "usage: workflow-controller.sh {pre_shell|post_shell|pre_tool_action|post_tool_action|pre_maintenance|pre_policy_edit|pre_delegation|post_delegation|pre_transition|post_transition|pre_completion|--verify-chain} [flags]" >&2
     exit 2 ;;
 esac
