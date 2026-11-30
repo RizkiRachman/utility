@@ -31,6 +31,23 @@ GUARD_MATCHER_VERSION="1.0.0"
 
 # Unconditional writer commands (writer + protected argument = deny).
 GUARD_WRITERS=" mv cp tee rm chmod chown ln dd truncate install rsync touch shred "
+# Outcome vocabulary for the file-based foundation (doc/workflow/11).
+# Documentation of the vocabulary only: nothing branches on these constants
+# in this revision, and no deny behavior changes.
+#   ALLOWED          operation permitted by policy
+#   DENIED           operation denied by policy
+#   STALE_REVISION   optimistic concurrency: --expect-revision mismatch
+#   ALREADY_APPLIED  idempotency: the key already has a committed journal line
+#   LOCK_TIMEOUT     the shared lock could not be acquired within its timeout
+#   CONTROLLER_ERROR controller validation failed or was unavailable
+#   SHADOW_DENY      would-be denial recorded in shadow mode, not enforced
+WF_OUTCOME_ALLOWED="ALLOWED"
+WF_OUTCOME_DENIED="DENIED"
+WF_OUTCOME_STALE_REVISION="STALE_REVISION"
+WF_OUTCOME_ALREADY_APPLIED="ALREADY_APPLIED"
+WF_OUTCOME_LOCK_TIMEOUT="LOCK_TIMEOUT"
+WF_OUTCOME_CONTROLLER_ERROR="CONTROLLER_ERROR"
+WF_OUTCOME_SHADOW_DENY="SHADOW_DENY"
 
 # Canonical reason-code registry.
 wf_reason_code() {
@@ -59,6 +76,17 @@ wf_reason_code() {
     allow)               echo "WF_ALLOW" ;;
     *)                   echo "WF_UNKNOWN" ;;
   esac
+}
+
+# reason_code_doc CODE
+# Data-only companion of wf_reason_code (WP3): prints the
+# sanctioned_alternative for a reason code from rules/reason-codes.json.
+# Vocabulary and documentation only - no deny path reads it. Unknown codes
+# print an empty string. jq is the only dependency.
+reason_code_doc() {
+  local doc="${REASON_CODES_FILE:-${ENGINE_ROOT:-.}/rules/reason-codes.json}"
+  [[ -f "$doc" ]] || { printf ''; return 0; }
+  jq -r --arg c "$1" '.[$c].sanctioned_alternative // ""' "$doc" 2>/dev/null || printf ''
 }
 
 # Trim leading and trailing whitespace (pure bash, no subprocesses).

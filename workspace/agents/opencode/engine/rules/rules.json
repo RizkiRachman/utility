@@ -261,6 +261,10 @@
       "repair_script": "scripts/self-repair.sh --dry-run"
     }
   },
+  "rollout": {
+    "default_mode": "shadow",
+    "modes": ["shadow", "warn", "enforce"]
+  },
   "enforcement": {
     "phase_evidence": {
       "PLAN_SCORED->EXECUTE": "ledger",

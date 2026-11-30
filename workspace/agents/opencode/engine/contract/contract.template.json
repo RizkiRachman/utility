@@ -12,6 +12,7 @@
     }
   },
   "state": "INIT",
+  "revision": 1,
   "session": {
     "task_id": "",
     "task_class": "",
