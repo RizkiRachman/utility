@@ -30,4 +30,4 @@ Status: landed in shadow mode. Everything here is additive: existing gates and t
 
 - Journal enforcement: a commit without a matching intent line is not detected yet.
 - OS protection: `journal.jsonl` and the revision field have no file-level write protection beyond the controller policy.
-- DB migration: `doc/workflow/10-database-persistence-plan.md` remains the plan of record; this foundation does not move state into a database.
+- DB migration: deferred. This foundation keeps state in files and introduces no database.
