@@ -1,0 +1,17 @@
+{
+  "name": "graphify-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Stdio MCP sidecar that extracts code graphs via an OFM free-model gateway endpoint. Zero runtime dependencies.",
+  "bin": {
+    "graphify-mcp": "./server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node smoke-test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
