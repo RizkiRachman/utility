@@ -217,7 +217,7 @@ unset OPENCODE_API_KEY
 #
 # Env:
 #   MCP_CHECK_ENABLED          true|false  enable the preflight (default: true)
-#   MCP_CHECK_TIMEOUT          seconds     per-server timeout (default: 20)
+#   MCP_CHECK_TIMEOUT          seconds     per-server timeout (default: 30)
 #   MCP_CHECK_STRICT           true|false  exit 1 if ANY server is not ready (default: false)
 #   MCP_CHECK_BUILTIN_STRICT   true|false  exit 1 if a built-in server is not ready (default: true)
 #
@@ -234,7 +234,7 @@ if [ ! -x /usr/local/bin/codebase-memory-mcp ]; then
 fi
 
 MCP_CHECK_ENABLED="${MCP_CHECK_ENABLED:-true}"
-MCP_CHECK_TIMEOUT="${MCP_CHECK_TIMEOUT:-20}"
+MCP_CHECK_TIMEOUT="${MCP_CHECK_TIMEOUT:-30}"
 MCP_CHECK_STRICT="${MCP_CHECK_STRICT:-false}"
 MCP_CHECK_BUILTIN_STRICT="${MCP_CHECK_BUILTIN_STRICT:-true}"
 MCP_CHECK_CONFIG="${OPENCODE_CONFIG:-$HOME/.config/opencode/opencode.json}"
