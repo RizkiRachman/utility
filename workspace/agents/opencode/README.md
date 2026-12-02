@@ -80,7 +80,7 @@ Compose file: [`docker-compose.example.yaml`](../../../docker-compose.example.ya
 | `OPENCODE_AUTH_REQUIRED` | No | `true` | Fail boot when `OPENCODE_API_KEY` is missing |
 | `OPENCODE_CONFIG` | No | `/home/node/.config/opencode/opencode.json` | Config path inside the container |
 | `MCP_CHECK_ENABLED` | No | `true` | Boot-time MCP readiness preflight |
-| `MCP_CHECK_TIMEOUT` | No | `20` | Per-server probe timeout (seconds) |
+| `MCP_CHECK_TIMEOUT` | No | `30` | Per-server probe timeout (seconds) |
 | `MCP_CHECK_STRICT` | No | `false` | Exit 1 when a server is not ready |
 | `ENGINE_BOOT_CHECK` | No | `false` | Validate the bundled engine before launch |
 | `ENGINE_BOOT_STRICT` | No | `false` | Exit 1 when a boot check fails |

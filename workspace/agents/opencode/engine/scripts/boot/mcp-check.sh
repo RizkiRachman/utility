@@ -12,7 +12,7 @@
 #
 # Env consumed (defaults live in entrypoint.sh):
 #   MCP_CHECK_ENABLED         true|false  enable the preflight (default: true)
-#   MCP_CHECK_TIMEOUT         seconds     per-server timeout (default: 20)
+#   MCP_CHECK_TIMEOUT         seconds     per-server timeout (default: 30)
 #   MCP_CHECK_STRICT          true|false  exit 1 on ANY server failure (default: false)
 #   MCP_CHECK_BUILTIN_STRICT  true|false  exit 1 when a built-in server fails (default: true)
 #   MCP_CHECK_CONFIG          path        opencode config to read servers from
@@ -31,7 +31,7 @@ MCP_CHECK_BUILTIN="${MCP_CHECK_BUILTIN:-lean-ctx context7 fetch codebase-memory-
 # Defensive defaults so the module also works when sourced standalone (the
 # entrypoint normally sets all of these before sourcing).
 MCP_CHECK_ENABLED="${MCP_CHECK_ENABLED:-true}"
-MCP_CHECK_TIMEOUT="${MCP_CHECK_TIMEOUT:-20}"
+MCP_CHECK_TIMEOUT="${MCP_CHECK_TIMEOUT:-30}"
 MCP_CHECK_STRICT="${MCP_CHECK_STRICT:-false}"
 MCP_CHECK_CONFIG="${MCP_CHECK_CONFIG:-${HOME:-/home/node}/.config/opencode/opencode.json}"
 
@@ -83,10 +83,10 @@ mcp_check_assets() {
   fi
 
   if [ -d "$engine_root/plugins/opencode-cbmcp" ]; then
-    if [ -f "$engine_root/plugins/opencode-cbmcp/index.ts" ] && [ -f "$engine_root/plugins/opencode-cbmcp/package.json" ]; then
+    if [ -f "$engine_root/plugins/opencode-cbmcp/index.js" ] && [ -f "$engine_root/plugins/opencode-cbmcp/package.json" ]; then
       echo "[entrypoint]   OK    cbmcp plugin present"
     else
-      echo "[entrypoint]   WARN  cbmcp plugin incomplete ($engine_root/plugins/opencode-cbmcp: index.ts + package.json required)" >&2
+      echo "[entrypoint]   WARN  cbmcp plugin incomplete ($engine_root/plugins/opencode-cbmcp: index.js + package.json required)" >&2
     fi
   else
     echo "[entrypoint]   WARN  cbmcp plugin missing ($engine_root/plugins/opencode-cbmcp)" >&2
