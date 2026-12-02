@@ -1,0 +1,8 @@
+{
+  "name": "opencode-bootstrap",
+  "version": "0.1.0",
+  "description": "OpenCode plugin: startup reconcile loop for declared external skills (v1 trial)",
+  "type": "module",
+  "main": "index.js",
+  "exports": { ".": "./index.js" }
+}
