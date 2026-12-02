@@ -21,6 +21,11 @@ const SERVER_NAME = 'graphify-mcp'
 const SERVER_VERSION = '1.0.0'
 const FALLBACK_PROTOCOL_VERSION = '2024-11-05'
 const REQUEST_TIMEOUT_MS = 90_000
+// Some free-lane models spend the entire completion budget on reasoning tokens
+// and emit no content. Default high enough for a small graph, and retry once
+// with double the budget when that happens.
+const EXTRACT_MAX_TOKENS = Math.max(500, Number(process.env.OFM_MAX_TOKENS) || 2000)
+const RETRY_MAX_TOKENS = EXTRACT_MAX_TOKENS * 2
 
 const DEFAULT_ENDPOINT =
   process.env.OFM_ENDPOINT || 'http://127.0.0.1:41899/v1/chat/completions'
@@ -185,7 +190,7 @@ function walk(root, maxFiles) {
 }
 
 // ---------- OFM call ----------
-async function callOfm({ endpoint, model, apiKey, source, relPath }) {
+async function callOfmOnce({ endpoint, model, apiKey, source, relPath, maxTokens }) {
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
@@ -196,7 +201,7 @@ async function callOfm({ endpoint, model, apiKey, source, relPath }) {
         { role: 'user', content: `FILE: ${relPath}\n\n${source}` },
       ],
       temperature: 0,
-      max_tokens: 900,
+      max_tokens: maxTokens,
       stream: false,
     }),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -207,12 +212,24 @@ async function callOfm({ endpoint, model, apiKey, source, relPath }) {
     const text = typeof detail === 'string' ? detail : ''
     throw new Error(`gateway error: HTTP ${response.status}${text ? ` ${text.slice(0, 200)}` : ''}`)
   }
-  const content = payload?.choices?.[0]?.message?.content
+  const choice = payload?.choices?.[0]
+  const content = choice?.message?.content
   if (typeof content !== 'string' || !content.trim()) {
-    const finish = payload?.choices?.[0]?.finish_reason ?? '?'
-    throw new Error(`empty completion (finish=${finish})`)
+    const err = new Error(`empty completion (finish=${choice?.finish_reason ?? '?'})`)
+    err.reasoningExhausted = choice?.finish_reason === 'length'
+    throw err
   }
   return content
+}
+
+async function callOfm(args) {
+  try {
+    return await callOfmOnce({ ...args, maxTokens: EXTRACT_MAX_TOKENS })
+  } catch (err) {
+    if (!err.reasoningExhausted) throw err
+    diag(`${args.relPath}: reasoning exhausted ${EXTRACT_MAX_TOKENS} tokens, retrying with ${RETRY_MAX_TOKENS}`)
+    return callOfmOnce({ ...args, maxTokens: RETRY_MAX_TOKENS })
+  }
 }
 
 // ---------- defensive graph parsing ----------

@@ -48,6 +48,7 @@ Only `.js .mjs .cjs .ts .py .sh .java .go .rs .rb .md .json` files are selected.
 | `OFM_MODEL` | Model id | `kilo-auto/free` |
 | `OFM_KEY_FILE` | Path to a JSON file with a `forwardKey` field | unset |
 | `OFM_KEY` | Raw bearer token (used only if `OFM_KEY_FILE` is unset) | unset |
+| `OFM_MAX_TOKENS` | Completion budget per file (retried at 2x if reasoning consumes it) | `2000` |
 
 If neither `OFM_KEY_FILE` nor `OFM_KEY` is set, `graphify` returns a clean MCP
 tool error. The key is never logged or echoed, and server diagnostics go to
