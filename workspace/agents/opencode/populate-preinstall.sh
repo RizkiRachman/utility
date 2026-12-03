@@ -56,7 +56,10 @@ AST_GREP_VERSION="${AST_GREP_VERSION:-}"
 # lean-ctx/ast-grep); this number labels versions.lock and pins the
 # Dockerfile network fallback.
 CODEBASE_MEMORY_MCP_VERSION="${CODEBASE_MEMORY_MCP_VERSION:-}"
-# @firecrawl/opencode runtime dependency + CLI companion (offline store pins)
+# @firecrawl/opencode runtime dependency + CLI companion (offline store pins).
+# The CLI version comes from the GitHub release tag (latest_github), like
+# codebase-memory-mcp and docker-cli. The npm package stays firecrawl-cli
+# for the offline tarball pack.
 ZOD_VERSION="${ZOD_VERSION:-}"
 FIRECRAWL_CLI_VERSION="${FIRECRAWL_CLI_VERSION:-}"
 # Docker CLI static client (bin/docker). Empty here = resolve latest below.
@@ -325,7 +328,7 @@ else
 fi
 
 if [ -z "$FIRECRAWL_CLI_VERSION" ]; then
-  resolve_field FIRECRAWL_CLI_VERSION firecrawl-cli 1.26.24 latest_npm firecrawl-cli
+  resolve_field FIRECRAWL_CLI_VERSION firecrawl/cli 1.30.0 latest_github firecrawl/cli
 else
   echo "==> FIRECRAWL_CLI_VERSION=$FIRECRAWL_CLI_VERSION (env pin)"
 fi
