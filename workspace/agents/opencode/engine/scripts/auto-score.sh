@@ -690,8 +690,14 @@ main() {
 
     # Validate contract file
     if [[ -z "$CONTRACT_FILE" ]]; then
-        echo "ERROR: --file is required. Use --help for usage." >&2
-        exit 2
+        # G0 session isolation: WORKFLOW_SESSION_DIR supplies the envelope
+        # location; the explicit --file flag and hard error stay the fallback.
+        if [[ -n "${WORKFLOW_SESSION_DIR:-}" && -f "${WORKFLOW_SESSION_DIR%/}/contract.json" ]]; then
+            CONTRACT_FILE="${WORKFLOW_SESSION_DIR%/}/contract.json"
+        else
+            echo "ERROR: --file is required. Use --help for usage." >&2
+            exit 2
+        fi
     fi
     if [[ ! -f "$CONTRACT_FILE" ]]; then
         echo "ERROR: File not found: $CONTRACT_FILE" >&2

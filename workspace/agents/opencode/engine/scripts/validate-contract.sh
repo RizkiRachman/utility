@@ -81,7 +81,7 @@ detect_contract_file() {
     local br
     br=$(echo session 2>/dev/null || echo "")
     if [[ -n "$br" && "$br" != "HEAD" ]]; then
-        candidates+=("$PROJECT_DIR/session/contract.json")
+        candidates+=("${WORKFLOW_SESSION_DIR:-$PROJECT_DIR/session}/contract.json")
     fi
     candidates+=(
         "$PROJECT_DIR/contract/contract.json"

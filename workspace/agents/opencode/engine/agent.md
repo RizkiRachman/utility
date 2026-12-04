@@ -464,27 +464,42 @@ Persist durable lessons with `scripts/learning-record.sh write --key K --claim T
 
 ### Session Lifecycle Protocol
 
-Every orchestration session persists contract state to the `session/` directory for cross-session traceability and safe resumption.
+Every orchestration session gets an isolated, self-contained envelope directory resolved from the OpenCode session identity - there is no shared or anonymous `session/` directory. `scripts/session-isolation-guard.sh` is the only scaffolding path.
 > **LOCAL-ONLY:** `session/`, `.session/` and everything inside them are runtime state - NEVER `git add`, commit, or push them (gitignored; history grows unbounded). Archive historical state logs to `.session/` instead.
 
 
-#### Directory Layout
+#### Directory Layout (per-session)
 
 ```
-session/
-├── contract.json         ← Live orchestration contract (single source of truth)
-├── contract.schema.json  ← Schema for the contract
-├── state.md              ← Append-only chronological state log (LOCAL-ONLY, gitignored)
-└── archive/              ← Timestamped snapshots (audit trail)
+<root>/<ses_id>/                    ← one envelope dir per session id
+├── contract.json                   ← Live orchestration contract (single source of truth)
+├── contract.schema.json            ← Schema for the contract
+├── state.md                        ← Append-only chronological state log (LOCAL-ONLY, gitignored)
+├── rules.json                      ← Engine rules copy
+└── archive/                        ← Timestamped snapshots (audit trail)
+<root>/<parent_id>/<ses_id>/        ← child sessions nest under the parent envelope
 ```
+
+The root is `WORKFLOW_SESSION_ROOT` (default: project root). Identity resolution: `OPENCODE_SESSION_ID` is required - no anonymous/shared fallback; when `OPENCODE_SERVER_URL` is set the guard confirms the id against the OpenCode API and picks up `parentID` metadata. Ids must match `^[A-Za-z0-9_-]+$`; a missing or unsanitized id, an orphan chain (child outside the parent envelope), or a corrupt existing envelope is a fail-closed exit 2 - the guard never auto-repairs.
+
+#### G0 Bootstrap Ordering
+
+| Order | Step | Gate |
+|-------|--------|------|
+| 1 | `session-isolation-guard.sh` scaffolds the envelope (verify-then-copy, never overwrite) and stamps the `session_bootstrap` receipt | exit 2 without a valid session identity |
+| 2 | Contract validation (`validate-contract.sh`) | schema + state gates |
+| 3 | Memory bootstrap (`ctx_knowledge` recall + receipt) | `governance.memory_bootstrap` |
+| 4 | Everything else (transitions, delegations, tool actions) | controller denies past-INIT envelopes without the `session_bootstrap` receipt |
 
 #### Lifecycle Protocol
 
 | Event | Action |
 |-------|--------|
-| **State transition** | Update `session/contract.json` → snapshot via `/opt/engine/scripts/snapshot-contract.sh` |
-| **Session end** (COMPLETE/BLOCKED) | Final snapshot → append summary to `session/state.md` |
-| **New session** | Re-scaffold `session/contract.json` from `/opt/engine/contract/contract.template.json` |
+| **New session** | Run `/opt/engine/scripts/session-isolation-guard.sh` first (G0); it copies `contract.json`, `contract.schema.json`, `state.md`, and `rules.json` verify-then-copy and is idempotent on rerun |
+| **State transition** | Update `<session-dir>/contract.json` → snapshot via `/opt/engine/scripts/snapshot-contract.sh` |
+| **Session end** (COMPLETE/BLOCKED) | Final snapshot → append summary to `<session-dir>/state.md` |
+
+Scripts resolve the envelope through a fixed chain: explicit `CONTRACT_FILE`/`--file` wins; then `WORKFLOW_SESSION_DIR` (or `--session-dir` where offered); then the derived per-session dir `<WORKFLOW_SESSION_ROOT>/<parent_id>/<ses_id>` when `OPENCODE_SESSION_ID` (and optionally `OPENCODE_PARENT_SESSION_ID`) and `WORKFLOW_SESSION_ROOT` are set - ids sanitized to `^[A-Za-z0-9_-]+$` and capped at 128 chars exactly like the isolation guard; then the legacy `session/` dir when it exists, and `session/` as the final default. `workflow-controller.sh` and the workflow-guard hook share this chain, so a hook-driven gate reads the same envelope the session scripts write, and the tool audit lands inside the resolved session dir while it is active.
 
 #### Snapshot Command Reference
 
@@ -497,9 +512,10 @@ session/
 
 #### Why It Matters
 
-The `session/` archive preserves:
-- **Audit trail**: `session/state.md` grows monotonically - every state transition, every decision, every blocker
-- **Safe resume**: `session/contract.json` is the exact state from last session - no reconstruction needed
+The per-session envelope preserves:
+- **Audit trail**: `state.md` grows monotonically - every state transition, every decision, every blocker
+- **Safe resume**: `contract.json` is the exact state from the last session - verify-then-copy never overwrites it, so resumption needs no reconstruction
+- **Isolation**: concurrent sessions own disjoint envelope dirs; no shared-fallback state and no cross-session clobbering
 
 #### Project jail: session/state.md may be unwritable
 
@@ -558,6 +574,7 @@ A live session (`state.md` present) with no contract fails closed. `pre_shell` /
 
 ### Sandbox (Playground)
 - **Pre-flight before any scratch write: determine whether the current workspace is already inside a sandbox.** Walk up from the cwd looking for a sandbox root: a directory named `sandbox` carrying its marker README or gitignore. Found one: work inside it and put the session folder directly beneath it. Detection ambiguous or no repo root above the cwd: assume you are already inside a sandbox and create nothing. Run `sandbox-guard.sh check` (engine `scripts/`) before the first scratch write of a session; it decides this mechanically.
+- **Deprecated for workflow state:** the session-slug/collision rules below predate G0 session isolation. Orchestration envelopes now live in per-session dirs resolved by `session-isolation-guard.sh` (`WORKFLOW_SESSION_ROOT/<ses_id>/`, nested under the parent id), not slug-derived sandbox folders - never scaffold a contract envelope through the sandbox path. Scratch work (probes, builds, screenshots) still uses the sandbox.
 - **Session folder comes first.** Create `<sandbox-root>/<session-slug>/` before any other scratch write; slug from the OpenCode session title (`opencode optimizer` → `opencode-optimizer`); on collision append a 4-character session-ID prefix. Every scratch path derives from that folder.
 - **Session isolation is absolute.** Agents run in parallel: another agent's session folder does not exist for you. No reads, no listings, no writes, no cleanup outside your own folder. Deleting another session's folder needs explicit user approval.
 - **Never create a nested sandbox inside a sandbox.** The recurring failure: an agent lands inside a sandbox tree, misreads the project root, and stacks a second sandbox level under the first. A stacked double-sandbox path is corruption; flatten it only with user approval.

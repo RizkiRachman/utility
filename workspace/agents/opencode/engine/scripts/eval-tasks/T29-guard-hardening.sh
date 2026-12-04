@@ -35,7 +35,12 @@ ctl() { bash "$C" "$@" >/dev/null 2>&1 && echo allow || echo deny; }
 set_state() {
   # Scored states carry a schema constraint: score.combined must be >= 70
   # when state ends in _SCORED, so the fixture bumps score alongside state.
-  jq --arg s "$1" '.state = $s | if ($s | endswith("_SCORED")) then .score.combined = 90 | .score.verdict = "PASS" else . end' \
+  # G0 session isolation: envelopes past INIT also carry the receipt stamped
+  # by session-isolation-guard.sh (the controller denies without it).
+  jq --arg s "$1" --arg d "$D" \
+     '.state = $s
+      | if ($s | endswith("_SCORED")) then .score.combined = 90 | .score.verdict = "PASS" else . end
+      | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "t29-ses", parent_id: null, dir: $d, files_copied: [], engine_version: "0"}' \
     "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 }
 
@@ -305,7 +310,7 @@ NODE
 # gateToolAction through pre_maintenance (allowed), and the third call must
 # hit the lane rate limit. Fresh audit file isolates the lane budget.
 F_TMP="$D/plugin"; mkdir -p "$F_TMP/session"
-jq '.state = "COMPLETE"' "$D/contract.json" > "$F_TMP/c.new" && mv "$F_TMP/c.new" "$F_TMP/session/contract.json"
+jq --arg d "$F_TMP" '.state = "COMPLETE" | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "t29-lane", parent_id: null, dir: $d, files_copied: [], engine_version: "0"}' "$D/contract.json" > "$F_TMP/c.new" && mv "$F_TMP/c.new" "$F_TMP/session/contract.json"
 f_out=$(WORKFLOW_CONTROLLER="$C" AUDIT_FILE="$F_TMP/audit.jsonl" node --input-type=module - "$G" "$F_TMP" <<'NODE'
 import { pathToFileURL } from "node:url";
 const [g, tmp] = process.argv.slice(2);

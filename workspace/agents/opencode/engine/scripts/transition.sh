@@ -13,7 +13,8 @@
 # Without these flags the behavior is exactly as before the foundation.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CONTRACT="${CONTRACT_FILE:-session/contract.json}"
+SESSION_DIR="${WORKFLOW_SESSION_DIR:-session}"
+CONTRACT="${CONTRACT_FILE:-$SESSION_DIR/contract.json}"
 JOURNAL="${JOURNAL_FILE:-$(dirname "$CONTRACT")/journal.jsonl}"
 TO="" AGENT="" EVIDENCE="" EXPECT_REV="" IDEM_KEY="" RECOVER=0
 while [[ $# -gt 0 ]]; do

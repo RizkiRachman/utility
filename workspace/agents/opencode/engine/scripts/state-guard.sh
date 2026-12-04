@@ -299,6 +299,14 @@ if [[ -n "$CONTRACT" && -f "$CONTRACT" ]]; then
     echo -e "${YELLOW}  Run ctx_knowledge recall for the envelope + lessons, then record the receipt${NC}"
   fi
 fi
+# ─── Session Bootstrap Receipt (soft gate, G0) ────────────────────────────
+if [[ -n "$CONTRACT" && -f "$CONTRACT" ]]; then
+  ST=$(jq -r '.state // "INIT"' "$CONTRACT" 2>/dev/null || echo "INIT")
+  if [[ "$ST" != "INIT" ]] && [[ "$(jq -r '.session_bootstrap.ses_id // empty' "$CONTRACT" 2>/dev/null)" == "" ]]; then
+    echo -e "${YELLOW}WARN: session bootstrap receipt missing (session_bootstrap) in state $ST${NC}"
+    echo -e "${YELLOW}  Run session-isolation-guard.sh first (G0 order: isolation guard -> contract validation -> memory bootstrap)${NC}"
+  fi
+fi
 # ─── Blast Radius Check ─────────────────────────────────────────────────────
 # --- Blast Radius Check (N3: HIGH/CRITICAL unacknowledged = BLOCKED) ---
 if [[ -n "$BLAST_RADIUS" ]]; then

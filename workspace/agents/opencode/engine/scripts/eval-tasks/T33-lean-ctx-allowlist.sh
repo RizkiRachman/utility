@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# T33-lean-ctx-allowlist.sh — structural policy test for the baked lean-ctx
+# shell allowlist (config/lean-ctx-config.toml, baked into the image at
+# /home/node/.config/lean-ctx/config.toml by the Dockerfile).
+#
+# Pins, per the G0.5 security review:
+#   - the lean-ctx memory/session CLI is reachable (bare head-token entry);
+#   - shell_security is never disabled;
+#   - no entry widens lean-ctx policy (allow / allow-path / settings);
+#   - the baseline general + gate-script entries survive intact;
+#   - the entry list stays deduplicated.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
+TOML="$(cd "$ENGINE/.." && pwd)/config/lean-ctx-config.toml"
+[[ -f "$TOML" ]] || { echo "FAIL allowlist config not found: $TOML"; exit 1; }
+
+pass=0; fail=0
+
+# The python block runs every pinned assertion and prints FAIL lines for any
+# violation; bash counts it as one composite check with the detail lines
+# surfaced above the summary.
+PY_OUT="$(python3 - "$TOML" <<'PY'
+import sys, tomllib
+
+with open(sys.argv[1], "rb") as f:
+    cfg = tomllib.load(f)
+
+failures = []
+
+def ok(label, got, want):
+    if got != want:
+        failures.append(f"FAIL {label}: expected [{want}], got [{got}]")
+
+entries = cfg.get("shell_allowlist_extra")
+ok("allowlist is a list", type(entries).__name__, "list")
+if not isinstance(entries, list):
+    print("\n".join(failures) or "FAIL unreachable")
+    raise SystemExit(1)
+
+ok("every entry a nonempty string",
+   all(isinstance(e, str) and e.strip() for e in entries), True)
+
+# 1. lean-ctx memory/session CLI reachable (bare head-token entry).
+ok("lean-ctx entry present", "lean-ctx" in entries, True)
+
+# 2. Shell security never disabled.
+ok("shell_security not off", cfg.get("shell_security") in (None, "on"), True)
+ok("no inline-script widening", cfg.get("shell_allow_inline_scripts") is not True, True)
+
+# 3. No policy-widening entries: allow / allow-path / settings must stay
+#    unreachable through the baked list (lean-ctx's own subcommand gate is
+#    the enforcing mechanism; this pins that the list never restates or
+#    widens it).
+FORBIDDEN = {"allow", "allow-path", "settings"}
+ok("no allow/allow-path/settings entries",
+   not (set(entries) & FORBIDDEN), True)
+ok("no shell_security entry",
+   not any("shell_security" in e for e in entries), True)
+ok("no allowlist-escape entries",
+   not any(e.strip() in {"shell_allowlist", "shell_security"} for e in entries), True)
+
+# 4. Baseline entries survive: general commands + the original nine gate
+#    scripts (path + basename forms).
+for baseline in ["docker", "python3", "ast-grep", "git"]:
+    ok(f"baseline {baseline}", baseline in entries, True)
+orig_nine = ["validate-contract.sh", "state-guard.sh", "sdd-gate.sh",
+             "snapshot-contract.sh", "persist-contract.sh", "loop-validate.sh",
+             "verify-knowledge.sh", "auto-score.sh", "detect-parallel-conflicts.sh"]
+for g in orig_nine:
+    ok(f"gate script {g}", g in entries, True)
+    ok(f"gate script path {g}", f"/opt/engine/scripts/{g}" in entries, True)
+
+# 5. Deduplicated list.
+ok("no duplicate entries", len(entries) == len(set(entries)), True)
+
+# 6. Eval-task entries that ship as basenames keep their path twins.
+for t in ["T1-validate-contract.sh", "T12-shell-policy.sh",
+          "T32-session-isolation.sh", "T33-lean-ctx-allowlist.sh"]:
+    if t in entries:
+        ok(f"eval task path twin {t}", f"/opt/engine/scripts/eval-tasks/{t}" in entries, True)
+
+print("\n".join(failures))
+if failures:
+    raise SystemExit(1)
+PY
+)"
+rc=$?
+if [[ $rc -ne 0 ]]; then
+    fail=$((fail+1))
+    echo "$PY_OUT"
+else
+    pass=$((pass+1))
+fi
+
+echo "T33 lean-ctx allowlist: $pass passed, $fail failed"
+[[ "$fail" -eq 0 ]]

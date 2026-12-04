@@ -72,6 +72,8 @@ wf_reason_code() {
     maintenance_lane)    echo "WF_MAINTENANCE_DENIED" ;;
     breakglass_required) echo "WF_BREAKGLASS_REQUIRED" ;;
     policy_tamper)       echo "WF_POLICY_TAMPER" ;;
+    session_bootstrap_missing) echo "WF_SESSION_BOOTSTRAP_MISSING" ;;
+    session_bootstrap_mismatch) echo "WF_SESSION_BOOTSTRAP_MISMATCH" ;;
     audit_failure)       echo "WF_AUDIT_FAILURE" ;;
     allow)               echo "WF_ALLOW" ;;
     *)                   echo "WF_UNKNOWN" ;;

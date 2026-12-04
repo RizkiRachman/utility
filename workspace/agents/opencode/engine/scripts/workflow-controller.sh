@@ -5,9 +5,57 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-CONTRACT="${CONTRACT_FILE:-session/contract.json}"
+# Session-envelope resolution chain (G0). Mirrors resolveSessionLayout in
+# plugins/opencode-workflow-guard/guard.js - keep both sides identical
+# (T34-controller-session-dir.sh pins the chain end to end):
+#   0. explicit CONTRACT_FILE wins (eval harnesses, sanctioned overrides)
+#   1. WORKFLOW_SESSION_DIR -> <dir>/contract.json (explicit session dir
+#      wins over the derived per-session path)
+#   2. sanitized OPENCODE_SESSION_ID (+ OPENCODE_PARENT_SESSION_ID) under
+#      WORKFLOW_SESSION_ROOT -> <root>/<parent>/<ses_id>/contract.json. Ids
+#      use the same sanitization as session-isolation-guard.sh
+#      (^[A-Za-z0-9_-]+$, max 128 chars). A not-yet-existing path resolves
+#      to the same path: CONTRACT_EXISTS stays false and INIT fallback
+#      semantics apply (fail-closed direction preserved: past-INIT gates
+#      still deny and delegation without a contract denies).
+#   3./4. legacy <cwd>/session/contract.json otherwise - the existence
+#      check is unnecessary for path computation, so the legacy discovery
+#      chain and the legacy default collapse into one branch (backward
+#      compat: keeps every legacy eval fixture green).
+wf_id_ok() {
+  local id="$1"
+  [[ -n "$id" && "$id" =~ ^[A-Za-z0-9_-]+$ && ${#id} -le 128 ]]
+}
+
+PER_SESSION_LAYOUT=0
+CONTRACT="${CONTRACT_FILE:-}"
+if [[ -z "$CONTRACT" ]]; then
+  if [[ -n "${WORKFLOW_SESSION_DIR:-}" ]]; then
+    CONTRACT="${WORKFLOW_SESSION_DIR%/}/contract.json"
+    PER_SESSION_LAYOUT=1
+  else
+    _SES_ID="${OPENCODE_SESSION_ID:-}" _SES_ROOT="${WORKFLOW_SESSION_ROOT:-}" _SES_PARENT="${OPENCODE_PARENT_SESSION_ID:-}"
+    if [[ -n "$_SES_ID" && -n "$_SES_ROOT" ]] && wf_id_ok "$_SES_ID" \
+      && { [[ -z "$_SES_PARENT" ]] || wf_id_ok "$_SES_PARENT"; }; then
+      if [[ -n "$_SES_PARENT" ]]; then
+        CONTRACT="${_SES_ROOT%/}/${_SES_PARENT}/${_SES_ID}/contract.json"
+      else
+        CONTRACT="${_SES_ROOT%/}/${_SES_ID}/contract.json"
+      fi
+      PER_SESSION_LAYOUT=1
+    else
+      CONTRACT="session/contract.json"
+    fi
+  fi
+fi
 SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
+# Runtime session identity for the receipt binding: sanitized
+# OPENCODE_SESSION_ID only - an unsanitized value is not an identity.
+RUNTIME_SES_ID=""
+if [[ -n "${OPENCODE_SESSION_ID:-}" ]] && wf_id_ok "$OPENCODE_SESSION_ID"; then
+  RUNTIME_SES_ID="$OPENCODE_SESSION_ID"
+fi
 RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
 SCHEMA="${SCHEMA_FILE:-$ENGINE_ROOT/contract/contract.schema.json}"
 # Canonical matcher: one decision point shared with guard.js (T29 pins parity).
@@ -293,6 +341,24 @@ deny() {
   audit "$OP" deny "code=$code $msg" 2>/dev/null || true
   exit 1
 }
+# G0 receipt gate: envelopes past INIT must carry the session_bootstrap
+# receipt stamped by session-isolation-guard.sh (verify-then-copy
+# bootstrap). INIT-stage envelopes (fresh templates, source checkouts)
+# stay exempt. When the envelope resolved through a per-session chain
+# (WORKFLOW_SESSION_DIR or the derived <root>/<ses_id> path) and the
+# runtime session id is resolvable, the receipt must carry it: a receipt
+# stamped for a different session is stale and never vouches for this
+# runtime. Explicit CONTRACT_FILE overrides and the legacy discovery
+# chain never bind (sanctioned tooling paths and legacy fixtures).
+receipt_gate() {
+  local tail="$1" boot
+  [[ "$STATE" != "INIT" ]] || return 0
+  boot=$(jq -r '.session_bootstrap.ses_id // empty' "$CONTRACT" 2>/dev/null || echo "")
+  [[ -n "$boot" ]] || deny "session envelope lacks the session_bootstrap receipt; run scripts/session-isolation-guard.sh first (G0 order: isolation guard -> contract validation -> memory bootstrap -> $tail)" "$(wf_reason_code session_bootstrap_missing)"
+  if [[ "$PER_SESSION_LAYOUT" == 1 && -n "$RUNTIME_SES_ID" && "$boot" != "$RUNTIME_SES_ID" ]]; then
+    deny "session_bootstrap receipt ses_id '$boot' does not match the runtime session id '$RUNTIME_SES_ID'; the envelope belongs to another session - bootstrap this session with scripts/session-isolation-guard.sh (never share envelopes)" "$(wf_reason_code session_bootstrap_mismatch)"
+  fi
+}
 
 # Writes that must never bypass the sanctioned transition command. Matching
 # is delegated to the canonical matcher: canonical component comparison after
@@ -455,6 +521,8 @@ case "$OP" in
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     # A live session (state.md present) must have a contract. Source checkouts may not.
     [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || deny "contract missing in live session" "$(wf_reason_code contract_missing)"
+    # G0 session isolation: receipt gate + runtime session-id binding.
+    receipt_gate "everything else"
     class=$(guard_classify "$TOOL" "${ARG_TOKENS[@]}")
     if tool_is_write "$TOOL" || [[ "$class" != "read" ]]; then
       [[ ${#TARGETS[@]} -gt 0 ]] || deny "missing --target for $TOOL" "$(wf_reason_code missing_arg)"
@@ -519,6 +587,8 @@ case "$OP" in
     [[ -n "$AGENT" ]] || deny "missing --agent" "$(wf_reason_code missing_arg)"
     [[ "$ATTEMPT_HASH" =~ ^[a-fA-F0-9]{64}$ ]] || deny "missing or invalid --attempt-hash" "$(wf_reason_code missing_arg)"
     [[ "$STATE" != "BLOCKED" && "$STATE" != "UNKNOWN" ]] || deny "state $STATE" "$(wf_reason_code invalid_state)"
+    # G0 session isolation: receipt gate + runtime session-id binding.
+    receipt_gate "any delegation"
     [[ -f "$CONTRACT" ]] || deny "no contract for delegation" "$(wf_reason_code contract_missing)"
     args=(--contract "$CONTRACT" --agent "$AGENT")
     bash "$SCRIPT_DIR/state-guard.sh" "${args[@]}" >/dev/null 2>&1 || deny "agent $AGENT not permitted in $STATE" "$(wf_reason_code agent_denied)"

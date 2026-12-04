@@ -11,6 +11,18 @@
     "sanctioned_alternative": "Delegate to an agent that state-guard.sh permits for this state.",
     "severity": "low"
   },
+  "session_bootstrap_missing": {
+    "rule": "enforcement.session_isolation",
+    "description": "The session envelope is past INIT but lacks the session_bootstrap receipt stamped by session-isolation-guard.sh.",
+    "sanctioned_alternative": "Run scripts/session-isolation-guard.sh first (G0 order: isolation guard, then contract validation, memory bootstrap, delegation).",
+    "severity": "medium"
+  },
+  "session_bootstrap_mismatch": {
+    "rule": "enforcement.session_isolation",
+    "description": "The session_bootstrap receipt carries a session id that does not match the sanitized runtime OPENCODE_SESSION_ID; the envelope belongs to another session.",
+    "sanctioned_alternative": "Bootstrap this session with scripts/session-isolation-guard.sh so it gets its own envelope; never refresh or share a receipt across sessions.",
+    "severity": "medium"
+  },
   "audit_failure": {
     "rule": "audit.hash_chain",
     "description": "The workflow audit hash chain is broken or the audit record could not be persisted.",
