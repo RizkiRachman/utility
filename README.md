@@ -153,4 +153,4 @@ This is an internal repository and is not open for external contribution. Change
 
 ### Agent-authored pull requests
 
-Agents push through the GitHub Git Data API, where the UI template never applies. Agents must build the PR body from `.github/PULL_REQUEST_TEMPLATE.agent.md`: copy it, replace every slot comment with real content, tick checkboxes honestly, validate locally with `.github/validate-pr-body.sh`, and construct the payload with `jq --rawfile` (never `\n` inside `--arg` values — escape sequences are not interpreted there and ship as literal text). The full recipe is in the template header.
+Agents push through the GitHub Git Data API, where the UI template never applies. Agents must build the PR body from `.github/PULL_REQUEST_TEMPLATE.agent.md`: copy it, replace every slot comment with real content, tick checkboxes honestly, validate locally with `.github/validate-pr-body.sh`, and construct the payload with `jq --rawfile`. Do not put `\n` inside `--arg` values; jq does not interpret escape sequences, so they ship as literal text. The full recipe is in the template header.
