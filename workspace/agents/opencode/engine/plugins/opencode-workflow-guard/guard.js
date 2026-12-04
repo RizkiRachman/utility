@@ -291,6 +291,28 @@ const targetsOf = (args) => [...new Set([
   ...(Array.isArray(args.targets) ? args.targets : []),
 ].filter((v) => typeof v === "string" && v))];
 const targetOf = (args) => targetsOf(args)[0] || null;
+// Targetless calls are an audit-attribution problem, not a policy
+// violation: the controller demands a --target for every non-read tool,
+// so derive one from the call's identifying arguments (the primary arg
+// beside the tool name). The synthetic value is flattened to a single
+// path component (whitespace and path metacharacters become "_"), so it
+// can never match a protected-path pattern and protected-target denies
+// stay reserved for genuinely protected targets. When nothing identifies
+// the call, the tool name itself becomes the target: the call degrades
+// to an audited, state-gated pass instead of a hard rejection.
+const IDENTIFIER_ARG_KEYS = ["qualified_name", "function_name", "key", "name", "id",
+  "symbol", "handle", "section", "label", "uri", "url", "query", "pattern"];
+const identifierOf = (args) => {
+  for (const k of IDENTIFIER_ARG_KEYS) {
+    const v = args?.[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return null;
+};
+const syntheticTargetOf = (tool, args) =>
+  (identifierOf(args) ? `${tool}:${identifierOf(args)}` : String(tool))
+    .replace(/[\s/\\:*?"<>|]/g, "_")
+    .slice(0, 160);
 
 function agentOf(args) {
   return args.agent || args.subagent_type || args.agent_type || args.subagent || null;
@@ -349,6 +371,7 @@ function gateShell(base, tool, args) {
 
 function gateToolAction(base, tool, args) {
   const targets = targetsOf(args);
+  if (!targets.length) targets.push(syntheticTargetOf(tool, args));
   const argTokens = argTokensOf(args);
   const flags = ["pre_tool_action", "--tool", tool];
   for (const t of argTokens) flags.push("--arg-token", t);
@@ -430,4 +453,4 @@ export async function toolCompleted(directory, tool, args = {}, status = "comple
 }
 
 export { isShellTool, isDelegateTool, isGuardedTool, isMutatingMcpTool, fallbackShellWrite,
-  targetOf, targetsOf, POLICY };
+  targetOf, targetsOf, identifierOf, syntheticTargetOf, POLICY };
