@@ -198,6 +198,28 @@ shell_allowlist_extra = [
   "find", "git", "node", "tar", "diff", "cmp", "stat", "du", "file",
   "which", "basename", "dirname", "realpath", "md5sum", "sha256sum",
   "xargs", "mkdir", "rmdir", "touch", "ps", "uname",
+
+  # --- lean-ctx memory/session CLI (the memory write path) -----------------
+  # The engine's Save Session Protocol runs `lean-ctx knowledge remember`
+  # and `lean-ctx session save`. Entry form: bare "lean-ctx". The allowlist
+  # matches the head token of the command as typed, and no documented entry
+  # form is subcommand-scoped ("lean-ctx allow <cmd>" takes one command; a
+  # two-token list entry would be dead config). Narrowness comes from
+  # lean-ctx itself, not from this list, and the pinned denies below are
+  # DOCUMENTED HERE ONLY, never duplicated as mechanisms:
+  #   - `lean-ctx allow`, `lean-ctx allow-path`, and settings mutations are
+  #     unreachable from agent shells: lean-ctx's own subcommand gate refuses
+  #     any CLI verb that "can change lean-ctx's own settings, policy or
+  #     state" regardless of allowlist entries. A baked "lean-ctx" entry
+  #     therefore cannot widen lean-ctx policy at runtime ("agents cannot
+  #     widen their own policy at runtime by design").
+  #   - shell_security stays on; shell_security = "off" must never ship.
+  #   - The confidential-path closure (~/.ssh, ~/.gnupg, ~/.aws, ~/.kube,
+  #     ~/.docker/config.json, .env variants, key/pem files, credentials,
+  #     secrets dirs) is already enforced by lean-ctx defaults plus the
+  #     engine shell policy protected_patterns; entries here do not and
+  #     must not restate it.
+  "lean-ctx",
 ]
 #
 # --- Interpreter security note -------------------------------------------
