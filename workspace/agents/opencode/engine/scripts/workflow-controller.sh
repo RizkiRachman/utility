@@ -455,6 +455,13 @@ case "$OP" in
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     # A live session (state.md present) must have a contract. Source checkouts may not.
     [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || deny "contract missing in live session" "$(wf_reason_code contract_missing)"
+    # G0 session isolation: every envelope past INIT carries the receipt
+    # stamped by session-isolation-guard.sh (verify-then-copy bootstrap).
+    # INIT-stage envelopes (fresh templates, source checkouts) stay exempt.
+    if [[ "$STATE" != "INIT" ]]; then
+      boot_check=$(jq -r '.session_bootstrap.ses_id // empty' "$CONTRACT" 2>/dev/null || echo "")
+      [[ -n "$boot_check" ]] || deny "session envelope lacks the session_bootstrap receipt; run scripts/session-isolation-guard.sh first (G0 order: isolation guard -> contract validation -> memory bootstrap -> everything else)" "$(wf_reason_code session_bootstrap_missing)"
+    fi
     class=$(guard_classify "$TOOL" "${ARG_TOKENS[@]}")
     if tool_is_write "$TOOL" || [[ "$class" != "read" ]]; then
       [[ ${#TARGETS[@]} -gt 0 ]] || deny "missing --target for $TOOL" "$(wf_reason_code missing_arg)"
@@ -519,6 +526,12 @@ case "$OP" in
     [[ -n "$AGENT" ]] || deny "missing --agent" "$(wf_reason_code missing_arg)"
     [[ "$ATTEMPT_HASH" =~ ^[a-fA-F0-9]{64}$ ]] || deny "missing or invalid --attempt-hash" "$(wf_reason_code missing_arg)"
     [[ "$STATE" != "BLOCKED" && "$STATE" != "UNKNOWN" ]] || deny "state $STATE" "$(wf_reason_code invalid_state)"
+    # G0 session isolation: delegation requires the session_bootstrap
+    # receipt; guards bootstrapped at INIT always carry it past INIT.
+    if [[ "$STATE" != "INIT" ]]; then
+      boot_check=$(jq -r '.session_bootstrap.ses_id // empty' "$CONTRACT" 2>/dev/null || echo "")
+      [[ -n "$boot_check" ]] || deny "session envelope lacks the session_bootstrap receipt; run scripts/session-isolation-guard.sh first (G0 order: isolation guard -> contract validation -> memory bootstrap -> any delegation)" "$(wf_reason_code session_bootstrap_missing)"
+    fi
     [[ -f "$CONTRACT" ]] || deny "no contract for delegation" "$(wf_reason_code contract_missing)"
     args=(--contract "$CONTRACT" --agent "$AGENT")
     bash "$SCRIPT_DIR/state-guard.sh" "${args[@]}" >/dev/null 2>&1 || deny "agent $AGENT not permitted in $STATE" "$(wf_reason_code agent_denied)"

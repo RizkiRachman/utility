@@ -85,6 +85,21 @@
             "null"
           ],
           "format": "date-time"
+        },
+        "parent_id": {
+          "description": "Optional parent session id when this session is nested (G0 session isolation).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9_-]*$"
+        },
+        "children": {
+          "description": "Child session ids spawned under this session (G0 session isolation).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

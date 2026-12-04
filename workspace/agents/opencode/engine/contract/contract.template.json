@@ -18,7 +18,9 @@
     "task_class": "",
     "session_id": "",
     "created_at": "",
-    "archived_at": null
+    "archived_at": null,
+    "parent_id": null,
+    "children": []
   },
   "requirements": {
     "goal": "",

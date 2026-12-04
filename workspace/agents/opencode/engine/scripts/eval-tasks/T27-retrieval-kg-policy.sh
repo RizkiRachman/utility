@@ -36,7 +36,7 @@ NODE
 
 # State gating: ADR writes are illegal in INIT, legal in EXECUTE.
 ck "mutating tool in INIT" "$(ctl pre_tool_action --tool server_manage_adr --target "$D/notes.md")" deny
-jq '.state = "EXECUTE"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
+jq --arg D "$D" '.state = "EXECUTE" | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "t27-ses", parent_id: null, dir: $D, files_copied: [], engine_version: "0"}' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 ck "mutating tool in EXECUTE" "$(ctl pre_tool_action --tool server_manage_adr --target "$D/notes.md")" allow
 ck "protected ADR target" "$(ctl pre_tool_action --tool server_manage_adr --target "$D/docs/adr/x.md")" deny
 ck "batch with one protected target" "$(ctl pre_tool_action --tool server_manage_adr --target "$D/notes.md" --target "$D/.leankg/index.db")" deny

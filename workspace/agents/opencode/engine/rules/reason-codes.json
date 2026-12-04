@@ -11,6 +11,12 @@
     "sanctioned_alternative": "Delegate to an agent that state-guard.sh permits for this state.",
     "severity": "low"
   },
+  "session_bootstrap_missing": {
+    "rule": "enforcement.session_isolation",
+    "description": "The session envelope is past INIT but lacks the session_bootstrap receipt stamped by session-isolation-guard.sh.",
+    "sanctioned_alternative": "Run scripts/session-isolation-guard.sh first (G0 order: isolation guard, then contract validation, memory bootstrap, delegation).",
+    "severity": "medium"
+  },
   "audit_failure": {
     "rule": "audit.hash_chain",
     "description": "The workflow audit hash chain is broken or the audit record could not be persisted.",
