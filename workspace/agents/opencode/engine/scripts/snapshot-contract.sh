@@ -29,7 +29,7 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"  # N1
 PROJECT_ROOT="$(resolve_project_root "$(dirname "${BASH_SOURCE[0]}")/..")"
-SESSION_DIR="$PROJECT_ROOT/session"
+SESSION_DIR="${WORKFLOW_SESSION_DIR:-$PROJECT_ROOT/session}"
 CONTRACT_FILE="$SESSION_DIR/contract.json"
 
 # ── Config ──────────────────────────────────────────────────────────────────
