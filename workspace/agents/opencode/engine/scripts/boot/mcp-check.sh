@@ -34,6 +34,21 @@ MCP_CHECK_ENABLED="${MCP_CHECK_ENABLED:-true}"
 MCP_CHECK_TIMEOUT="${MCP_CHECK_TIMEOUT:-30}"
 MCP_CHECK_STRICT="${MCP_CHECK_STRICT:-false}"
 MCP_CHECK_CONFIG="${MCP_CHECK_CONFIG:-${HOME:-/home/node}/.config/opencode/opencode.json}"
+# Built-in retry: one extra probe at twice the timeout before a builtin is
+# declared failed. A stalled-but-alive server (cold SQLite cache, first
+# index build right after a container recreation) answers on the second
+# probe; a dead one does not, and the retry costs only bounded boot time.
+MCP_CHECK_RETRY="${MCP_CHECK_RETRY:-true}"
+# Restart-loop breaker: the strict builtin gate exits 1 and the container's
+# restart policy re-runs the entrypoint, so a builtin that stalls on EVERY
+# boot crash-loops forever (manual container recreation used to be the only
+# escape). After MCP_CHECK_DEGRADE_AFTER consecutive failed boots the gate
+# degrades to a loud warning and lets OpenCode start; a clean check clears
+# the counter, and failures older than MCP_CHECK_FAILURE_WINDOW seconds
+# reset it. Empty MCP_CHECK_FAILURE_STATE keeps the old hard-fail behavior.
+MCP_CHECK_DEGRADE_AFTER="${MCP_CHECK_DEGRADE_AFTER:-3}"
+MCP_CHECK_FAILURE_WINDOW="${MCP_CHECK_FAILURE_WINDOW:-3600}"
+MCP_CHECK_FAILURE_STATE="${MCP_CHECK_FAILURE_STATE:-}"
 
 mcp_is_builtin() {
   case " $MCP_CHECK_BUILTIN " in
@@ -91,6 +106,40 @@ mcp_check_assets() {
   else
     echo "[entrypoint]   WARN  cbmcp plugin missing ($engine_root/plugins/opencode-cbmcp)" >&2
   fi
+}
+
+# Track consecutive failed boots and gate the strict builtin exit on the
+# count: failures 1..N-1 keep fail-fast, failure N degrades to a loud
+# warning so the restart loop terminates on its own instead of needing a
+# manual container recreation. Counter format is "<count>:<epoch>".
+mcp_record_failure_and_gate() {
+  _critical=$1
+  _state="$MCP_CHECK_FAILURE_STATE"
+  _now=$(date +%s)
+  _prev_count=0
+  _prev_ts=0
+  if [ -f "$_state" ]; then
+    _line=$(cat "$_state" 2>/dev/null || true)
+    _prev_count=${_line%%:*}
+    _prev_ts=${_line##*:}
+    case "$_prev_count" in ''|*[!0-9]*) _prev_count=0 ;; esac
+    case "$_prev_ts" in ''|*[!0-9]*) _prev_ts=0 ;; esac
+  fi
+  if [ "$_prev_ts" -gt 0 ] && [ $((_now - _prev_ts)) -gt "$MCP_CHECK_FAILURE_WINDOW" ]; then
+    _prev_count=0
+  fi
+  _fail_count=$((_prev_count + 1))
+  if ! { mkdir -p "$(dirname "$_state")" 2>/dev/null && printf '%s:%s\n' "$_fail_count" "$_now" > "$_state" 2>/dev/null; }; then
+    echo "[entrypoint] ERROR: $_critical built-in MCP server(s) not ready (MCP_CHECK_BUILTIN_STRICT; failure state unwritable at $_state)" >&2
+    exit 1
+  fi
+  if [ "$_fail_count" -lt "$MCP_CHECK_DEGRADE_AFTER" ]; then
+    echo "[entrypoint] ERROR: $_critical built-in MCP server(s) not ready (MCP_CHECK_BUILTIN_STRICT; consecutive failure $_fail_count/$MCP_CHECK_DEGRADE_AFTER)" >&2
+    exit 1
+  fi
+  echo "[entrypoint] ERROR: $_critical built-in MCP server(s) not ready on $_fail_count consecutive boots - starting DEGRADED to break the restart loop" >&2
+  echo "[entrypoint] HINT: a builtin that stalls every boot usually means a stale or wedged server cache (codebase-memory-mcp: clear ~/.cache/codebase-memory-mcp or recreate the container); failing the boot forever fixes nothing" >&2
+  return 0
 }
 
 mcp_check_servers() {
@@ -155,6 +204,17 @@ mcp_check_servers() {
 
     if printf '%s' "$response" | grep -q '"result"'; then
       echo "[entrypoint]   OK    $name: connected"
+    elif mcp_is_builtin "$name" && [ "${MCP_CHECK_RETRY:-true}" = "true" ]; then
+      retry_timeout=$((MCP_CHECK_TIMEOUT * 2))
+      echo "[entrypoint]   RETRY $name: no answer in ${MCP_CHECK_TIMEOUT}s; retrying once with ${retry_timeout}s budget" >&2
+      response=$(printf '%s\n' "$init" | timeout -k 5 "$retry_timeout" "$@" 2>/dev/null || true)
+      if printf '%s' "$response" | grep -q '"result"'; then
+        echo "[entrypoint]   OK    $name: connected (on retry)"
+      else
+        echo "[entrypoint]   FAIL  $name: no initialize response within ${retry_timeout}s (retry)" >&2
+        failures=$((failures + 1))
+        if mcp_is_builtin "$name"; then critical=$((critical + 1)); fi
+      fi
     else
       echo "[entrypoint]   FAIL  $name: no initialize response within ${MCP_CHECK_TIMEOUT}s" >&2
       failures=$((failures + 1))
@@ -171,12 +231,19 @@ mcp_check_servers() {
       exit 1
     fi
     if [ "$critical" -gt 0 ] && [ "${MCP_CHECK_BUILTIN_STRICT:-true}" != "false" ]; then
-      echo "[entrypoint] ERROR: $critical built-in MCP server(s) not ready (MCP_CHECK_BUILTIN_STRICT)" >&2
-      exit 1
+      if [ -n "${MCP_CHECK_FAILURE_STATE:-}" ]; then
+        mcp_record_failure_and_gate "$critical" || return 1
+      else
+        echo "[entrypoint] ERROR: $critical built-in MCP server(s) not ready (MCP_CHECK_BUILTIN_STRICT)" >&2
+        exit 1
+      fi
     fi
     echo "[entrypoint] WARNING: continuing with $failures MCP server(s) unavailable" >&2
   else
     echo "[entrypoint] MCP readiness: $total/$total ready"
+    if [ -n "${MCP_CHECK_FAILURE_STATE:-}" ] && [ -f "$MCP_CHECK_FAILURE_STATE" ]; then
+      rm -f "$MCP_CHECK_FAILURE_STATE" 2>/dev/null || true
+    fi
   fi
 
   if [ "${ASSET_FAILURES:-0}" -gt 0 ]; then

@@ -211,3 +211,7 @@ jobs:
       - name: Retrieval/KG policy (blocking)
         working-directory: workspace/agents/opencode
         run: bash engine/scripts/eval-tasks/T27-retrieval-kg-policy.sh
+
+      - name: MCP boot degrade gate (blocking)
+        working-directory: workspace/agents/opencode
+        run: bash engine/scripts/eval-tasks/T29-mcp-boot-degrade.sh

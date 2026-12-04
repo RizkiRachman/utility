@@ -220,6 +220,14 @@ unset OPENCODE_API_KEY
 #   MCP_CHECK_TIMEOUT          seconds     per-server timeout (default: 30)
 #   MCP_CHECK_STRICT           true|false  exit 1 if ANY server is not ready (default: false)
 #   MCP_CHECK_BUILTIN_STRICT   true|false  exit 1 if a built-in server is not ready (default: true)
+#   MCP_CHECK_RETRY            true|false  one escalated retry (2x timeout) for built-ins (default: true)
+#   MCP_CHECK_DEGRADE_AFTER    N           consecutive failed boots before the builtin gate
+#                                          degrades to a loud warning (default: 3) - breaks the
+#                                          docker restart crash loop without operator action
+#   MCP_CHECK_FAILURE_WINDOW   seconds     failures older than this reset the consecutive
+#                                          count (default: 3600)
+#   MCP_CHECK_FAILURE_STATE    path        consecutive-failure counter file
+#                                          (default: $SESSION_DIR/mcp-boot-failures)
 #
 # All four servers (lean-ctx, context7, fetch, codebase-memory-mcp) ship
 # with the image and are strict by default (MCP_CHECK_BUILTIN_STRICT=true).
@@ -238,6 +246,9 @@ MCP_CHECK_TIMEOUT="${MCP_CHECK_TIMEOUT:-30}"
 MCP_CHECK_STRICT="${MCP_CHECK_STRICT:-false}"
 MCP_CHECK_BUILTIN_STRICT="${MCP_CHECK_BUILTIN_STRICT:-true}"
 MCP_CHECK_CONFIG="${OPENCODE_CONFIG:-$HOME/.config/opencode/opencode.json}"
+# Consecutive-failure counter for the strict builtin gate (loop breaker).
+# SESSION_DIR is ensured above, so the default lands in persisted state.
+MCP_CHECK_FAILURE_STATE="${MCP_CHECK_FAILURE_STATE:-$SESSION_DIR/mcp-boot-failures}"
 
 # Function body lives in scripts/boot/mcp-check.sh; source it conditionally so a
 # missing engine degrades to a skip, matching the in-body fallback semantics
