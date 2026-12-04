@@ -82,6 +82,11 @@ Compose file: [`docker-compose.example.yaml`](../../../docker-compose.example.ya
 | `MCP_CHECK_ENABLED` | No | `true` | Boot-time MCP readiness preflight |
 | `MCP_CHECK_TIMEOUT` | No | `30` | Per-server probe timeout (seconds) |
 | `MCP_CHECK_STRICT` | No | `false` | Exit 1 when a server is not ready |
+| `MCP_CHECK_BUILTIN_STRICT` | No | `true` | Exit 1 when a built-in server is not ready; degrades to a loud warning after `MCP_CHECK_DEGRADE_AFTER` consecutive failed boots |
+| `MCP_CHECK_RETRY` | No | `true` | One escalated retry (2x timeout) for built-in servers before declaring failure |
+| `MCP_CHECK_DEGRADE_AFTER` | No | `3` | Consecutive failed boots before the strict builtin gate degrades (restart-loop breaker) |
+| `MCP_CHECK_FAILURE_WINDOW` | No | `3600` | Seconds after which the consecutive-failure count resets |
+| `MCP_CHECK_FAILURE_STATE` | No | `session/mcp-boot-failures` | Consecutive-failure counter file |
 | `ENGINE_BOOT_CHECK` | No | `false` | Validate the bundled engine before launch |
 | `ENGINE_BOOT_STRICT` | No | `false` | Exit 1 when a boot check fails |
 | `ENGINE_BOOT_TIMEOUT` | No | `30` | Per-check timeout (seconds) |
