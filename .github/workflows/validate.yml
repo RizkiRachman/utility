@@ -222,7 +222,30 @@ jobs:
 
       - name: lean-ctx allowlist structure (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh
+        env:
+          HOME: ${{ runner.temp }}/lean-ctx-empty-home
+        run: |
+          unset LEAN_CTX_CONFIG
+          bash engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh
+      # The run above resolves config from <ENGINE>/../config with an empty
+      # HOME, so its branch is deterministic. The two runs below exercise the
+      # other resolution branches used by the shipped image.
+      - name: lean-ctx allowlist structure (baked artifact override) (blocking)
+        working-directory: workspace/agents/opencode
+        env:
+          LEAN_CTX_CONFIG: ${{ runner.temp }}/lean-ctx-baked/.config/lean-ctx/config.toml
+        run: |
+          install -D -m 644 config/lean-ctx-config.toml "$LEAN_CTX_CONFIG"
+          bash engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh
+
+      - name: lean-ctx allowlist structure (baked path discovery) (blocking)
+        working-directory: workspace/agents/opencode
+        env:
+          HOME: ${{ runner.temp }}/lean-ctx-home
+        run: |
+          unset LEAN_CTX_CONFIG
+          install -D -m 644 config/lean-ctx-config.toml "$HOME/.config/lean-ctx/config.toml"
+          bash engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh
 
       - name: Controller session-dir gates (blocking)
         working-directory: workspace/agents/opencode

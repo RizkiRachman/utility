@@ -123,21 +123,16 @@ if SCHEMA_FILE="$D/no-schema.json" CONTRACT_FILE="$D/contract.json" bash "$C" pr
   fail=$((fail+1)); echo "FAIL controller accepted missing schema"
 else pass=$((pass+1)); fi
 
-# Concurrent transition writers: one wins, contract stays valid JSON.
-# Previous fixtures were INIT, which made INIT -> PLAN_SCORED illegal: both
-# writers died in pre_transition and the check never exercised a real write.
-# Move to a legal FROM state so the lock and CAS are actually contended.
-if ! jq '.state = "PLAN"' "$D/contract.json" > "$D/contract.plan.json" \
-  || ! mv "$D/contract.plan.json" "$D/contract.json"; then
-  fail=$((fail+1)); echo "FAIL could not prepare contended transition fixture"
+# Stale-writer rejection: multi-process concurrent transitions are not
+# supported; a writer whose revision view is stale must be denied before
+# any write. Shadow-master coordination is a later design, not a gate here.
+stale_rev=$(( $(jq -r '.revision // 0' "$D/contract.json") - 1 ))
+if bash "$T" --to PLAN_SCORED --agent orchestrator --evidence "file:$D/state.md" --expect-revision "$stale_rev" >/dev/null 2>&1; then
+  fail=$((fail+1)); echo "FAIL stale-revision writer was allowed to update"
 else
-bash "$T" --to PLAN_SCORED --agent orchestrator --evidence "file:$D/state.md" >/dev/null 2>&1 &
-p1=$!
-bash "$T" --to PLAN_SCORED --agent orchestrator --evidence "file:$D/state.md" >/dev/null 2>&1 &
-p2=$!
-wait "$p1"; wait "$p2"
-jq -e . "$D/contract.json" >/dev/null 2>&1 && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL contract corrupt after concurrent writers"; }
+  pass=$((pass+1))
 fi
+jq -e . "$D/contract.json" >/dev/null 2>&1 && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL contract corrupt after stale writer"; }
 
 # Plugin routing is checked statically and the fallback is exercised with
 # the controller unavailable.

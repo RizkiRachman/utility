@@ -2,6 +2,10 @@
 # T33-lean-ctx-allowlist.sh — structural policy test for the baked lean-ctx
 # shell allowlist (config/lean-ctx-config.toml, baked into the image at
 # /home/node/.config/lean-ctx/config.toml by the Dockerfile).
+# Resolution: $LEAN_CTX_CONFIG (explicit) -> $HOME/.config/lean-ctx/config.toml
+# (baked runtime path) -> /home/node/.config/lean-ctx/config.toml (image user)
+# -> <ENGINE>/../config/lean-ctx-config.toml (CI source).
+# Set LEAN_CTX_CONFIG when asserting a staged copy of the baked artifact.
 #
 # Pins, per the G0.5 security review:
 #   - the lean-ctx memory/session CLI is reachable (bare head-token entry);
@@ -12,8 +16,34 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
-TOML="$(cd "$ENGINE/.." && pwd)/config/lean-ctx-config.toml"
-[[ -f "$TOML" ]] || { echo "FAIL allowlist config not found: $TOML"; exit 1; }
+
+# Resolve the allowlist config. In the CI source tree the file sits at
+# <ENGINE>/../config/lean-ctx-config.toml; in the shipped image the Dockerfile
+# bakes it to $HOME/.config/lean-ctx/config.toml. An explicit LEAN_CTX_CONFIG
+# override lets one script assert either location, including the baked
+# artifact. First existing candidate wins.
+CANDIDATES=()
+[[ -n "${LEAN_CTX_CONFIG:-}" ]] && CANDIDATES+=("$LEAN_CTX_CONFIG")
+HOME_CFG="${HOME:-/home/node}/.config/lean-ctx/config.toml"
+BAKED_CFG="/home/node/.config/lean-ctx/config.toml"
+CANDIDATES+=("$HOME_CFG")
+# Keep an explicit image-user fallback so discovery does not depend on HOME.
+[[ "$HOME_CFG" != "$BAKED_CFG" ]] && CANDIDATES+=("$BAKED_CFG")
+CANDIDATES+=("$(cd "$ENGINE/.." && pwd)/config/lean-ctx-config.toml")
+
+TOML=""
+for candidate in "${CANDIDATES[@]}"; do
+    if [[ -f "$candidate" ]]; then
+        TOML="$candidate"
+        break
+    fi
+done
+if [[ -z "$TOML" ]]; then
+    echo "FAIL allowlist config not found; candidates:"
+    printf '  %s\n' "${CANDIDATES[@]}"
+    exit 1
+fi
+echo "T33 config: $TOML"
 
 pass=0; fail=0
 
