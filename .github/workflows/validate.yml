@@ -222,11 +222,14 @@ jobs:
 
       - name: lean-ctx allowlist structure (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh
-      # Source-tree run above resolves config from <ENGINE>/../config. The
-      # shipped image bakes the same file to $HOME/.config/lean-ctx/. These
-      # two runs assert the other resolution branches so CI green means the
-      # baked artifact is verified, not just the source copy.
+        env:
+          HOME: ${{ runner.temp }}/lean-ctx-empty-home
+        run: |
+          unset LEAN_CTX_CONFIG
+          bash engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh
+      # The run above resolves config from <ENGINE>/../config with an empty
+      # HOME, so its branch is deterministic. The two runs below exercise the
+      # other resolution branches used by the shipped image.
       - name: lean-ctx allowlist structure (baked artifact override) (blocking)
         working-directory: workspace/agents/opencode
         env:

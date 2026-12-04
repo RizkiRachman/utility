@@ -3,7 +3,8 @@
 # shell allowlist (config/lean-ctx-config.toml, baked into the image at
 # /home/node/.config/lean-ctx/config.toml by the Dockerfile).
 # Resolution: $LEAN_CTX_CONFIG (explicit) -> $HOME/.config/lean-ctx/config.toml
-# (baked runtime path) -> <ENGINE>/../config/lean-ctx-config.toml (CI source).
+# (baked runtime path) -> /home/node/.config/lean-ctx/config.toml (image user)
+# -> <ENGINE>/../config/lean-ctx-config.toml (CI source).
 # Set LEAN_CTX_CONFIG when asserting a staged copy of the baked artifact.
 #
 # Pins, per the G0.5 security review:
@@ -23,7 +24,11 @@ ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # artifact. First existing candidate wins.
 CANDIDATES=()
 [[ -n "${LEAN_CTX_CONFIG:-}" ]] && CANDIDATES+=("$LEAN_CTX_CONFIG")
-CANDIDATES+=("${HOME:-/home/node}/.config/lean-ctx/config.toml")
+HOME_CFG="${HOME:-/home/node}/.config/lean-ctx/config.toml"
+BAKED_CFG="/home/node/.config/lean-ctx/config.toml"
+CANDIDATES+=("$HOME_CFG")
+# Keep an explicit image-user fallback so discovery does not depend on HOME.
+[[ "$HOME_CFG" != "$BAKED_CFG" ]] && CANDIDATES+=("$BAKED_CFG")
 CANDIDATES+=("$(cd "$ENGINE/.." && pwd)/config/lean-ctx-config.toml")
 
 TOML=""
