@@ -215,3 +215,21 @@ jobs:
       - name: MCP boot degrade gate (blocking)
         working-directory: workspace/agents/opencode
         run: bash engine/scripts/eval-tasks/T29-mcp-boot-degrade.sh
+
+  # Structural check on the PR body itself: every pull request must carry the
+  # canonical sections from .github/PULL_REQUEST_TEMPLATE(.agent).md. The body
+  # travels through an env var (never inline expansion) so untrusted PR text
+  # cannot inject shell into this step.
+  pr-body:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate PR body structure
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          bash .github/validate-pr-body.sh "$RUNNER_TEMP/pr-body.md"
+

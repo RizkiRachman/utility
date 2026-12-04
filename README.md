@@ -149,4 +149,8 @@ The offline package store, version resolution, and the corporate CA pipeline are
 
 ## Contributing and License
 
-This is an internal repository and is not open for external contribution. Changes are made in place through pull requests, which run the validate workflow (JSON validity, shell syntax, cross-references, doc style, contract score) automatically. No LICENSE file ships with the repository; treat the contents as proprietary and for internal use only.
+This is an internal repository and is not open for external contribution. Changes are made in place through pull requests, which run the validate workflow (JSON validity, shell syntax, cross-references, doc style, contract score) automatically. PR bodies are structurally validated in CI against the repository template (job: `pr-body`). No LICENSE file ships with the repository; treat the contents as proprietary and for internal use only.
+
+### Agent-authored pull requests
+
+Agents push through the GitHub Git Data API, where the UI template never applies. Agents must build the PR body from `.github/PULL_REQUEST_TEMPLATE.agent.md`: copy it, replace every slot comment with real content, tick checkboxes honestly, validate locally with `.github/validate-pr-body.sh`, and construct the payload with `jq --rawfile`. Do not put `\n` inside `--arg` values; jq does not interpret escape sequences, so they ship as literal text. The full recipe is in the template header.
