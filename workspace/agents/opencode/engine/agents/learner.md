@@ -192,9 +192,9 @@ For each learning, decide if it should be persisted:
 
 | Artifact | Storage | When |
 |----------|---------|------|
-| **Gotcha** | `lean-ctx knowledge remember "issue" --category gotchas --key <name>` | Pitfalls that cost time - bugs, anti-patterns, config traps |
-| **Pattern** | `lean-ctx knowledge remember "decision" --category architecture --key <name>` | Reusable approaches that worked well |
-| **Decision** | `lean-ctx knowledge remember "decision" --category architecture --key <name>` | Why a choice was made (so future agents don't re-debate it) |
+| **Gotcha** | MCP `ctx_knowledge remember category="gotchas" key="<name>" value=<text>` | Pitfalls that cost time - bugs, anti-patterns, config traps |
+| **Pattern** | MCP `ctx_knowledge remember category="architecture" key="<name>" value=<text>` | Reusable approaches that worked well |
+| **Decision** | MCP `ctx_knowledge remember category="architecture" key="<name>" value=<text>` | Why a choice was made (so future agents don't re-debate it) |
 
 ### Step 4: Score your own analysis
 

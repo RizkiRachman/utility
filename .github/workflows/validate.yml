@@ -251,6 +251,10 @@ jobs:
         working-directory: workspace/agents/opencode
         run: bash engine/scripts/eval-tasks/T34-controller-session-dir.sh
 
+      - name: Memory write path (blocking)
+        working-directory: workspace/agents/opencode
+        run: bash engine/scripts/eval-tasks/T35-memory-write-path.sh
+
   # Structural check on the PR body itself: every pull request must carry the
   # canonical sections from .github/PULL_REQUEST_TEMPLATE(.agent).md. The body
   # travels through an env var (never inline expansion) so untrusted PR text

@@ -5,6 +5,11 @@
 # These wrappers target the deployed CLI and fall back to the legacy
 # spelling so callers keep working across lean-ctx versions. They fail
 # loudly (non-zero) so existing caller error handling stays effective.
+#
+# Scope: these wrappers are for non-agent-shell automation (hooks, CI, engine
+# scripts). Agent shells must use the MCP tools directly - lean-ctx's own
+# subcommand gate denies `knowledge remember` / `session save` from an agent
+# shell regardless of the baked bare "lean-ctx" allowlist entry.
 
 # kb_remember VALUE KEY [CATEGORY] - store a fact (default: decisions)
 kb_remember() {

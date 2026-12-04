@@ -102,12 +102,50 @@ ok "e unsanitized id no binding" "$?" 0
 CONTRACT_FILE="$SD/contract.json" AUDIT_FILE="$SD/audit.jsonl" OPENCODE_SESSION_ID=someone_else \
   bash "$C" pre_delegation --agent developer --attempt-hash "$H2" >/dev/null 2>&1
 ok "e foreign id no binding on chain 0" "$?" 0
-# Same for the legacy discovery chain: no CONTRACT_FILE, contract under session/.
+# Legacy discovery chain: no CONTRACT_FILE, contract under session/.
+# With no runtime identity it stays legacy and is usable. With a leaked
+# identity the controller now derives <project>/session/<id> (the aligned
+# default root), so a foreign id fails closed instead of silently binding
+# to the legacy envelope.
 LD="$D/legacydisc"; mkdir -p "$LD/session"
 cp "$SD/contract.json" "$LD/session/contract.json"
-(cd "$LD" && OPENCODE_SESSION_ID=someone_else \
+(cd "$LD" && env -u OPENCODE_SESSION_ID -u WORKFLOW_SESSION_ROOT \
+  -u WORKFLOW_SESSION_DIR -u CONTRACT_FILE \
   bash "$C" pre_delegation --agent developer --attempt-hash "$H1" >/dev/null 2>&1)
-ok "e legacy chain no binding" "$?" 0
+ok "e legacy chain with no identity" "$?" 0
+err=$(cd "$LD" && OPENCODE_SESSION_ID=someone_else \
+  env -u WORKFLOW_SESSION_ROOT -u WORKFLOW_SESSION_DIR -u CONTRACT_FILE \
+  bash "$C" pre_delegation --agent developer --attempt-hash "$H2" 2>&1 >/dev/null)
+ok "e leaked id denies derived envelope" "$?" 1
+ok "e leaked id reason code" "$(printf '%s' "$err" | grep -o 'WF_CONTRACT_MISSING' | head -1)" "WF_CONTRACT_MISSING"
+
+# ── (f) default-root alignment: ses id set, root env absent ────────────────
+# Isolation guard, controller and the hook (guard.js) must all agree on
+# <project-root>/session/<ses_id> even when WORKFLOW_SESSION_ROOT /
+# WORKFLOW_SESSION_DIR are not exported.
+AL="$D/aligned"; mkdir -p "$AL/session"
+OPENCODE_PROJECT_ROOT="$AL" OPENCODE_SESSION_ID=ses_aligned \
+  env -u WORKFLOW_SESSION_ROOT -u WORKFLOW_SESSION_DIR -u CONTRACT_FILE \
+  bash "$G" >/dev/null 2>&1
+ok "f guard scaffolded" "$?" 0
+ALC="$AL/session/ses_aligned/contract.json"
+ok "f envelope at default root" "$([[ -f "$ALC" ]] && echo yes || echo no)" "yes"
+HJS="$ENGINE/plugins/opencode-workflow-guard/guard.js"
+if command -v node >/dev/null 2>&1; then
+  hook_contract=$(OPENCODE_PROJECT_ROOT="$AL" OPENCODE_SESSION_ID=ses_aligned \
+    env -u WORKFLOW_SESSION_ROOT -u WORKFLOW_SESSION_DIR -u CONTRACT_FILE \
+    node --input-type=module -e 'const m = await import("file://" + process.argv[1]); process.stdout.write(m.resolveSessionLayout(process.argv[2]).contract);' \
+    "$HJS" "$AL")
+  ok "f hook resolves same envelope" "$hook_contract" "$ALC"
+else
+  echo "SKIP f hook default-root branch (node unavailable)"
+fi
+jq '.state = "EXECUTE"' "$ALC" > "$ALC.new" && mv "$ALC.new" "$ALC"
+OPENCODE_PROJECT_ROOT="$AL" OPENCODE_SESSION_ID=ses_aligned \
+  env -u WORKFLOW_SESSION_ROOT -u WORKFLOW_SESSION_DIR -u CONTRACT_FILE \
+  bash "$C" pre_delegation --agent developer --attempt-hash "$H2" >/dev/null 2>&1
+ok "f controller resolves same envelope" "$?" 0
+ok "f audit in same dir" "$([[ -f "$AL/session/ses_aligned/workflow-audit.jsonl" ]] && echo yes || echo no)" "yes"
 
 echo "T34 controller session-dir gates: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

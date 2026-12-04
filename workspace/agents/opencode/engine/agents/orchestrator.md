@@ -375,7 +375,7 @@ If state = `COMPLETE` and scoring passed:
 
 After each completed task, persist knowledge so the AI gets smarter over time. The **@learner** agent (dispatched during Ship) handles the analysis - you handle persistence:
 
-1. **Apply learner output**: Run `lean-ctx knowledge remember` for each `knowledge_updates[]` entry from the learner
+1. **Apply learner output**: persist each `knowledge_updates[]` entry with the MCP tool `ctx_knowledge remember category=<cat> key=<name> value=<text>` (the shell CLI write verb is denied by lean-ctx's own agent-shell gate; the MCP path is mandatory)
 2. **Append to envelope**: Add learner's `lessons_learned[]` to envelope's `lessons_learned[]`
 3. **Update session/state.md** - add completed work, decisions made, blockers encountered
 4. **Save session** - use `ctx_session save` to persist conversation state for resumption
