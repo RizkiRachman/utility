@@ -216,6 +216,14 @@ jobs:
         working-directory: workspace/agents/opencode
         run: bash engine/scripts/eval-tasks/T29-mcp-boot-degrade.sh
 
+      - name: Session isolation guard (blocking)
+        working-directory: workspace/agents/opencode
+        run: bash engine/scripts/eval-tasks/T32-session-isolation.sh
+
+      - name: lean-ctx allowlist structure (blocking)
+        working-directory: workspace/agents/opencode
+        run: bash engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh
+
   # Structural check on the PR body itself: every pull request must carry the
   # canonical sections from .github/PULL_REQUEST_TEMPLATE(.agent).md. The body
   # travels through an env var (never inline expansion) so untrusted PR text

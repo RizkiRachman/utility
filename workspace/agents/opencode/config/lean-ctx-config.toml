@@ -187,6 +187,10 @@ shell_allowlist_extra = [
   "T4-score-calibration.sh",
   "T5-controller-integration.sh",
   "T6-judge-coverage.sh",
+  "T32-session-isolation.sh",
+  "T33-lean-ctx-allowlist.sh",
+  "/opt/engine/scripts/eval-tasks/T32-session-isolation.sh",
+  "/opt/engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh",
 
   # --- General read-only / dev-inspection commands (user-requested) --------
   # Safe additions that never touch machine system state and never override
