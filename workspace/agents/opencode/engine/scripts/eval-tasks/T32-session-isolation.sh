@@ -10,6 +10,11 @@
 # (files_copied == []), id length cap, sanitize-before-API ordering,
 # --json escaping of quoted dir values.
 set -uo pipefail
+# Harness hygiene: the deployed entrypoint exports WORKFLOW_SESSION_DIR/ROOT.
+# These cases drive the guard with explicit per-case env prefixes; ambient
+# values would redirect every envelope write to the container's shared dir.
+unset OPENCODE_SESSION_ID OPENCODE_PARENT_SESSION_ID WORKFLOW_SESSION_DIR \
+      WORKFLOW_SESSION_ROOT CONTRACT_FILE AUDIT_FILE RULES_FILE 2>/dev/null || true
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 G="$ENGINE/scripts/session-isolation-guard.sh"

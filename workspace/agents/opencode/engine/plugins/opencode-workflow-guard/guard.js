@@ -1,4 +1,4 @@
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, appendFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -19,7 +19,7 @@ const isGuardedTool = (tool) => toolParts(tool).some((p) => p === "edit" || p ==
 
 // ── Policy (loaded once; defaults keep the guard armed without rules.json) ──
 const DEFAULT_PROTECTED = ["contract.json*", ".env", "!.env.example", ".env*", "opencode.json",
-  ".session/", "session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl",
+  ".session/", "session/", "sandbox/session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl",
   "loop-state.json", "rules/"];
 const DEFAULT_OVERRIDES = { index_status: "read", index_repository: "mutate", remember: "mutate",
   forget: "mutate", recall: "read", search: "read", list: "read", check_index_coverage: "read" };
@@ -327,6 +327,94 @@ const targetsOf = (args) => [...new Set([
   ...(Array.isArray(args.targets) ? args.targets : []),
 ].filter((v) => typeof v === "string" && v))];
 const targetOf = (args) => targetsOf(args)[0] || null;
+
+// ── Opaque session artifacts ────────────────────────────────────────────────
+// Raw reads of the resolved envelope leak paths and audit internals into the
+// transcript. Only the redacted session_status tool may surface them. Selector
+// keys cover path forms, glob forms and nested ctx_call args.
+// Path-like selectors resolve to real paths; file-glob selectors are matched
+// by the envelope dir name. Free-form search regexes (`pattern` on a search
+// tool, `include`) are excluded from the name heuristic so legitimate source
+// searches for "session/" still work.
+const PATH_KEYS = ["filePath", "file_path", "path", "file", "filename", "target", "paths", "files", "targets"];
+const GLOB_KEYS = ["filePattern", "file_pattern", "glob"];
+const globTool = (tool) => /(?:^|[^a-z0-9])glob(?:$|[^a-z0-9])/i.test(String(tool || ""));
+function selectorsOf(args, tool, depth = 0) {
+  if (!args || typeof args !== "object" || depth > 4) return [];
+  const effective = typeof args.name === "string" && args.name ? args.name : tool;
+  const out = [];
+  const push = (key, v) => {
+    if (typeof v === "string" && v) out.push({ key, value: v, tool: effective });
+    else if (Array.isArray(v)) for (const x of v) if (typeof x === "string" && x) out.push({ key, value: x, tool: effective });
+  };
+  for (const k of PATH_KEYS) push(k, args[k]);
+  for (const k of GLOB_KEYS) push(k, args[k]);
+  if (globTool(effective)) push("pattern", args.pattern);
+  if (args.arguments && typeof args.arguments === "object") out.push(...selectorsOf(args.arguments, effective, depth + 1));
+  return out;
+}
+
+function sessionArtifactTarget(base, layout, args, tool) {
+  const dir = dirname(layout.contract);
+  const name = basename(dir);
+  const marker = name + "/";
+  for (const { key, value, tool: selectorTool } of selectorsOf(args, tool)) {
+    const abs = resolve(base, value);
+    if (abs === dir || abs.startsWith(dir + sep)) return value;
+    // Only file-glob-like selectors use the name heuristic. Path-like values
+    // must resolve into the envelope, so an unrelated <repo>/src/session/Foo.js
+    // stays readable. Depth is capped at 4 to avoid pathological arg trees.
+    if (!GLOB_KEYS.includes(key) && !(key === "pattern" && globTool(selectorTool))) continue;
+    const norm = value.replace(/\\/g, "/");
+    if (norm === name || norm.startsWith(marker) || norm.includes("/" + marker) || norm.endsWith("/" + name)) return value;
+  }
+  return null;
+}
+
+// Shell calls carry `command`, not a path, so they bypass selector extraction.
+// Deny by default any shell command that names the resolved envelope dir,
+// absolutely or by its dir-name component. A reader wordlist fails open for
+// tac/base64/tar/zcat and every utility added after this change.
+function shellReferencesEnvelope(cmd, layout) {
+  if (typeof cmd !== "string" || !cmd) return false;
+  const norm = cmd.replace(/\\/g, "/");
+  const dir = dirname(layout.contract).replace(/\\/g, "/");
+  return norm.includes(dir) || norm.includes(basename(dir) + "/");
+}
+
+// Exact allowlist: a tool merely containing the token does not qualify.
+const SESSION_STATUS_TOOLS = new Set(["session_status", "workflow_session_status", "workflowguard_session_status"]);
+const isSessionStatusTool = (tool) => SESSION_STATUS_TOOLS.has(String(tool || "").toLowerCase());
+
+// Redacted verification: counts, integrity hashes and status flags only. No
+// paths beyond the envelope dir's basename, no file contents, no audit lines.
+export function sessionStatusReport(directory) {
+  const base = directory || process.cwd();
+  const layout = resolveSessionLayout(base);
+  const dir = dirname(layout.contract);
+  const read = (name) => { try { return readFileSync(join(dir, name), "utf8"); } catch { return null; } };
+  const hash = (text) => text === null ? null : createHash("sha256").update(text).digest("hex").slice(0, 12);
+  const contractRaw = read("contract.json");
+  const stateRaw = read("state.md");
+  let contract = null;
+  try { contract = contractRaw ? JSON.parse(contractRaw) : null; } catch { /* corrupt: flagged, never surfaced */ }
+  const lines = (name) => (read(name) || "").split("\n").filter(Boolean).length;
+  return {
+    envelope: basename(dir),
+    contract_present: contractRaw !== null,
+    state_present: stateRaw !== null,
+    state: contract?.state ?? null,
+    task_id: contract?.session?.task_id ?? null,
+    phase: contract?.retry?.current_phase ?? null,
+    retry_attempt: contract?.retry?.attempt ?? 0,
+    blockers_present: /##\s*Known Blockers\s*\n\s*(?!None\b)\S/m.test(stateRaw || ""),
+    contract_sha256_12: hash(contractRaw),
+    state_sha256_12: hash(stateRaw),
+    scores_rows: lines("scores.jsonl"),
+    workflow_audit_events: lines("workflow-audit.jsonl"),
+    tool_audit_events: lines("tool-audit.jsonl"),
+  };
+}
 // Targetless calls are an audit-attribution problem, not a policy
 // violation: the controller demands a --target for every non-read tool,
 // so derive one from the call's identifying arguments (the primary arg
@@ -452,9 +540,33 @@ function auditCompletion(layout, flags, tool, status) {
   auditLine(layout, { ts: new Date().toISOString(), tool, status: "controller_errored", phase: flags[0] });
 }
 
+// A fail-closed denial must still leave an audit trail: record the attempt
+// through the controller before throwing, so workflow-audit.jsonl shows the
+// blocked pre_tool_action / pre_shell exactly as a controller denial would.
+function auditDeniedSessionAccess(layout, tool, args) {
+  try {
+    if (isShellTool(tool)) {
+      callController(layout, ["pre_shell", "--command", String(args.command || "")]);
+      return;
+    }
+    const flags = ["pre_tool_action", "--tool", tool];
+    const targets = targetsOf(args);
+    if (targets.length) for (const t of targets) flags.push("--target", t);
+    else flags.push("--target", "session-artifact");
+    callController(layout, flags);
+  } catch { /* best effort: the denial itself is authoritative */ }
+}
+
 export async function guardTool(directory, tool, args = {}) {
   const base = directory || process.cwd();
   const layout = resolveSessionLayout(base);
+
+  if (!isSessionStatusTool(tool) &&
+      (sessionArtifactTarget(base, layout, args, tool) ||
+       (isShellTool(tool) && shellReferencesEnvelope(args.command, layout)))) {
+    auditDeniedSessionAccess(layout, tool, args);
+    throw new PolicyError("WorkflowPolicy: session artifacts are protected; verify with workflow-guard session_status (see session/workflow-audit.jsonl)");
+  }
 
   // Shell writes to policy artifacts are denied by the central controller;
   // the inline check is a fallback when the deployed controller is absent.

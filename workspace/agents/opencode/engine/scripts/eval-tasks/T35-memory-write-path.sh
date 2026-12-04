@@ -15,7 +15,20 @@ count() { grep -o -- "$2" "$1" 2>/dev/null | wc -l | tr -d ' '; }
 
 ORCH="$ENGINE/agents/orchestrator.md"
 LEAR="$ENGINE/agents/learner.md"
-CFG="$(cd "$ENGINE/.." && pwd)/config/lean-ctx-config.toml"
+# Same resolution order as T33: explicit override, baked runtime path, then
+# the CI source path. First existing candidate wins.
+CANDIDATES=()
+[[ -n "${LEAN_CTX_CONFIG:-}" ]] && CANDIDATES+=("$LEAN_CTX_CONFIG")
+HOME_CFG="${HOME:-/home/node}/.config/lean-ctx/config.toml"
+BAKED_CFG="/home/node/.config/lean-ctx/config.toml"
+CANDIDATES+=("$HOME_CFG")
+[[ "$HOME_CFG" != "$BAKED_CFG" ]] && CANDIDATES+=("$BAKED_CFG")
+CANDIDATES+=("$(cd "$ENGINE/.." && pwd)/config/lean-ctx-config.toml")
+CFG=""
+for candidate in "${CANDIDATES[@]}"; do
+  [[ -f "$candidate" ]] && { CFG="$candidate"; break; }
+done
+echo "T35 config: $CFG"
 KB="$ENGINE/scripts/lib/knowledge.sh"
 
 ok "orchestrator uses MCP remember" "$(has "$ORCH" 'ctx_knowledge remember category=')" "yes"
