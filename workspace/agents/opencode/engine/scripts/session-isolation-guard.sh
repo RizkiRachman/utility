@@ -143,7 +143,7 @@ if [[ -n "$PARENT_ID" ]]; then
 fi
 
 # ─── 3. Derive session dir ───────────────────────────────────────────────────
-ROOT="${WORKFLOW_SESSION_ROOT:-$(resolve_project_root "$SCRIPT_DIR/..")}"
+ROOT="${WORKFLOW_SESSION_ROOT:-$(resolve_project_root "$SCRIPT_DIR/..")/session}"
 if [[ -n "$PARENT_ID" ]]; then
     DERIVED_DIR="${ROOT%/}/${PARENT_ID}/${SES_ID}"
 else

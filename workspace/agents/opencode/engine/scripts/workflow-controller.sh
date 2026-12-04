@@ -5,6 +5,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+source "$SCRIPT_DIR/lib/paths.sh"
 # Session-envelope resolution chain (G0). Mirrors resolveSessionLayout in
 # plugins/opencode-workflow-guard/guard.js - keep both sides identical
 # (T34-controller-session-dir.sh pins the chain end to end):
@@ -34,7 +35,7 @@ if [[ -z "$CONTRACT" ]]; then
     CONTRACT="${WORKFLOW_SESSION_DIR%/}/contract.json"
     PER_SESSION_LAYOUT=1
   else
-    _SES_ID="${OPENCODE_SESSION_ID:-}" _SES_ROOT="${WORKFLOW_SESSION_ROOT:-}" _SES_PARENT="${OPENCODE_PARENT_SESSION_ID:-}"
+    _SES_ID="${OPENCODE_SESSION_ID:-}" _SES_ROOT="${WORKFLOW_SESSION_ROOT:-$(resolve_project_root "$ENGINE_ROOT")/session}" _SES_PARENT="${OPENCODE_PARENT_SESSION_ID:-}"
     if [[ -n "$_SES_ID" && -n "$_SES_ROOT" ]] && wf_id_ok "$_SES_ID" \
       && { [[ -z "$_SES_PARENT" ]] || wf_id_ok "$_SES_PARENT"; }; then
       if [[ -n "$_SES_PARENT" ]]; then

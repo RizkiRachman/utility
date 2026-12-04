@@ -267,7 +267,11 @@ function resolveSessionLayout(base) {
   const dirEnv = process.env.WORKFLOW_SESSION_DIR;
   if (dirEnv) return layoutOf(join(dirEnv.replace(/\/+$/, ""), "contract.json"));
   const ses = process.env.OPENCODE_SESSION_ID || "";
-  const root = process.env.WORKFLOW_SESSION_ROOT || "";
+  // Match lib/paths.sh resolve_project_root: OPENCODE_PROJECT_ROOT wins when
+  // it is a real directory, otherwise fall back to the hook's base dir.
+  const projectRoot = process.env.OPENCODE_PROJECT_ROOT && existsSync(process.env.OPENCODE_PROJECT_ROOT)
+    ? resolve(process.env.OPENCODE_PROJECT_ROOT) : base;
+  const root = process.env.WORKFLOW_SESSION_ROOT || join(projectRoot, "session");
   if (ses && root && sesIdOk(ses)) {
     const parent = process.env.OPENCODE_PARENT_SESSION_ID || "";
     const dir = parent && sesIdOk(parent) ? join(root, parent, ses) : join(root, ses);
