@@ -29,7 +29,6 @@ const DEFAULT_MUTATING = ["manage_adr", "upsert", "delete", "remove", "remember"
   "index", "ingest", "create", "update", "apply", "commit", "push", "sync", "reset", "set",
   "register", "import", "restore", "rename", "move"];
 const DEFAULT_LANE = ["index_repository"];
-const AUDIT = "session/tool-audit.jsonl";
 const CONTROLLER = process.env.WORKFLOW_CONTROLLER || "/opt/engine/scripts/workflow-controller.sh";
 const RULES = process.env.RULES_FILE || "/opt/engine/rules/rules.json";
 
@@ -246,8 +245,41 @@ const fallbackShellWrite = (cmd) => shellVerdict(cmd) !== "WF_ALLOW";
 const argTokensOf = (args) => [args.action, args.operation, args.mode]
   .filter((v) => typeof v === "string" && v);
 
-function controllerEnv(base) {
-  return { ...process.env, CONTRACT_FILE: join(base, "session", "contract.json") };
+// ── Session-envelope resolution (G0) ────────────────────────────────────────
+// Chain mirrors the top of scripts/workflow-controller.sh without its chain-0
+// step: a CONTRACT_FILE carried in the host process env is a sanctioned
+// tooling override for DIRECT controller invocations only. The hook always
+// derives the envelope from its workspace directory and controllerEnv
+// overwrites whatever CONTRACT_FILE the host process carried (T29 sections
+// E/F pin exactly that override). Keep both sides in sync
+// (T34-controller-session-dir.sh pins the controller side):
+//   1. WORKFLOW_SESSION_DIR -> that dir's contract.json (explicit session dir)
+//   2. sanitized OPENCODE_SESSION_ID under WORKFLOW_SESSION_ROOT
+//      (<root>/<parent>/<ses_id> when OPENCODE_PARENT_SESSION_ID is set and
+//      valid); a not-yet-existing path keeps the INIT fallback semantics
+//      downstream, so the fail-closed direction is preserved
+//   3. legacy <base>/session/contract.json otherwise
+// The tool audit always lands beside the resolved contract.
+const sesIdOk = (id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+
+function resolveSessionLayout(base) {
+  const layoutOf = (contract) => ({ contract, audit: join(dirname(contract), "tool-audit.jsonl") });
+  const dirEnv = process.env.WORKFLOW_SESSION_DIR;
+  if (dirEnv) return layoutOf(join(dirEnv.replace(/\/+$/, ""), "contract.json"));
+  const ses = process.env.OPENCODE_SESSION_ID || "";
+  const root = process.env.WORKFLOW_SESSION_ROOT || "";
+  if (ses && root && sesIdOk(ses)) {
+    const parent = process.env.OPENCODE_PARENT_SESSION_ID || "";
+    const dir = parent && sesIdOk(parent) ? join(root, parent, ses) : join(root, ses);
+    return layoutOf(join(resolve(dir), "contract.json"));
+  }
+  return layoutOf(join(base, "session", "contract.json"));
+}
+
+function controllerEnv(layout) {
+  // The controller derives its own audit target from dirname(CONTRACT_FILE),
+  // so the workflow audit lands in the same resolved session dir.
+  return { ...process.env, CONTRACT_FILE: layout.contract };
 }
 
 const codeFrom = (stderr) => (String(stderr || "").match(/\[([A-Z_]+)\]/) || [])[1] || null;
@@ -259,11 +291,11 @@ const firstLine = (stderr) => String(stderr || "").split("\n")[0].replace(/^Work
  *   denied  -> exit 1 (policy denial; stderr carries the WF_* reason code)
  *   errored -> timeout, spawn failure, or an unexpected exit status
  */
-function callController(base, flags) {
+function callController(layout, flags) {
   if (!existsSync(CONTROLLER)) return { kind: "absent", stderr: "controller absent", code: null };
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = spawnSync("bash", [CONTROLLER, ...flags], {
-      env: controllerEnv(base), encoding: "utf8", timeout: 3000,
+      env: controllerEnv(layout), encoding: "utf8", timeout: 3000,
     });
     const timedOut = r.error?.code === "ETIMEDOUT";
     if (timedOut && attempt === 0) continue; // transient scheduler stall: retry once
@@ -327,22 +359,22 @@ function stableStringify(value) {
   return JSON.stringify(value);
 }
 
-function fallbackState(base) {
-  const contract = join(base, "session", "contract.json");
+function fallbackState(layout) {
+  const contract = layout.contract;
   if (!existsSync(contract)) return "INIT";
   try { return JSON.parse(readFileSync(contract, "utf8")).state || "INIT"; }
   catch { return "UNKNOWN"; }
 }
 
-function auditLine(base, entry) {
-  try { appendFileSync(join(base, AUDIT), JSON.stringify(entry) + "\n"); } catch { /* best effort */ }
+function auditLine(layout, entry) {
+  try { appendFileSync(layout.audit, JSON.stringify(entry) + "\n"); } catch { /* best effort */ }
 }
 
 /** Safety net when the deployed controller is absent (source checkout). */
-function fallbackGate(base, tool, target) {
-  const state = fallbackState(base);
+function fallbackGate(layout, tool, target) {
+  const state = fallbackState(layout);
   const entry = { ts: new Date().toISOString(), tool, state, target: target || null };
-  auditLine(base, entry);
+  auditLine(layout, entry);
   if (state === "BLOCKED") throw new PolicyError(`Workflow guard: contract state is BLOCKED; ${tool} disabled until user intervention.`);
   if (state === "UNKNOWN") throw new PolicyError(`Workflow guard: contract unparseable; ${tool} blocked.`);
   if ((isGuardedTool(tool) || classifyTool(tool) !== "read") && target && isProtectedPath(target)) {
@@ -350,9 +382,9 @@ function fallbackGate(base, tool, target) {
   }
 }
 
-function gateShell(base, tool, args) {
+function gateShell(layout, tool, args) {
   const cmd = String(args.command || "");
-  const r = callController(base, ["pre_shell", "--command", cmd]);
+  const r = callController(layout, ["pre_shell", "--command", cmd]);
   if (r.kind === "ok") return;
   if (r.kind === "denied") policyThrow(r);
   if (r.kind === "absent") {
@@ -366,21 +398,21 @@ function gateShell(base, tool, args) {
   if (fallbackShellWrite(cmd)) {
     throw new PolicyError("WorkflowPolicy: shell write to a protected artifact is blocked; use transition.sh");
   }
-  auditLine(base, { ts: new Date().toISOString(), tool, status: "controller_errored", command: cmd.slice(0, 200) });
+  auditLine(layout, { ts: new Date().toISOString(), tool, status: "controller_errored", command: cmd.slice(0, 200) });
 }
 
-function gateToolAction(base, tool, args) {
+function gateToolAction(layout, tool, args) {
   const targets = targetsOf(args);
   if (!targets.length) targets.push(syntheticTargetOf(tool, args));
   const argTokens = argTokensOf(args);
   const flags = ["pre_tool_action", "--tool", tool];
   for (const t of argTokens) flags.push("--arg-token", t);
   for (const t of targets) flags.push("--target", t);
-  const r = callController(base, flags);
+  const r = callController(layout, flags);
   if (r.kind === "ok") return;
   if (r.kind === "absent") {
     // Deployed controller missing (source checkout): plugin fallback keeps the gate.
-    for (const t of (targets.length ? targets : [null])) fallbackGate(base, tool, t);
+    for (const t of (targets.length ? targets : [null])) fallbackGate(layout, tool, t);
     return;
   }
   if (r.kind === "denied") {
@@ -392,7 +424,7 @@ function gateToolAction(base, tool, args) {
     if ((r.code === "WF_MAINTENANCE_DENIED" || r.code === "WF_MUTATING_STATE" || r.code === "WF_UNCLASSIFIED_STATE") && laneTool(tool)) {
       const mflags = ["pre_maintenance", "--tool", tool];
       for (const t of targets) mflags.push("--target", t);
-      const m = callController(base, mflags);
+      const m = callController(layout, mflags);
       if (m.kind === "ok") return;
       if (m.kind === "denied") policyThrow(m);
       throw new PolicyError(`WorkflowPolicy: maintenance gate errored for ${tool} (see session/workflow-audit.jsonl)`);
@@ -405,52 +437,54 @@ function gateToolAction(base, tool, args) {
   }
 }
 
-function auditCompletion(base, flags, tool, status) {
-  const r = callController(base, flags);
+function auditCompletion(layout, flags, tool, status) {
+  const r = callController(layout, flags);
   if (r.kind === "ok") return;
   if (r.kind === "absent") {
     // Deployed controller missing (source checkout): local audit keeps the trail.
-    auditLine(base, { ts: new Date().toISOString(), tool, status });
+    auditLine(layout, { ts: new Date().toISOString(), tool, status });
     return;
   }
-  auditLine(base, { ts: new Date().toISOString(), tool, status: "controller_errored", phase: flags[0] });
+  auditLine(layout, { ts: new Date().toISOString(), tool, status: "controller_errored", phase: flags[0] });
 }
 
 export async function guardTool(directory, tool, args = {}) {
   const base = directory || process.cwd();
+  const layout = resolveSessionLayout(base);
 
   // Shell writes to policy artifacts are denied by the central controller;
   // the inline check is a fallback when the deployed controller is absent.
-  if (isShellTool(tool)) { gateShell(base, tool, args); return; }
+  if (isShellTool(tool)) { gateShell(layout, tool, args); return; }
 
   // Delegation must be authorized by agent identity in the current state.
   if (isDelegateTool(tool)) {
     const agent = agentOf(args);
     if (!agent) throw new PolicyError("WorkflowPolicy: delegation requires an agent identity");
     const attemptHash = createHash("sha256").update(stableStringify(args)).digest("hex");
-    const r = callController(base, ["pre_delegation", "--agent", agent, "--attempt-hash", attemptHash]);
+    const r = callController(layout, ["pre_delegation", "--agent", agent, "--attempt-hash", attemptHash]);
     if (r.kind === "ok") return;
     if (r.kind === "denied") policyThrow(r);
-    if (r.kind === "absent") { fallbackGate(base, tool, agent); return; }
+    if (r.kind === "absent") { fallbackGate(layout, tool, agent); return; }
     throw new PolicyError(`WorkflowPolicy: controller unavailable; delegation by ${agent} fails closed (see session/workflow-audit.jsonl)`);
   }
 
   if (isGuardedTool(tool) || classifyTool(tool, argTokensOf(args)) !== "read") {
-    gateToolAction(base, tool, args);
+    gateToolAction(layout, tool, args);
   }
 }
 
 export async function toolCompleted(directory, tool, args = {}, status = "completed") {
   const base = directory || process.cwd();
+  const layout = resolveSessionLayout(base);
   if (isDelegateTool(tool)) {
     const agent = agentOf(args);
-    if (agent) callController(base, ["post_delegation", "--agent", agent]);
+    if (agent) callController(layout, ["post_delegation", "--agent", agent]);
   } else if (isShellTool(tool)) {
-    auditCompletion(base, ["post_shell", "--command", String(args.command || "")], tool, status);
+    auditCompletion(layout, ["post_shell", "--command", String(args.command || "")], tool, status);
   } else if (isGuardedTool(tool) || classifyTool(tool, argTokensOf(args)) !== "read") {
-    auditCompletion(base, ["post_tool_action", "--tool", tool, "--status", status], tool, status);
+    auditCompletion(layout, ["post_tool_action", "--tool", tool, "--status", status], tool, status);
   }
 }
 
 export { isShellTool, isDelegateTool, isGuardedTool, isMutatingMcpTool, fallbackShellWrite,
-  targetOf, targetsOf, identifierOf, syntheticTargetOf, POLICY };
+  targetOf, targetsOf, identifierOf, syntheticTargetOf, resolveSessionLayout, POLICY };

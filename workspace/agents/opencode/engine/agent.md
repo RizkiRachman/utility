@@ -499,7 +499,7 @@ The root is `WORKFLOW_SESSION_ROOT` (default: project root). Identity resolution
 | **State transition** | Update `<session-dir>/contract.json` → snapshot via `/opt/engine/scripts/snapshot-contract.sh` |
 | **Session end** (COMPLETE/BLOCKED) | Final snapshot → append summary to `<session-dir>/state.md` |
 
-Scripts resolve the envelope through `WORKFLOW_SESSION_DIR` (or `--session-dir` where offered; explicit `CONTRACT_FILE`/`--file` wins). Without the env set every script falls back to `session/` under the project root.
+Scripts resolve the envelope through a fixed chain: explicit `CONTRACT_FILE`/`--file` wins; then `WORKFLOW_SESSION_DIR` (or `--session-dir` where offered); then the derived per-session dir `<WORKFLOW_SESSION_ROOT>/<parent_id>/<ses_id>` when `OPENCODE_SESSION_ID` (and optionally `OPENCODE_PARENT_SESSION_ID`) and `WORKFLOW_SESSION_ROOT` are set - ids sanitized to `^[A-Za-z0-9_-]+$` and capped at 128 chars exactly like the isolation guard; then the legacy `session/` dir when it exists, and `session/` as the final default. `workflow-controller.sh` and the workflow-guard hook share this chain, so a hook-driven gate reads the same envelope the session scripts write, and the tool audit lands inside the resolved session dir while it is active.
 
 #### Snapshot Command Reference
 

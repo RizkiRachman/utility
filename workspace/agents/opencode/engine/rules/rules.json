@@ -282,7 +282,7 @@
       "templates": ["contract.json", "contract.schema.json", "state.md", "rules.json"],
       "root": "workspace",
       "resume_policy": "verify_then_copy_never_overwrite",
-      "desc": "G0: every session bootstraps through scripts/session-isolation-guard.sh, which resolves the OpenCode session identity, scaffolds an isolated per-session envelope (verify-then-copy, never overwrite) under a lock on the session dir, and stamps the session_bootstrap receipt. The guard runs before contract validation, memory bootstrap, and any delegation; the controller denies past-INIT envelopes that lack the receipt."
+      "desc": "G0: every session bootstraps through scripts/session-isolation-guard.sh, which resolves the OpenCode session identity, scaffolds an isolated per-session envelope (verify-then-copy, never overwrite) under a lock on the session dir, and stamps the session_bootstrap receipt. The guard runs before contract validation, memory bootstrap, and any delegation; the controller denies past-INIT envelopes that lack the receipt and per-session envelopes whose receipt session id does not match the sanitized runtime OPENCODE_SESSION_ID."
     },
     "shell_policy": {
       "enabled": true,
