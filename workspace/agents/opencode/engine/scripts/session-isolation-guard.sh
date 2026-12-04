@@ -4,8 +4,11 @@
 # Resolves the OpenCode session identity, derives an isolated per-session
 # directory, templates the envelope files verify-then-copy under an
 # exclusive lock on the session dir, verifies the envelope parses, and
-# stamps the session_bootstrap receipt into contract.json. Idempotent: a
-# rerun copies nothing and refreshes the receipt timestamp only.
+# stamps the session_bootstrap receipt into contract.json. Idempotent for
+# the same session id: a rerun copies nothing and refreshes the receipt
+# timestamp. A rerun under a DIFFERENT session id into an existing
+# envelope is a policy refusal (exit 2): the dir belongs to another
+# session and the receipt is never refreshed across sessions.
 #
 # G0 ordering (agent.md Session Lifecycle): isolation guard ->
 # contract validation -> memory bootstrap -> everything else.
@@ -19,11 +22,13 @@
 #   3. No env session id -> exit 2.
 #
 # Sanitization (judge requirement): resolved ids must match
-# ^[A-Za-z0-9_-]+$ and never contain "/", "..", or absolute paths.
+# ^[A-Za-z0-9_-]+$ (max 128 chars) and never contain "/", "..", or
+# absolute paths. The session id is validated BEFORE any API use.
 #
 # Exit codes: 0 = ok or no-op, 1 = operational failure (lock timeout,
 # missing template, write failure), 2 = policy refusal (missing identity,
-# unsanitized id, orphan chain, corrupted envelope — never auto-repaired).
+# unsanitized or over-length id, orphan chain, corrupted envelope,
+# envelope owned by another session — never auto-repaired).
 #
 # Flags:
 #   --session-dir PATH  explicit session directory (env WORKFLOW_SESSION_DIR
@@ -68,26 +73,47 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# --json contract: print ONLY the machine-parseable receipt summary on
+# stdout. Human-readable log lines move to stderr so the output always
+# parses (a quoted --session-dir must not break the consumer's jq).
+if [[ "$JSON_MODE" == 1 ]]; then
+    log_pass() { printf '  [PASS] %s\n' "$*" >&2; }
+    log_fail() { printf '  [FAIL] %s\n' "$*" >&2; }
+    log_info() { printf '  [INFO] %s\n' "$*" >&2; }
+    log_warn() { printf '  [WARN] %s\n' "$*" >&2; }
+fi
+
 # ─── Exit-code helper ────────────────────────────────────────────────────────
 die() { local code="$1"; shift; log_fail "$*"; exit "$code"; }
 
 summary() {
     # Machine-parseable single line (always) + JSON mode prints this only.
+    # JSON mode builds the object through jq so unescaped dir values
+    # (quotes, backslashes) cannot produce malformed JSON.
     local status="$1" ses="$2" parent="$3" dir="$4" copied="$5" receipt="$6"
-    local parent_json=null
-    [[ -n "$parent" ]] && parent_json="\"$parent\""
     if [[ "$JSON_MODE" == 1 ]]; then
-        printf '{"status":"%s","ses_id":"%s","parent_id":%s,"dir":"%s","files_copied":%s,"receipt":"%s"}\n' \
-            "$status" "$ses" "$parent_json" "$dir" "$copied" "$receipt"
+        jq -cn --arg status "$status" --arg ses "$ses" --arg parent "$parent" \
+            --arg dir "$dir" --argjson copied "$copied" --arg receipt "$receipt" \
+            '{status: $status, ses_id: $ses,
+               parent_id: (if $parent == "" then null else $parent end),
+               dir: $dir, files_copied: $copied, receipt: $receipt}'
     else
         printf 'SUMMARY status=%s ses_id=%s parent_id=%s dir=%s files_copied=%s receipt=%s\n' \
             "$status" "$ses" "${parent:-null}" "$dir" "${copied//[\" ]/}" "$receipt"
     fi
 }
 
-# ─── 1. Resolve session id ──────────────────────────────────────────────────
+# ─── 1. Resolve + sanitize session id (BEFORE any API use) ──────────────────
 SES_ID="${OPENCODE_SESSION_ID:-}"
 [[ -n "$SES_ID" ]] || die 2 "session-isolation-guard: no session identity: set OPENCODE_SESSION_ID (anonymous/shared fallback is not allowed)"
+
+# Sanitization gate runs BEFORE the id is interpolated into the API URL:
+# an unsanitized id must never reach the endpoint path.
+id_ok() {
+    local id="$1"
+    [[ -n "$id" && "$id" =~ ^[A-Za-z0-9_-]+$ && ${#id} -le 128 ]]
+}
+id_ok "$SES_ID" || die 2 "session-isolation-guard: unsanitized session id '${SES_ID}': must match ^[A-Za-z0-9_-]+\$ with length <= 128 (no '/', '..', absolute paths)"
 
 API_BASE="${OPENCODE_SERVER_URL:-${OPENCODE_API_BASE:-}}"
 PARENT_ID="${OPENCODE_PARENT_SESSION_ID:-}"
@@ -111,14 +137,9 @@ if [[ -n "$API_BASE" ]]; then
     fi
 fi
 
-# ─── 2. Sanitize ids (judge requirement) ─────────────────────────────────────
-id_ok() {
-    local id="$1"
-    [[ -n "$id" && "$id" =~ ^[A-Za-z0-9_-]+$ ]]
-}
-id_ok "$SES_ID" || die 2 "session-isolation-guard: unsanitized session id '${SES_ID}': must match ^[A-Za-z0-9_-]+\$ (no '/', '..', absolute paths)"
+# ─── 2. Sanitize the parent id (env- or API-supplied; judge requirement) ────
 if [[ -n "$PARENT_ID" ]]; then
-    id_ok "$PARENT_ID" || die 2 "session-isolation-guard: unsanitized parent id '${PARENT_ID}': must match ^[A-Za-z0-9_-]+\$"
+    id_ok "$PARENT_ID" || die 2 "session-isolation-guard: unsanitized parent id '${PARENT_ID}': must match ^[A-Za-z0-9_-]+\$ with length <= 128"
 fi
 
 # ─── 3. Derive session dir ───────────────────────────────────────────────────
@@ -231,10 +252,23 @@ fi
 # ─── 5. Stamp the session_bootstrap receipt (idempotent) ─────────────────────
 NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 CONTRACT="${SESSION_DIR}/contract.json"
-copied_json="$(printf '%s\n' "${COPIED[@]}" | jq -R . 2>/dev/null | jq -s -c . 2>/dev/null || printf '[]')"
+# An empty COPIED array must emit [], never [""] (printf on an empty
+# array would feed a single empty line into the jq pipeline).
+if (( ${#COPIED[@]} > 0 )); then
+    copied_json="$(printf '%s\n' "${COPIED[@]}" | jq -R . 2>/dev/null | jq -s -c . 2>/dev/null || printf '[]')"
+else
+    copied_json="[]"
+fi
 engine_version="$(jq -r '.enforcement.version // "unknown"' "${ENGINE_RULES_DIR}/rules.json" 2>/dev/null || echo "unknown")"
 
 if jq -e '.session_bootstrap.ses_id' "$CONTRACT" >/dev/null 2>&1; then
+    existing_ses="$(jq -r '.session_bootstrap.ses_id // empty' "$CONTRACT" 2>/dev/null || echo "")"
+    if [[ "$existing_ses" != "$SES_ID" ]]; then
+        # Fail-closed ownership conflict: the envelope was bootstrapped by a
+        # different session id. Never silently refresh the receipt - the dir
+        # belongs to another session.
+        die 2 "session-isolation-guard: envelope ${CONTRACT} belongs to session '${existing_ses}', not '${SES_ID}' (ownership conflict; receipt never refreshed across sessions)"
+    fi
     tmp="$(mktemp "${SESSION_DIR}/.guard-receipt.XXXXXX")" || die 1 "session-isolation-guard: mktemp failed"
     if ! jq --arg at "$NOW" '.session_bootstrap.at = $at' "$CONTRACT" > "$tmp" 2>/dev/null; then
         rm -f "$tmp"; die 1 "session-isolation-guard: receipt refresh failed for ${CONTRACT}"
