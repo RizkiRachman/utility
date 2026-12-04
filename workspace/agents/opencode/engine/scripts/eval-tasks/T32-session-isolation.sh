@@ -5,7 +5,10 @@
 # orphan rejection, unsanitized id rejection, explicit --session-dir
 # override, rules.json enforcement.session_isolation, controller receipt
 # gates (deny past INIT without receipt, allow with it), concurrent init
-# safety (two guards, one dir: both succeed, files intact).
+# safety (two guards, one dir: both succeed, files intact), ses-id mismatch
+# rerun (exit 2, receipt byte-identical), full pre-existing templates
+# (files_copied == []), id length cap, sanitize-before-API ordering,
+# --json escaping of quoted dir values.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -120,6 +123,64 @@ wait $P2; ok "concurrent guard 2 exit" "$?" 0
 python3 -m json.tool "$RACE/contract.json" >/dev/null 2>&1
 ok "concurrent envelope parses" "$?" 0
 ok "concurrent files intact" "$(for f in contract.json contract.schema.json state.md rules.json; do [[ -f "$RACE/$f" ]] || echo missing; done | wc -l | tr -d ' ')" 0
+
+# 11. Session-id mismatch rerun: exit 2 fail-closed, receipt byte-identical.
+OPENCODE_SESSION_ID=ses_owner WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" >/dev/null 2>&1
+H1=$(sha256sum "$ROOT/ses_owner/contract.json" | cut -d' ' -f1)
+expect_exit 2 "mismatch rerun exit" env OPENCODE_SESSION_ID=ses_invader WORKFLOW_SESSION_DIR="$ROOT/ses_owner" bash "$G"
+H2=$(sha256sum "$ROOT/ses_owner/contract.json" | cut -d' ' -f1)
+ok "mismatch receipt byte-identical" "$H2" "$H1"
+
+# 12. Full pre-existing templates: receipt stamps with files_copied == [].
+FULL="$D/ses_full"; mkdir -p "$FULL"
+cp "$ENGINE/contract/contract.template.json" "$FULL/contract.json"
+cp "$ENGINE/contract/contract.schema.json" "$FULL/contract.schema.json"
+cp "$ENGINE/contract/state.template.md" "$FULL/state.md"
+cp "$ENGINE/rules/rules.json" "$FULL/rules.json"
+OPENCODE_SESSION_ID=ses_full WORKFLOW_SESSION_ROOT="$ROOT" WORKFLOW_SESSION_DIR="$FULL" bash "$G" >/dev/null 2>&1
+ok "full pre-existing exit" "$?" 0
+ok "files_copied empty array" "$(jq -c '.session_bootstrap.files_copied' "$FULL/contract.json")" "[]"
+ok "receipt stamped despite no copies" "$(jq -r '.session_bootstrap.ses_id' "$FULL/contract.json")" ses_full
+
+# 13. Length cap: 129 chars exit 2, 128 chars fine.
+LONG_ID="$(printf 'a%.0s' $(seq 1 129))"
+expect_exit 2 "129-char id rejected" env OPENCODE_SESSION_ID="$LONG_ID" WORKFLOW_SESSION_ROOT="$ROOT" bash "$G"
+OK128="$(printf 'b%.0s' $(seq 1 128))"
+OPENCODE_SESSION_ID="$OK128" WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" >/dev/null 2>&1
+ok "128-char id accepted" "$?" 0
+
+# 14. Sanitize-before-API ordering: an unsanitized id never reaches the API.
+APILOG="$D/api-requests.log"; : > "$APILOG"
+python3 -c '
+import sys, http.server, socketserver
+port, log = int(sys.argv[1]), sys.argv[2]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        with open(log, "a") as f: f.write(self.path + "\n")
+        self.send_response(404); self.end_headers()
+    def log_message(self, *a): pass
+socketserver.TCPServer.allow_reuse_address = True
+with socketserver.TCPServer(("127.0.0.1", port), H) as s: s.serve_forever()
+' 4198 "$APILOG" >/dev/null 2>&1 &
+SRV=$!
+sleep 1
+OPENCODE_SESSION_ID="../traversal" OPENCODE_SERVER_URL="http://127.0.0.1:4198" WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" >/dev/null 2>&1
+ok "unsanitized id exit 2 before API" "$?" 2
+ok "no API hit for unsanitized id" "$(wc -l < "$APILOG" | tr -d ' ')" 0
+# Positive control: a sanitized id DOES reach the API (proves the mock works,
+# so the zero above means ordering, not a dead server).
+OPENCODE_SESSION_ID=ses_apicheck OPENCODE_SERVER_URL="http://127.0.0.1:4198" WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" >/dev/null 2>&1
+ok "sanitized id still bootstraps" "$?" 0
+sleep 0.3; kill "$SRV" 2>/dev/null; wait "$SRV" 2>/dev/null
+ok "sanitized id hit the API" "$(cat "$APILOG")" "/session/ses_apicheck"
+
+# 15. --json escaping: a quoted dir must still produce parseable JSON.
+QDIR="$D/quote\"dir"
+out=$(OPENCODE_SESSION_ID=ses_json WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" --json --session-dir "$QDIR")
+echo "$out" | jq -e . >/dev/null 2>&1
+ok "quoted dir --json parses" "$?" 0
+ok "quoted dir roundtrip" "$(echo "$out" | jq -r '.dir')" "$QDIR"
+ok "quoted dir receipt" "$(jq -r '.session_bootstrap.ses_id' "$QDIR/contract.json")" ses_json
 
 echo "T32 session isolation: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]
