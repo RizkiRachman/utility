@@ -540,6 +540,23 @@ function auditCompletion(layout, flags, tool, status) {
   auditLine(layout, { ts: new Date().toISOString(), tool, status: "controller_errored", phase: flags[0] });
 }
 
+// A fail-closed denial must still leave an audit trail: record the attempt
+// through the controller before throwing, so workflow-audit.jsonl shows the
+// blocked pre_tool_action / pre_shell exactly as a controller denial would.
+function auditDeniedSessionAccess(layout, tool, args) {
+  try {
+    if (isShellTool(tool)) {
+      callController(layout, ["pre_shell", "--command", String(args.command || "")]);
+      return;
+    }
+    const flags = ["pre_tool_action", "--tool", tool];
+    const targets = targetsOf(args);
+    if (targets.length) for (const t of targets) flags.push("--target", t);
+    else flags.push("--target", "session-artifact");
+    callController(layout, flags);
+  } catch { /* best effort: the denial itself is authoritative */ }
+}
+
 export async function guardTool(directory, tool, args = {}) {
   const base = directory || process.cwd();
   const layout = resolveSessionLayout(base);
@@ -547,6 +564,7 @@ export async function guardTool(directory, tool, args = {}) {
   if (!isSessionStatusTool(tool) &&
       (sessionArtifactTarget(base, layout, args, tool) ||
        (isShellTool(tool) && shellReferencesEnvelope(args.command, layout)))) {
+    auditDeniedSessionAccess(layout, tool, args);
     throw new PolicyError("WorkflowPolicy: session artifacts are protected; verify with workflow-guard session_status (see session/workflow-audit.jsonl)");
   }
 
