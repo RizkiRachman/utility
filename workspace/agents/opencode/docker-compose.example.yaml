@@ -41,15 +41,15 @@ services: # standalone dev compose: healthcheck and scheduler/maintenance parity
       # Optional: keyless developer search works without it; alexandria + firecrawl-cli skills need it
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
     volumes:
-      - .:/home/node/workspace
+      - ./workspace/sandbox:/home/node/workspace
       - ./config/opencode.json:/home/node/.config/opencode/opencode.json:ro
       - ./config/opencode-model-fallback.json:/home/node/.config/opencode/opencode-model-fallback.json:ro
       - opencode-data:/home/node/.local/share/opencode
       # N11: docker socket is OPT-IN ONLY (docker-outside-of-docker = host-level exposure).
       # Uncomment the lines below only for an explicit DevOps profile:
       # - /var/run/docker.sock:/var/run/docker.sock
-    # group_add:
-    #   - "${DOCKER_GID:-101}"
+    group_add:
+      - "${DOCKER_GID:-101}"
   opencode-scheduler:
     container_name: opencode-scheduler
     image: opencode:local

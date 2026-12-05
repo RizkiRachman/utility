@@ -376,11 +376,21 @@ function sessionArtifactTarget(base, layout, args, tool) {
 // Deny by default any shell command that names the resolved envelope dir,
 // absolutely or by its dir-name component. A reader wordlist fails open for
 // tac/base64/tar/zcat and every utility added after this change.
-function shellReferencesEnvelope(cmd, layout) {
-  if (typeof cmd !== "string" || !cmd) return false;
-  const norm = cmd.replace(/\\/g, "/");
+const envelopeComponent = (text, name) => {
+  if (!name) return false;
+  return text.split(/[^A-Za-z0-9_.-]+/).filter(Boolean).some((part) =>
+    part.split("/").some((seg) => seg === name));
+};
+
+function referencesEnvelope(text, layout) {
+  if (typeof text !== "string" || !text) return false;
+  const norm = text.replace(/\\/g, "/");
   const dir = dirname(layout.contract).replace(/\\/g, "/");
-  return norm.includes(dir) || norm.includes(basename(dir) + "/");
+  return norm.includes(dir) || envelopeComponent(norm, basename(dir));
+}
+
+function shellReferencesEnvelope(cmd, layout) {
+  return referencesEnvelope(cmd, layout);
 }
 
 // Exact allowlist: a tool merely containing the token does not qualify.
@@ -562,9 +572,11 @@ export async function guardTool(directory, tool, args = {}) {
   const base = directory || process.cwd();
   const layout = resolveSessionLayout(base);
 
+  const cwdRef = isShellTool(tool) && ["cwd", "directory", "workdir", "working_directory"]
+    .some((k) => referencesEnvelope(String(args[k] || ""), layout));
   if (!isSessionStatusTool(tool) &&
       (sessionArtifactTarget(base, layout, args, tool) ||
-       (isShellTool(tool) && shellReferencesEnvelope(args.command, layout)))) {
+       (isShellTool(tool) && (shellReferencesEnvelope(args.command, layout) || cwdRef)))) {
     auditDeniedSessionAccess(layout, tool, args);
     throw new PolicyError("WorkflowPolicy: session artifacts are protected; verify with workflow-guard session_status (see session/workflow-audit.jsonl)");
   }
