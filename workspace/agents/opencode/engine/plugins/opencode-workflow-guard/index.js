@@ -63,7 +63,7 @@ const v2 = {
           if (typeof editor.add !== "function") return;
           editor.add({
             name: "get_session_id",
-            description: "Return the current session identity (sessionID, messageID, agent, directory, worktree) so an agent can bootstrap the workflow envelope without asking the user. Call only when needed.",
+            description: "Return the current session identity (sessionID, messageID, agent, directory) so an agent can bootstrap the workflow envelope without asking the user. The worktree key is reserved and null on hosts that do not expose one. Call only when needed.",
             input: { type: "object", properties: {}, additionalProperties: false },
             async execute(_input, context) {
               const c = context || {};
@@ -76,6 +76,7 @@ const v2 = {
                 messageID: c.messageID ?? null,
                 agent: c.agent ?? null,
                 directory,
+                // V2 tool context has no worktree field; keep the key for contract compatibility.
                 worktree: c.worktree ?? null,
               }, null, 2) };
             },
