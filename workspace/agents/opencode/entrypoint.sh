@@ -236,6 +236,31 @@ unset OPENCODE_API_KEY
 # All four servers (lean-ctx, context7, fetch, codebase-memory-mcp) ship
 # with the image and are strict by default (MCP_CHECK_BUILTIN_STRICT=true).
 
+# -----------------------------------------------------------------------------
+# Stale CBM rendezvous cleanup (boot only)
+#
+# codebase-memory-mcp 0.12.1 cannot corroborate a rendezvous socket whose
+# recorded device number differs from the current filesystem (upstream #2931).
+# Leftover runtime state then makes every MCP client fail with a misleading
+# "CBM daemon could not start within 30000 ms" timeout. Clear it once per boot
+# before any client starts. Graph indexes in ~/.cache are never touched.
+# -----------------------------------------------------------------------------
+CBM_RUNTIME_ROOT="${CBM_RUNTIME_DIR:-/tmp}"
+CBM_RT_DIR="$CBM_RUNTIME_ROOT/cbm-daemon-$(id -u)"
+CBM_BOOT_ID="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)"
+CBM_RT_MARKER="/tmp/opencode/.cbm-rendezvous-clean-${CBM_BOOT_ID:-unknown}"
+if [ ! -f "$CBM_RT_MARKER" ]; then
+  if command -v pgrep >/dev/null 2>&1 && pgrep -f cbm-daemon-internal >/dev/null 2>&1; then
+    echo "[entrypoint] WARN: CBM daemon running; keeping $CBM_RT_DIR" >&2
+  else
+    if [ -d "$CBM_RT_DIR" ]; then
+      rm -rf "$CBM_RT_DIR" 2>/dev/null || true
+      echo "[entrypoint] cleared stale CBM rendezvous dir $CBM_RT_DIR"
+    fi
+  fi
+  : > "$CBM_RT_MARKER" 2>/dev/null || true
+fi
+
 # Baked MCP binary assertion: the codebase-memory-mcp binary is baked at
 # /usr/local/bin/codebase-memory-mcp by the Dockerfile (store-first). Warn
 # here when it is missing so a broken bake is visible before OpenCode
