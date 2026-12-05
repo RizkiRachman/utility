@@ -7,64 +7,24 @@ set -eu
 mkdir -p /tmp/opencode/uploads 2>/dev/null || true
 
 # -----------------------------------------------------------------------------
-# Session state seeding (D16/P2-12)
+# Session layout
 #
-# The workflow engine project-root session/ (the container global session dir
-# under /home/node/workspace) must exist before agents run: contract.json
-# seeded from the engine contract template, state.md from its example, plus
-# the archive dir. Idempotent: existing files are never overwritten.
+# The user already mounts the workspace/sandbox at /home/node/workspace.
+# Identify the session folder there: reuse it if present, create it if not.
+# Export only WORKFLOW_SESSION_ROOT so the per-session guard can place child
+# envelopes under an existing parent. WORKFLOW_SESSION_DIR is never exported:
+# it would collapse every agent onto one shared contract.
+#
+# Per session: get the current session id; if a parent session id is present,
+# continue under it; otherwise create the parent folder first. A child folder
+# exists only when its parent folder exists.
 # -----------------------------------------------------------------------------
-SESSION_DIR="${OPENCODE_SESSION_DIR:-/home/node/workspace/session}"
-# Per-session envelopes live at <root>/<parent_id>/<child_id>. Export only the
-# root: WORKFLOW_SESSION_DIR would short-circuit that layout to one shared
-# contract and defeat session isolation. The root is the sandbox's session/
-# directory from the ./workspace/sandbox:/home/node/workspace volume.
-export WORKFLOW_SESSION_ROOT="$SESSION_DIR"
-# Seeding is best-effort (M6): an unwritable session dir must warn and skip,
-# not crash-loop the container under set -eu. Healing is per-item (L6): a
-# pre-existing contract.json does not imply archive/ or state.md exist, so
-# each is (re-)created on its own when missing.
-if ! mkdir -p "$SESSION_DIR" 2>/dev/null; then
-  echo "[entrypoint] WARN: session dir not writable; skipping seeding" >&2
-else
-  seeded=0
-  # L1: a dangling symlink at the target path makes cp follow it and write
-  # to the (missing) link target instead of seeding the real file; drop the
-  # symlink so the guard below seeds an actual file.
-  if [ -L "$SESSION_DIR/contract.json" ]; then
-    rm -f "$SESSION_DIR/contract.json"
-  fi
-  if [ ! -f "$SESSION_DIR/contract.json" ]; then
-    if [ -f /opt/engine/contract/contract.template.json ]; then
-      if cp /opt/engine/contract/contract.template.json "$SESSION_DIR/contract.json" 2>/dev/null; then
-        seeded=1
-      else
-        echo "[entrypoint] WARN: could not copy contract template; skipping contract.json seeding" >&2
-      fi
-    else
-      echo "[entrypoint] WARN: engine contract template not found; session/contract.json not seeded" >&2
-    fi
-  fi
-  if [ ! -d "$SESSION_DIR/archive" ] && ! mkdir -p "$SESSION_DIR/archive" 2>/dev/null; then
-    echo "[entrypoint] WARN: could not create $SESSION_DIR/archive" >&2
-  fi
-  # Same L1 dangling-symlink guard for state.md.
-  if [ -L "$SESSION_DIR/state.md" ]; then
-    rm -f "$SESSION_DIR/state.md"
-  fi
-  if [ ! -f "$SESSION_DIR/state.md" ] && [ -f /opt/engine/contract/state.template.md ]; then
-    if cp /opt/engine/contract/state.template.md "$SESSION_DIR/state.md" 2>/dev/null; then
-      seeded=1
-    else
-      echo "[entrypoint] WARN: could not copy state template; skipping state.md seeding" >&2
-    fi
-  fi
-  if [ "$seeded" -eq 1 ]; then
-    echo "[entrypoint] session state seeded at $SESSION_DIR"
-  else
-    echo "[entrypoint] session state ensured at $SESSION_DIR"
-  fi
+WORKSPACE="${OPENCODE_WORKSPACE:-/home/node/workspace}"
+SESSION_DIR="${OPENCODE_SESSION_DIR:-$WORKSPACE/session}"
+if [ ! -d "$SESSION_DIR" ] && ! mkdir -p "$SESSION_DIR" 2>/dev/null; then
+  echo "[entrypoint] WARN: session dir not writable; per-session guard will handle it" >&2
 fi
+export WORKFLOW_SESSION_ROOT="$SESSION_DIR"
 
 # -----------------------------------------------------------------------------
 # OpenCode authentication
