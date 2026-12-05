@@ -24,6 +24,8 @@ if command -v node >/dev/null 2>&1; then
   D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
   printf '{"state":"COMPLETE"}\n' > "$D/contract.json"
   printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
+  I=$(mktemp -d); printf '{"state":"INIT"}\n' > "$I/contract.json"
+  printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$I/state.md"
 
   out=$(WORKFLOW_SESSION_DIR="$D" RULES_FILE="$R" node --input-type=module -e '
     const m = await import("file://" + process.argv[1]);
@@ -44,6 +46,9 @@ if command -v node >/dev/null 2>&1; then
     const bad = JSON.parse((await t.execute({}, {})).content);
     let gated = "no";
     try { await gmod.guardTool(dir, "get_session_id", {}); } catch (e) { gated = "yes:" + (e.message || String(e)); }
+    let gatedInit = "no";
+    process.env.WORKFLOW_SESSION_DIR = process.argv[4];
+    try { await gmod.guardTool(process.argv[4], "get_session_id", {}); } catch (e) { gatedInit = "yes:" + (e.message || String(e)); }
     process.stdout.write(JSON.stringify({
       found: true,
       registeredCount: tools.length,
@@ -57,8 +62,9 @@ if command -v node >/dev/null 2>&1; then
       badOk: bad.ok,
       badError: typeof bad.error === "string",
       gated,
+      gatedInit,
     }));
-  ' "$IDX" "$D" "$G")
+  ' "$IDX" "$D" "$G" "$I")
 
   ok "tool discovered by mock host" "$(printf '%s' "$out" | jq -r '.found')" "true"
   ok "session_status still registered" "$(printf '%s' "$out" | jq -r '.registeredCount >= 2')" "true"
@@ -72,6 +78,9 @@ if command -v node >/dev/null 2>&1; then
   ok "missing context fails structured" "$(printf '%s' "$out" | jq -r '.badOk')" "false"
   ok "missing context has error" "$(printf '%s' "$out" | jq -r '.badError')" "true"
   ok "read tool not gated in COMPLETE" "$(printf '%s' "$out" | jq -r '.gated')" "no"
+  ok "read tool not gated in INIT" "$(printf '%s' "$out" | jq -r '.gatedInit')" "no"
+  # worktree null is a deliberate default (V2 context has no worktree field),
+  # not evidence that the mock host supplied the value.
 else
   echo "SKIP runtime checks (node unavailable)"
 fi
