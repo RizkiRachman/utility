@@ -22,7 +22,8 @@ const DEFAULT_PROTECTED = ["contract.json*", ".env", "!.env.example", ".env*", "
   ".session/", "session/", "sandbox/session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl",
   "loop-state.json", "rules/"];
 const DEFAULT_OVERRIDES = { index_status: "read", index_repository: "mutate", remember: "mutate",
-  forget: "mutate", recall: "read", search: "read", list: "read", check_index_coverage: "read" };
+  forget: "mutate", recall: "read", search: "read", list: "read", check_index_coverage: "read",
+  get_session_id: "read" };
 const DEFAULT_SUFFIXES = ["status", "list", "get", "info", "stats", "health", "search", "query",
   "trace", "read", "glob", "tree"];
 const DEFAULT_MUTATING = ["manage_adr", "upsert", "delete", "remove", "remember", "forget", "save",

@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# T37-get-session-id-tool.sh — an agent can resolve its own session identity.
+# Option 1: a call-only custom tool registered by the workflow-guard plugin
+# through ctx.tool.transform (the only discovery path in OpenCode 2.x).
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
+IDX="$ENGINE/plugins/opencode-workflow-guard/index.js"
+G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
+R="$ENGINE/rules/rules.json"
+pass=0; fail=0
+ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
+has() { grep -qF -- "$2" "$1" && echo yes || echo no; }
+
+# Static pins: registration + read classification in both policy layers.
+ok "plugin registers get_session_id" "$(has "$IDX" 'name: "get_session_id"')" "yes"
+ok "tool returns structured session id" "$(has "$IDX" 'sessionID: c.sessionID')" "yes"
+ok "tool has structured failure branch" "$(has "$IDX" 'ok: false')" "yes"
+ok "tool takes no input path" "$(has "$IDX" 'additionalProperties: false')" "yes"
+ok "rules classify tool as read" "$(has "$R" '"get_session_id": "read"')" "yes"
+ok "guard fallback classifies read" "$(has "$G" 'get_session_id: "read"')" "yes"
+
+if command -v node >/dev/null 2>&1; then
+  D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+  printf '{"state":"COMPLETE"}\n' > "$D/contract.json"
+  printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
+
+  out=$(WORKFLOW_SESSION_DIR="$D" RULES_FILE="$R" node --input-type=module -e '
+    const m = await import("file://" + process.argv[1]);
+    const gmod = await import("file://" + process.argv[3]);
+    const dir = process.argv[2];
+    const tools = [];
+    const ctx = {
+      tool: {
+        hook: async () => {},
+        transform: async (fn) => fn({ add: (t) => tools.push(t), namespace: () => {} }),
+      },
+      location: { directory: dir },
+    };
+    await m.v2.setup(ctx);
+    const t = tools.find((x) => x.name === "get_session_id");
+    if (!t) { process.stdout.write(JSON.stringify({ found: false })); process.exit(0); }
+    const good = JSON.parse((await t.execute({}, { sessionID: "ses_t37", messageID: "msg_t37", agent: "orchestrator" })).content);
+    const bad = JSON.parse((await t.execute({}, {})).content);
+    let gated = "no";
+    try { await gmod.guardTool(dir, "get_session_id", {}); } catch (e) { gated = "yes:" + (e.message || String(e)); }
+    process.stdout.write(JSON.stringify({
+      found: true,
+      registeredCount: tools.length,
+      ok: good.ok,
+      sessionID: good.sessionID,
+      messageID: good.messageID,
+      agent: good.agent,
+      hasDirectory: typeof good.directory === "string" && good.directory.length > 0,
+      worktreeIsNull: good.worktree === null,
+      noInput: Object.keys(t.input?.properties || {}).length === 0,
+      badOk: bad.ok,
+      badError: typeof bad.error === "string",
+      gated,
+    }));
+  ' "$IDX" "$D" "$G")
+
+  ok "tool discovered by mock host" "$(printf '%s' "$out" | jq -r '.found')" "true"
+  ok "session_status still registered" "$(printf '%s' "$out" | jq -r '.registeredCount >= 2')" "true"
+  ok "execute reports ok" "$(printf '%s' "$out" | jq -r '.ok')" "true"
+  ok "sessionID propagated" "$(printf '%s' "$out" | jq -r '.sessionID')" "ses_t37"
+  ok "messageID propagated" "$(printf '%s' "$out" | jq -r '.messageID')" "msg_t37"
+  ok "agent propagated" "$(printf '%s' "$out" | jq -r '.agent')" "orchestrator"
+  ok "directory captured" "$(printf '%s' "$out" | jq -r '.hasDirectory')" "true"
+  ok "worktree defaults null" "$(printf '%s' "$out" | jq -r '.worktreeIsNull')" "true"
+  ok "no input properties" "$(printf '%s' "$out" | jq -r '.noInput')" "true"
+  ok "missing context fails structured" "$(printf '%s' "$out" | jq -r '.badOk')" "false"
+  ok "missing context has error" "$(printf '%s' "$out" | jq -r '.badError')" "true"
+  ok "read tool not gated in COMPLETE" "$(printf '%s' "$out" | jq -r '.gated')" "no"
+else
+  echo "SKIP runtime checks (node unavailable)"
+fi
+
+echo "T37 get_session_id tool: $pass passed, $fail failed"
+[[ "$fail" -eq 0 ]]

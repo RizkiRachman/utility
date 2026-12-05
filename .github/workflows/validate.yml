@@ -259,6 +259,10 @@ jobs:
         working-directory: workspace/agents/opencode
         run: bash engine/scripts/eval-tasks/T36-session-artifact-policy.sh
 
+      - name: Session identity tool (blocking)
+        working-directory: workspace/agents/opencode
+        run: bash engine/scripts/eval-tasks/T37-get-session-id-tool.sh
+
   # Structural check on the PR body itself: every pull request must carry the
   # canonical sections from .github/PULL_REQUEST_TEMPLATE(.agent).md. The body
   # travels through an env var (never inline expansion) so untrusted PR text
