@@ -26,6 +26,8 @@ CTRL="$ENGINE/scripts/workflow-controller.sh"
 ok "entrypoint exports session root" "$(has "$EP" 'export WORKFLOW_SESSION_ROOT=')" "yes"
 ok "entrypoint drops shared dir export" "$(count "$EP" 'export WORKFLOW_SESSION_DIR=')" "0"
 ok "entrypoint root is session dir" "$(has "$EP" 'export WORKFLOW_SESSION_ROOT="$SESSION_DIR"')" "yes"
+ok "entrypoint creates session dir if missing" "$(has "$EP" 'mkdir -p "$SESSION_DIR"')" "yes"
+ok "entrypoint drops shared contract seed" "$(count "$EP" 'contract.template.json')" "0"
 
 # Compose: sandbox mount for the agent container, docker group_add enabled.
 ok "opencode volume is sandbox root" "$(has "$COMPOSE" './workspace/sandbox:/home/node/workspace')" "yes"

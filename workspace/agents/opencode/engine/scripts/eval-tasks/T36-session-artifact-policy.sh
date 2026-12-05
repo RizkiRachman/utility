@@ -98,6 +98,8 @@ if command -v node >/dev/null 2>&1; then
     const m = await import("file://" + process.argv[1]);
     const dir = process.argv[2];
     const src = process.argv[3] + "/src/ses" + "sion/Foo.js";
+    const name = dir.split("/").pop();
+    const win = "C:" + dir.replace(/\//g, "\\");
     const cases = {
       srcpath: ["ctx_read", { path: src }],
       search: ["ctx_search", { pattern: "ses" + "sion/" }],
@@ -106,9 +108,9 @@ if command -v node >/dev/null 2>&1; then
       b64: ["ctx_shell", { command: "base64 " + dir + "/contract" + ".json" }],
       zcat: ["ctx_shell", { command: "zcat " + dir + "/state.md" }],
       barels: ["ctx_shell", { command: "ls" }],
-      lsdir: ["ctx_shell", { command: "ls workspace/sandbox/session" }],
-      windir: ["ctx_shell", { command: "dir C:\\dev\\workspace\\utility\\workspace\\sandbox\\session" }],
-      find: ["ctx_shell", { command: "find session -maxdepth 1" }],
+      lsdir: ["ctx_shell", { command: "ls " + name }],
+      windir: ["ctx_shell", { command: "dir " + win }],
+      find: ["ctx_shell", { command: "find " + name + " -maxdepth 1" }],
       cwd: ["ctx_shell", { command: "ls", cwd: dir }],
     };
     for (const [k, [tool, args]] of Object.entries(cases)) {
