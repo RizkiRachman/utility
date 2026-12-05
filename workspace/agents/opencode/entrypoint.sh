@@ -15,10 +15,11 @@ mkdir -p /tmp/opencode/uploads 2>/dev/null || true
 # the archive dir. Idempotent: existing files are never overwritten.
 # -----------------------------------------------------------------------------
 SESSION_DIR="${OPENCODE_SESSION_DIR:-/home/node/workspace/session}"
-# Single-writer envelope: hook, controller and isolation guard must resolve
-# the same contract. Export both forms; WORKFLOW_SESSION_DIR has precedence.
-export WORKFLOW_SESSION_DIR="$SESSION_DIR"
-export WORKFLOW_SESSION_ROOT="$(dirname "$SESSION_DIR")"
+# Per-session envelopes live at <root>/<parent_id>/<child_id>. Export only the
+# root: WORKFLOW_SESSION_DIR would short-circuit that layout to one shared
+# contract and defeat session isolation. The root is the sandbox's session/
+# directory from the ./workspace/sandbox:/home/node/workspace volume.
+export WORKFLOW_SESSION_ROOT="$SESSION_DIR"
 # Seeding is best-effort (M6): an unwritable session dir must warn and skip,
 # not crash-loop the container under set -eu. Healing is per-item (L6): a
 # pre-existing contract.json does not imply archive/ or state.md exist, so

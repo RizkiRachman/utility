@@ -105,6 +105,11 @@ if command -v node >/dev/null 2>&1; then
       tac: ["ctx_shell", { command: "tac " + dir + "/contract" + ".json" }],
       b64: ["ctx_shell", { command: "base64 " + dir + "/contract" + ".json" }],
       zcat: ["ctx_shell", { command: "zcat " + dir + "/state.md" }],
+      barels: ["ctx_shell", { command: "ls" }],
+      lsdir: ["ctx_shell", { command: "ls workspace/sandbox/session" }],
+      windir: ["ctx_shell", { command: "dir C:\\dev\\workspace\\utility\\workspace\\sandbox\\session" }],
+      find: ["ctx_shell", { command: "find session -maxdepth 1" }],
+      cwd: ["ctx_shell", { command: "ls", cwd: dir }],
     };
     for (const [k, [tool, args]] of Object.entries(cases)) {
       try { await m.guardTool(dir, tool, args); process.stdout.write(k + "=ALLOW\n"); }
@@ -117,6 +122,11 @@ if command -v node >/dev/null 2>&1; then
   ok "tac read denied" "$(printf '%s\n' "$real" | sed -n 's/^tac=//p')" "DENY"
   ok "base64 read denied" "$(printf '%s\n' "$real" | sed -n 's/^b64=//p')" "DENY"
   ok "zcat read denied" "$(printf '%s\n' "$real" | sed -n 's/^zcat=//p')" "DENY"
+  ok "bare ls allowed" "$(printf '%s\n' "$real" | sed -n 's/^barels=//p')" "ALLOW"
+  ok "ls session dir denied" "$(printf '%s\n' "$real" | sed -n 's/^lsdir=//p')" "DENY"
+  ok "windows dir denied" "$(printf '%s\n' "$real" | sed -n 's/^windir=//p')" "DENY"
+  ok "find session denied" "$(printf '%s\n' "$real" | sed -n 's/^find=//p')" "DENY"
+  ok "shell cwd in envelope denied" "$(printf '%s\n' "$real" | sed -n 's/^cwd=//p')" "DENY"
 else
   echo "SKIP runtime redaction/denial checks (node unavailable)"
 fi
