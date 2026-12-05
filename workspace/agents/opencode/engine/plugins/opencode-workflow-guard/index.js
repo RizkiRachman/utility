@@ -52,6 +52,37 @@ const v2 = {
         });
       } catch { /* hooks remain armed; tool unavailable on this host */ }
     }
+
+    // Option 1: a call-only custom tool that returns the current session
+    // identity on demand. No per-turn context bloat, preserves the prompt
+    // cache, and does not depend on the user to supply a session id. Its own
+    // transform keeps it un-namespaced as `get_session_id`.
+    if (typeof ctx.tool.transform === "function") {
+      try {
+        await ctx.tool.transform((editor) => {
+          if (typeof editor.add !== "function") return;
+          editor.add({
+            name: "get_session_id",
+            description: "Return the current session identity (sessionID, messageID, agent, directory, worktree) so an agent can bootstrap the workflow envelope without asking the user. Call only when needed.",
+            input: { type: "object", properties: {}, additionalProperties: false },
+            async execute(_input, context) {
+              const c = context || {};
+              if (!c.sessionID) {
+                return { content: JSON.stringify({ ok: false, error: "sessionID unavailable in tool context" }) };
+              }
+              return { content: JSON.stringify({
+                ok: true,
+                sessionID: c.sessionID,
+                messageID: c.messageID ?? null,
+                agent: c.agent ?? null,
+                directory,
+                worktree: c.worktree ?? null,
+              }, null, 2) };
+            },
+          });
+        });
+      } catch { /* hooks remain armed; tool unavailable on this host */ }
+    }
   },
 };
 

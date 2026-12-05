@@ -306,7 +306,8 @@
         "recall": "read",
         "search": "read",
         "list": "read",
-        "check_index_coverage": "read"
+        "check_index_coverage": "read",
+        "get_session_id": "read"
       },
       "read_suffixes": ["status", "list", "get", "info", "stats", "health", "search", "query", "trace", "read", "glob", "tree"],
       "mutating_allowed_states": ["PLAN", "PLAN_SCORED", "EXECUTE", "EXECUTE_SCORED", "REVIEW", "REVIEW_SCORED"],
