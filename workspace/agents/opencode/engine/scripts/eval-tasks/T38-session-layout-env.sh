@@ -22,17 +22,25 @@ GUARD="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 ISO="$ENGINE/scripts/session-isolation-guard.sh"
 CTRL="$ENGINE/scripts/workflow-controller.sh"
 
-# Entrypoint: root only, no shared single-envelope override.
-ok "entrypoint exports session root" "$(has "$EP" 'export WORKFLOW_SESSION_ROOT=')" "yes"
-ok "entrypoint drops shared dir export" "$(count "$EP" 'export WORKFLOW_SESSION_DIR=')" "0"
-ok "entrypoint root is session dir" "$(has "$EP" 'export WORKFLOW_SESSION_ROOT="$SESSION_DIR"')" "yes"
-ok "entrypoint creates session dir if missing" "$(has "$EP" 'mkdir -p "$SESSION_DIR"')" "yes"
-ok "entrypoint drops shared contract seed" "$(count "$EP" 'contract.template.json')" "0"
+# Source-tree deployment config is not shipped into /opt/engine. Check it only
+# where it exists (CI/source tree); in the deployed engine those checks are N/A.
+if [ -f "$EP" ]; then
+  ok "entrypoint exports session root" "$(has "$EP" 'export WORKFLOW_SESSION_ROOT=')" "yes"
+  ok "entrypoint drops shared dir export" "$(count "$EP" 'export WORKFLOW_SESSION_DIR=')" "0"
+  ok "entrypoint root is session dir" "$(has "$EP" 'export WORKFLOW_SESSION_ROOT="$SESSION_DIR"')" "yes"
+  ok "entrypoint creates session dir if missing" "$(has "$EP" 'mkdir -p "$SESSION_DIR"')" "yes"
+  ok "entrypoint drops shared contract seed" "$(count "$EP" 'contract.template.json')" "0"
+else
+  echo "N/A: entrypoint.sh is source-only (not deployed)"
+fi
 
-# Compose: sandbox mount for the agent container, docker group_add enabled.
-ok "opencode volume is sandbox root" "$(has "$COMPOSE" './workspace/sandbox:/home/node/workspace')" "yes"
-ok "group_add docker gid" "$(has "$COMPOSE" '${DOCKER_GID:-101}')" "yes"
-ok "scheduler keeps repo-root mount" "$(grep -A3 'working_dir: /home/node/workspace/engine' "$COMPOSE" | grep -c '.:/home/node/workspace')" "2"
+if [ -f "$COMPOSE" ]; then
+  ok "opencode volume is sandbox root" "$(has "$COMPOSE" './workspace/sandbox:/home/node/workspace')" "yes"
+  ok "group_add docker gid" "$(has "$COMPOSE" '${DOCKER_GID:-101}')" "yes"
+  ok "scheduler keeps repo-root mount" "$(grep -A3 'working_dir: /home/node/workspace/engine' "$COMPOSE" | grep -c '.:/home/node/workspace')" "2"
+else
+  echo "N/A: docker-compose.example.yaml is source-only (not deployed)"
+fi
 
 # All three consumers resolve WORKFLOW_SESSION_DIR first, then root/<parent>/<child>.
 ok "guard uses explicit dir first" "$(has "$GUARD" 'process.env.WORKFLOW_SESSION_DIR')" "yes"
