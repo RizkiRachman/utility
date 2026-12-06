@@ -269,6 +269,9 @@ jobs:
       - name: Runtime identity isolation (blocking)
         working-directory: workspace/agents/opencode
         run: bash engine/scripts/eval-tasks/T39-runtime-identity-isolation.sh
+      - name: Envelope auto-bootstrap (blocking)
+        working-directory: workspace/agents/opencode
+        run: bash engine/scripts/eval-tasks/T40-envelope-autobootstrap.sh
 
   # Structural check on the PR body itself: every pull request must carry the
   # canonical sections from .github/PULL_REQUEST_TEMPLATE(.agent).md. The body
