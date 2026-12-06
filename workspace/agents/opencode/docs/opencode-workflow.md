@@ -79,3 +79,8 @@ stateDiagram-v2
         3. combined verdict: >= 70 PASS
     end note
 ```
+## Per-tab orchestration envelopes
+
+An OpenCode tab owns one orchestration envelope. The guard reads the active `sessionID` and `parentID` from the hook event or the `get_session_id` tool context and publishes them to the process environment before any policy check. Every enforcement layer then resolves the same directory: `<root>/<parent>/<tab>/`. A missing contract resolves to INIT, so a new tab can bootstrap without unlocking an existing envelope.
+
+Sibling envelopes are listable but closed. The guard rejects any path, glob or shell argument that names another tab id. The check is token based, so it needs no index of other tabs and no host-specific name. Child tabs nest under the parent id in the runtime context.

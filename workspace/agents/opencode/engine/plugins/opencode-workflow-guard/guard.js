@@ -263,6 +263,30 @@ const argTokensOf = (args) => [args.action, args.operation, args.mode]
 // The tool audit always lands beside the resolved contract.
 const sesIdOk = (id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
 
+// Runtime identity (G0). OpenCode exposes the active id on hook inputs and
+// tool contexts; every engine layer reads it from the process env. Publish
+// it once so the plugin, the controller and the isolation script resolve the
+// same per-session envelope. No operator input, no host-specific token.
+const ID_KEYS = ["sessionID", "sessionId", "session_id"];
+const PARENT_KEYS = ["parentID", "parentId", "parent_session_id"];
+function pickId(obj, keys) {
+  if (!obj || typeof obj !== "object") return null;
+  for (const k of keys) if (sesIdOk(obj[k])) return obj[k];
+  for (const bag of ["input", "context", "session", "params"]) {
+    const v = obj[bag];
+    if (v && typeof v === "object") for (const k of keys) if (sesIdOk(v[k])) return v[k];
+  }
+  return null;
+}
+export function adoptSessionIdentity(source) {
+  const id = pickId(source, ID_KEYS);
+  if (!id) return { ok: false, error: "sessionID unavailable or invalid in hook context" };
+  if (process.env.OPENCODE_SESSION_ID !== id) process.env.OPENCODE_SESSION_ID = id;
+  const parent = pickId(source, PARENT_KEYS);
+  if (parent) process.env.OPENCODE_PARENT_SESSION_ID = parent;
+  return { ok: true, sessionID: id, parentID: parent || null };
+}
+
 function resolveSessionLayout(base) {
   const layoutOf = (contract) => ({ contract, audit: join(dirname(contract), "tool-audit.jsonl") });
   const dirEnv = process.env.WORKFLOW_SESSION_DIR;
@@ -391,6 +415,29 @@ function referencesEnvelope(text, layout) {
 
 function shellReferencesEnvelope(cmd, layout) {
   return referencesEnvelope(cmd, layout);
+}
+
+// Isolation: one envelope per tab. A tab may list sibling folders but must
+// never read or scan inside them. Ids live in folder names (ses_<id>), so the
+// check needs no cross-session index and hard-codes no host. Only the own id
+// and the parent chain are allowed tokens.
+const SES_TOKEN_RE = /ses_[A-Za-z0-9_-]+/g;
+export function crossSessionRef(args, layout, includeCommand) {
+  const own = basename(dirname(layout.contract));
+  const parent = process.env.OPENCODE_PARENT_SESSION_ID || "";
+  const allowed = new Set([own, parent].filter(Boolean));
+  const texts = [];
+  const collect = (v) => {
+    if (typeof v === "string" && v) texts.push(v);
+    else if (Array.isArray(v)) for (const x of v) if (typeof x === "string" && x) texts.push(x);
+  };
+  for (const k of PATH_KEYS) collect(args?.[k]);
+  for (const k of GLOB_KEYS) collect(args?.[k]);
+  if (includeCommand) collect(args.command);
+  for (const text of texts) {
+    for (const m of text.match(SES_TOKEN_RE) || []) if (!allowed.has(m)) return m;
+  }
+  return null;
 }
 
 // Exact allowlist: a tool merely containing the token does not qualify.
@@ -576,7 +623,8 @@ export async function guardTool(directory, tool, args = {}) {
     .some((k) => referencesEnvelope(String(args[k] || ""), layout));
   if (!isSessionStatusTool(tool) &&
       (sessionArtifactTarget(base, layout, args, tool) ||
-       (isShellTool(tool) && (shellReferencesEnvelope(args.command, layout) || cwdRef)))) {
+       (isShellTool(tool) && (shellReferencesEnvelope(args.command, layout) || cwdRef)) ||
+       crossSessionRef(args, layout, isShellTool(tool)))) {
     auditDeniedSessionAccess(layout, tool, args);
     throw new PolicyError("WorkflowPolicy: session artifacts are protected; verify with workflow-guard session_status (see session/workflow-audit.jsonl)");
   }
