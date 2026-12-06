@@ -164,4 +164,21 @@ if [[ -f "$DOCKERFILE" ]]; then
     [[ $bake_ok -eq 1 ]] && echo "T33 image bake pins: 2 passed, 0 failed"
 fi
 
+# Structural pin: LEAN_CTX_DATA_DIR is volume-backed, so a build-time COPY into
+# it is masked at runtime. The entrypoint must seed the baked config into the
+# mounted dir after the mount exists, without overwriting an existing file.
+ENTRYPOINT="$ENGINE/../entrypoint.sh"
+if [[ -f "$ENTRYPOINT" ]]; then
+    if grep -q 'LEAN_CTX_DATA_DIR=' "$ENTRYPOINT" \
+    && grep -q 'if \[ ! -f "\$LEAN_CTX_DATA_DIR/config.toml" \]' "$ENTRYPOINT" \
+    && grep -q 'BAKED_LEAN_CTX_CONFIG' "$ENTRYPOINT"; then
+        pass=$((pass+1))
+        echo "T33 entrypoint config seed: 1 passed, 0 failed"
+    else
+        fail=$((fail+1))
+        echo "FAIL entrypoint config seed: must seed baked config into the volume-backed LEAN_CTX_DATA_DIR"
+        echo "T33 entrypoint config seed: 0 passed, 1 failed"
+    fi
+fi
+
 [[ "$fail" -eq 0 ]]
