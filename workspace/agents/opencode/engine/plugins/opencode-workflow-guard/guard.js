@@ -492,7 +492,7 @@ export function crossSessionRef(args, layout, includeCommand) {
 }
 
 // Exact allowlist: a tool merely containing the token does not qualify.
-const SESSION_STATUS_TOOLS = new Set(["session_status", "workflow_session_status", "workflowguard_session_status"]);
+const SESSION_STATUS_TOOLS = new Set(["session_status", "workflow_session_status", "workflowguard_session_status", "workflow-guard_workflow_session_status", "workflow_guard_workflow_session_status"]);
 const isSessionStatusTool = (tool) => SESSION_STATUS_TOOLS.has(String(tool || "").toLowerCase());
 
 // Redacted verification: counts, integrity hashes and status flags only. No
@@ -722,7 +722,7 @@ export async function guardTool(directory, tool, args = {}) {
        (isShellTool(tool) && (shellReferencesEnvelope(args.command, layout) || cwdRef)) ||
        crossSessionRef(args, layout, isShellTool(tool)))) {
     auditDeniedSessionAccess(layout, tool, args);
-    throw new PolicyError("WorkflowPolicy: session artifacts are protected; verify with workflow_session_status (or session_status); use /reload if the tool is not loaded (see session/workflow-audit.jsonl)");
+    throw new PolicyError("WorkflowPolicy: session artifacts are protected; verify with workflow_session_status (or session_status); if the tool is not loaded, run node /opt/engine/scripts/workflow-session-status.mjs via ctx_shell; use /reload for a fresh session (see session/workflow-audit.jsonl)");
   }
 
   // Shell writes to policy artifacts are denied by the central controller;

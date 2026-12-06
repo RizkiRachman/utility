@@ -8,6 +8,8 @@ ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 IDX="$ENGINE/plugins/opencode-workflow-guard/index.js"
 R="$ENGINE/rules/rules.json"
+OC="$ENGINE/../config/opencode.json"
+CLI="$ENGINE/scripts/workflow-session-status.mjs"
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
 has() { grep -qF -- "$2" "$1" && echo yes || echo no; }
@@ -21,6 +23,14 @@ ok "plugin registers session_status" "$(has "$IDX" 'name: "session_status"')" "y
 ok "status tool takes no path input" "$(has "$IDX" 'properties: {}')" "yes"
 ok "plugin uses tool.transform" "$(has "$IDX" 'ctx.tool.transform')" "yes"
 ok "transform guarded for compatibility" "$(has "$IDX" 'typeof ctx.tool.transform')" "yes"
+# OpenCode names MCP tools <server>_<tool>; the guard exemption must accept
+# both the hyphenated server name and its underscore variant, and the server
+# must expose the tool directly rather than only through Code Mode.
+ok "guard allows namespaced MCP status tool" "$(has "$G" 'workflow-guard_workflow_session_status')" "yes"
+ok "guard allows underscore server variant" "$(has "$G" 'workflow_guard_workflow_session_status')" "yes"
+WG_BLOCK=$(sed -n '/"workflow-guard": {/,/^      }/p' "$OC")
+ok "workflow-guard MCP tools direct" "$(printf '%s' "$WG_BLOCK" | grep -c '"codemode": false')" "1"
+ok "shell status fallback uses guard report" "$(has "$CLI" 'sessionStatusReport')" "yes"
 
 if command -v node >/dev/null 2>&1; then
   D=$(mktemp -d); trap 'rm -rf "$D"' EXIT

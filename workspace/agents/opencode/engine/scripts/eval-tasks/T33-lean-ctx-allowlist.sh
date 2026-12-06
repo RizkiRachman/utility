@@ -181,4 +181,17 @@ if [[ -f "$ENTRYPOINT" ]]; then
     fi
 fi
 
+# Structural pin: the shell fallback for the redacted session status must
+# delegate to the guard's own report builder so CLI, plugin and MCP tool
+# cannot drift apart.
+STATUS_CLI="$ENGINE/scripts/workflow-session-status.mjs"
+if [[ -f "$STATUS_CLI" ]] && grep -q 'sessionStatusReport' "$STATUS_CLI"; then
+    pass=$((pass+1))
+    echo "T33 session status CLI: 1 passed, 0 failed"
+else
+    fail=$((fail+1))
+    echo "FAIL session status CLI: engine/scripts/workflow-session-status.mjs must use sessionStatusReport"
+    echo "T33 session status CLI: 0 passed, 1 failed"
+fi
+
 [[ "$fail" -eq 0 ]]
