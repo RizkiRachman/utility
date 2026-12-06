@@ -26,12 +26,14 @@ engine_boot_checks() {
     [ -f "$gate" ] || continue
     name=$(basename "$gate")
     echo "[entrypoint] engine boot: doc gate $name"
-    out=$(timeout "${ENGINE_BOOT_TIMEOUT:-30}" bash "$gate" 2>&1)
-    if [ $? -eq 0 ]; then
+    # `if cmd` keeps a failing gate from aborting this sourced script under
+    # the entrypoint's `set -e`; the assignment form would exit before the
+    # detail below can be printed.
+    if out=$(timeout "${ENGINE_BOOT_TIMEOUT:-30}" bash "$gate" 2>&1); then
       echo "[entrypoint]   OK    $name"
     else
       echo "[entrypoint]   FAIL  $name" >&2
-      detail=$(printf '%s\n' "$out" | grep -E '^(FAIL|ERROR)' | head -5)
+      detail=$(printf '%s\n' "$out" | grep -E '^(FAIL|ERROR)' | head -5 || true)
       [ -n "$detail" ] || detail=$(printf '%s\n' "$out" | tail -3)
       [ -z "$detail" ] || printf '%s\n' "$detail" | sed 's/^/      /' >&2
       failed_gates="$failed_gates $name"
