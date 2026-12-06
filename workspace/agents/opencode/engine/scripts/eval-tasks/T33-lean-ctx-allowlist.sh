@@ -78,6 +78,11 @@ ok("lean-ctx entry present", "lean-ctx" in entries, True)
 ok("shell_security not off", cfg.get("shell_security") in (None, "on"), True)
 ok("no inline-script widening", cfg.get("shell_allow_inline_scripts") is not True, True)
 
+# The session envelope is not a project root; a baked allow_paths entry keeps
+# ctx_read/ctx_shell working from the session cwd without a runtime allow-path.
+ok("session envelope path allowed",
+   any("/session" in p for p in cfg.get("allow_paths", [])), True)
+
 # 3. No policy-widening entries: allow / allow-path / settings must stay
 #    unreachable through the baked list (lean-ctx's own subcommand gate is
 #    the enforcing mechanism; this pins that the list never restates or

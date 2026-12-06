@@ -482,6 +482,7 @@ The Dockerfile installs apt/pip/npm/git packages from the store mounted as the `
 |---------|-------|-----|
 | Container crash-loops at boot | `OPENCODE_API_KEY` missing while `OPENCODE_AUTH_REQUIRED=true`; entrypoint exits 1 | Export a real key before `up`; or set `OPENCODE_AUTH_REQUIRED=false` for keyless testing |
 | `MCP FAIL <name>` (executable `<bin>` not found) at boot | The server's `command` in `config/opencode.json` points at a binary not installed in the image | Fix the command or add the package to the Dockerfile. All four built-in servers (lean-ctx, context7, fetch, codebase-memory-mcp) exit 1 by default (`MCP_CHECK_BUILTIN_STRICT=true`); non-built-in servers only warn unless `MCP_CHECK_STRICT=true` |
+| `workflow_session_status` missing from tools after an upgrade | The fallback MCP server was registered after the session started | Run `/reload` in the TUI (or restart the service); config changes otherwise apply live |
 | `skills manifest count N != M skill dirs` at boot | `engine/skills.json` was baked from a different skill set than the one shipped in `/opt/engine/skills` | Regenerate it with `scripts/gen-skills-manifest.sh` and rebuild; the image build runs the generator automatically |
 | Preinstall service finishes instantly, skips everything | Store already populated; repeat runs skip anything present | Expected behavior, not a bug |
 | Wrong-architecture build failures | `pre-install/` store tarballs match `OPENCODE_ARCH` (default `arm64`) | Override `OPENCODE_ARCH` (e.g. `x64`) and re-run the preinstall service for that arch |
