@@ -20,6 +20,15 @@ const v2 = {
       appendFileSync(layout.audit,
         JSON.stringify({ ts: new Date().toISOString(), op: "guard_armed", pid: process.pid, session_id }) + "\n");
     } catch { /* best effort: hooks still arm */ }
+    // A failed tool registration must leave a trace: otherwise the guard
+    // denies with a tool name the agent cannot call and there is no log.
+    const reportToolFailure = (name, error) => {
+      try {
+        appendFileSync(layout.audit,
+          JSON.stringify({ ts: new Date().toISOString(), op: "tool_registration_failed",
+            tool: name, error: String(error?.message || error) }) + "\n");
+      } catch { /* audit unwritable: hooks stay armed */ }
+    };
     // Arm hooks first: a partial host exposing transform but not the editor
     // methods must never leave the guard silently unarmed.
     await ctx.tool.hook("execute.before", async (event) => {
@@ -64,7 +73,9 @@ const v2 = {
           }
           editor.add(tool);
         });
-      } catch { /* hooks remain armed; tool unavailable on this host */ }
+      } catch (error) {
+        reportToolFailure("session_status", error);
+      }
     }
 
     // Option 1: a call-only custom tool that returns the current session
@@ -105,7 +116,9 @@ const v2 = {
             },
           });
         });
-      } catch { /* hooks remain armed; tool unavailable on this host */ }
+      } catch (error) {
+        reportToolFailure("get_session_id", error);
+      }
     }
   },
 };

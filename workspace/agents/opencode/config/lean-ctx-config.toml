@@ -17,6 +17,15 @@
 # Keep general-purpose entries as bare command names. Agents cannot widen their
 # own policy at runtime by design, which is why this ships baked from the repo.
 #
+# --- Path jail: session envelopes sit beside the workspace clone ----------
+# Sessions run from <envelope>/ while lean-ctx binds the project root to
+# <envelope>/<workdir>. The envelope carries no project marker by design, so
+# the default `projects` scope rejects ctx_read/ctx_shell from the session cwd.
+# Allow the session tree at build time; agents cannot widen their own path
+# jail at runtime. Narrower than path_jail_scope = "home": only this subtree
+# is added, and shell_security plus every other default stay untouched.
+allow_paths = ["/home/node/workspace/session"]
+#
 # --- Baseline general commands -------------------------------------------
 # docker/ss: sandbox container and port inspection (compose stack management).
 # ast-grep: structural AST pattern search CLI (code-shape questions).
