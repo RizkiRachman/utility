@@ -27,6 +27,27 @@ fi
 export WORKFLOW_SESSION_ROOT="$SESSION_DIR"
 
 # -----------------------------------------------------------------------------
+# lean-ctx config placement
+#
+# The MCP server pins LEAN_CTX_DATA_DIR to a path backed by the opencode-data
+# volume. A config baked there at image build is shadowed by the mount, so the
+# server would run on defaults and ignore the baked shell allowlist and
+# allow_paths. Seed the config into the mounted data dir once, from the baked
+# copy under ~/.config/lean-ctx. An existing file is left alone so a user's
+# runtime `lean-ctx allow ...` extensions survive restarts.
+# -----------------------------------------------------------------------------
+LEAN_CTX_DATA_DIR="${LEAN_CTX_DATA_DIR:-/home/node/.local/share/opencode/lean-ctx}"
+BAKED_LEAN_CTX_CONFIG="/home/node/.config/lean-ctx/config.toml"
+if [ ! -f "$LEAN_CTX_DATA_DIR/config.toml" ] && [ -f "$BAKED_LEAN_CTX_CONFIG" ]; then
+  mkdir -p "$LEAN_CTX_DATA_DIR" 2>/dev/null || true
+  if cp "$BAKED_LEAN_CTX_CONFIG" "$LEAN_CTX_DATA_DIR/config.toml" 2>/dev/null; then
+    echo "[entrypoint] lean-ctx config seeded into $LEAN_CTX_DATA_DIR"
+  else
+    echo "[entrypoint] WARN: could not seed lean-ctx config; agent sessions may run on defaults" >&2
+  fi
+fi
+
+# -----------------------------------------------------------------------------
 # OpenCode authentication
 # -----------------------------------------------------------------------------
 
