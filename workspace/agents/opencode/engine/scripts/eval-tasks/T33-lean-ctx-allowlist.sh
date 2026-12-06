@@ -194,4 +194,21 @@ else
     echo "T33 session status CLI: 0 passed, 1 failed"
 fi
 
+# The CLI must fail closed: an empty envelope is never a healthy status, and
+# the guard must fall back to the newest envelope under WORKFLOW_SESSION_ROOT
+# when cwd discovery fails. Fail-closed tokens only: the CLI delegation and
+# the tool names are pinned above and stay there.
+GUARD_JS="$ENGINE/plugins/opencode-workflow-guard/guard.js"
+for pin in 'process.exit(1)' 'Refusing to report an empty envelope as healthy.'; do
+    if grep -qF -- "$pin" "$STATUS_CLI"; then pass=$((pass+1)); else
+        fail=$((fail+1)); echo "FAIL session status CLI missing pin: $pin"
+    fi
+done
+for pin in 'newestEnvelopeFromRoot' 'newestEnvelopeFromRoot(root)'; do
+    if grep -qF -- "$pin" "$GUARD_JS"; then pass=$((pass+1)); else
+        fail=$((fail+1)); echo "FAIL guard missing envelope-discovery pin: $pin"
+    fi
+done
+echo "T33 session status fail-closed pins: 4 checked"
+
 [[ "$fail" -eq 0 ]]

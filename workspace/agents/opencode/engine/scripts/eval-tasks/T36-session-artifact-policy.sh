@@ -32,6 +32,15 @@ WG_BLOCK=$(sed -n '/"workflow-guard": {/,/^      }/p' "$OC")
 ok "workflow-guard MCP tools direct" "$(printf '%s' "$WG_BLOCK" | grep -c '"codemode": false')" "1"
 ok "shell status fallback uses guard report" "$(has "$CLI" 'sessionStatusReport')" "yes"
 
+# Fail-closed pins: the CLI refuses empty envelopes and the guard gains the
+# newest-envelope WORKFLOW_SESSION_ROOT fallback.
+for pin in 'process.exit(1)' 'Refusing to report an empty envelope as healthy.'; do
+    ok "cli fail-closed pin: $pin" "$(has "$CLI" "$pin")" "yes"
+done
+for pin in 'newestEnvelopeFromRoot' 'newestEnvelopeFromRoot(root)'; do
+    ok "guard envelope pin: $pin" "$(has "$G" "$pin")" "yes"
+done
+
 if command -v node >/dev/null 2>&1; then
   D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
   cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
@@ -139,6 +148,34 @@ if command -v node >/dev/null 2>&1; then
   ok "windows dir denied" "$(printf '%s\n' "$real" | sed -n 's/^windir=//p')" "DENY"
   ok "find session denied" "$(printf '%s\n' "$real" | sed -n 's/^find=//p')" "DENY"
   ok "shell cwd in envelope denied" "$(printf '%s\n' "$real" | sed -n 's/^cwd=//p')" "DENY"
+
+  # Fail-closed CLI: an empty envelope must exit 1, print the refusal on
+  # stderr and emit no JSON on stdout. The script runs set -uo pipefail
+  # without -e, so the exit code is captured explicitly.
+  mkdir -p "$D/empty"
+  cli_rc=0
+  cli_out=$(WORKFLOW_SESSION_DIR="$D/empty" OPENCODE_SESSION_ID= OPENCODE_PARENT_SESSION_ID= node "$CLI" 2>"$D/cli.err") || cli_rc=$?
+  ok "cli empty envelope exits 1" "$cli_rc" "1"
+  ok "cli refusal on stderr" "$(grep -qF 'Refusing to report an empty envelope as healthy.' "$D/cli.err" && echo yes || echo no)" "yes"
+  ok "cli stdout empty on refusal" "$cli_out" ""
+
+  # Newest-envelope fallback: two envelopes under one WORKFLOW_SESSION_ROOT
+  # with different mtimes and a cwd outside both; the newest must win.
+  RT="$D/root"; mkdir -p "$RT/env_old" "$RT/env_new"
+  OLD_JSON="$RT/env_old/contract.json"
+  NEW_JSON="$RT/env_new/contract.json"
+  printf '{"state":"INIT"}\n' > "$OLD_JSON"
+  printf '{"state":"EXECUTE"}\n' > "$NEW_JSON"
+  find "$RT/env_old" -name contract.json -exec touch -d '@1000000000' {} +
+  find "$RT/env_new" -name contract.json -exec touch -d '@1600000000' {} +
+  touch -d '@1000000000' "$RT/env_old/state.md"
+  touch -d '@1600000000' "$RT/env_new/state.md"
+  newest=$(WORKFLOW_SESSION_ROOT="$RT" OPENCODE_SESSION_ID= OPENCODE_PARENT_SESSION_ID= WORKFLOW_SESSION_DIR= \
+    node --input-type=module -e '
+      const m = await import("file://" + process.argv[1]);
+      process.stdout.write(m.resolveSessionLayout("/nonexistent/cwd/base").contract);
+    ' "$G")
+  ok "newest envelope chosen" "$newest" "$NEW_JSON"
 else
   echo "SKIP runtime redaction/denial checks (node unavailable)"
 fi
