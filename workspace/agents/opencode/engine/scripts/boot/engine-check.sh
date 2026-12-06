@@ -15,6 +15,28 @@
 # Function body moved verbatim from entrypoint.sh (engine_boot_checks).
 
 engine_boot_checks() {
+  failures=0
+
+  # Doc hygiene runs on every boot, independent of ENGINE_BOOT_CHECK. An
+  # engine update can restore an older snapshot after the build gate ran, so
+  # the deployed docs must be revalidated at startup.
+  for gate in /opt/engine/scripts/eval-tasks/T20-doc-hygiene.sh \
+              /opt/engine/scripts/eval-tasks/T3-doc-style.sh; do
+    [ -f "$gate" ] || continue
+    name=$(basename "$gate")
+    echo "[entrypoint] engine boot: doc gate $name"
+    if timeout "${ENGINE_BOOT_TIMEOUT:-30}" bash "$gate" >/dev/null 2>&1; then
+      echo "[entrypoint]   OK    $name"
+    else
+      echo "[entrypoint]   FAIL  $name" >&2
+      failures=$((failures + 1))
+    fi
+  done
+  if [ "$failures" -gt 0 ]; then
+    echo "[entrypoint] ERROR: $failures doc gate(s) failed; refusing to start with stale docs" >&2
+    exit 1
+  fi
+
   if [ "$ENGINE_BOOT_CHECK" != "true" ]; then
     echo "[entrypoint] engine boot checks disabled"
     return 0
@@ -24,8 +46,6 @@ engine_boot_checks() {
     echo "[entrypoint] WARNING: /opt/engine not found; skipping engine boot checks" >&2
     return 0
   fi
-
-  failures=0
 
   echo "[entrypoint] engine boot: validating contract template (timeout ${ENGINE_BOOT_TIMEOUT}s)..."
   if timeout "$ENGINE_BOOT_TIMEOUT" bash /opt/engine/scripts/validate-contract.sh --file /opt/engine/contract/contract.template.json --score; then
