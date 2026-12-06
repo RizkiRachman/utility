@@ -393,7 +393,7 @@ resolve_evidence() {
       phase="${FROM%_SCORED}"
       ledger_phase_pass "$ledger" "$task_id" "$phase"
       ;;
-    manual) [[ -n "$val" && ( "$FROM" == "BLOCKED" || "$TO" == "BLOCKED" ) ]] ;;
+    manual) [[ -n "$val" && ( "$FROM" == "BLOCKED" || "$TO" == "BLOCKED" || ( "$FROM" == "COMPLETE" && "$TO" == "INIT" ) ) ]] ;;
     *)      [[ -f "$ev" ]] ;;
   esac
 }
@@ -644,8 +644,23 @@ case "$OP" in
     [[ "$STATE" != "UNKNOWN" ]] || deny "contract is invalid or does not satisfy its schema" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     FROM="$STATE"
-    # COMPLETE is terminal (F-10): no edge may leave it, including to BLOCKED.
-    [[ " $TERMINAL_STATES " != *" $FROM "* ]] || deny "state $FROM is terminal; follow-up work opens a new session" "$(wf_reason_code illegal_transition)"
+    # COMPLETE is terminal (F-10): no edge leaves it except the single audited
+    # continuation COMPLETE->INIT authorized by user override.
+    if [[ " $TERMINAL_STATES " == *" $FROM "* ]]; then
+      if [[ "$FROM" == "COMPLETE" && "$TO" == "INIT" \
+            && "$(evidence_kind "$EVIDENCE")" == "manual" \
+            && "$(jq -r '.governance.user_override // false' "$CONTRACT" 2>/dev/null)" == "true" \
+            && -f "$SESSION_DIR/learning-records.jsonl" ]]; then
+        active=$(LEARNING_LOG="$SESSION_DIR/learning-records.jsonl" bash "$SCRIPT_DIR/learning-record.sh" active 2>/dev/null) || active="[]"
+        if [[ "$(printf '%s' "$active" | jq 'length' 2>/dev/null || echo 0)" -ge 1 ]] && audit_chain_ok; then
+          allow "continuation $FROM->$TO" "ALLOW audited continuation COMPLETE->INIT"
+        else
+          deny "state $FROM is terminal; follow-up work opens a new session" "$(wf_reason_code illegal_transition)"
+        fi
+      else
+        deny "state $FROM is terminal; follow-up work opens a new session" "$(wf_reason_code illegal_transition)"
+      fi
+    fi
     policy_integrity
     phase_evidence_ok "$(evidence_kind "$EVIDENCE")" || deny "evidence kind not permitted for $FROM->$TO" "$(wf_reason_code evidence_denied)"
     resolve_evidence "$EVIDENCE" || deny "evidence $EVIDENCE does not resolve to an artifact" "$(wf_reason_code evidence_denied)"

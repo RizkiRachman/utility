@@ -559,6 +559,7 @@ export function sessionStatusReport(directory) {
     state_present: stateRaw !== null,
     state: contract?.state ?? null,
     task_id: contract?.session?.task_id ?? null,
+    continuation_count: Array.isArray(contract?.session?.continuations) ? contract.session.continuations.length : 0,
     phase: contract?.retry?.current_phase ?? null,
     retry_attempt: contract?.retry?.attempt ?? 0,
     blockers_present: /##\s*Known Blockers\s*\n\s*(?!None\b)\S/m.test(stateRaw || ""),

@@ -4,7 +4,7 @@
 
 **Contract-driven state machine orchestration engine for AI agent workflows.**
 
-State machine: `INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE`
+State machine: `INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE` (one audited continuation edge: `COMPLETE → INIT` via `scripts/continue-session.sh`)
 
 Single source of truth for all AI agents. Reference skills and usage guides for depth. This file is `instructions[0]` - loaded by every agent at session start.
 
@@ -55,7 +55,8 @@ INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVI
 | EXECUTE_SCORED → REVIEW | Code review | Score meets `require_score` |
 | REVIEW → REVIEW_SCORED | Review done | Always |
 | REVIEW_SCORED → COMPLETE | All gates pass | Score meets `require_score` |
-| Any → BLOCKED | Escalation | Score below `score_lt` or retries exhausted |
+| Any except COMPLETE → BLOCKED | Escalation | Score below `score_lt` or retries exhausted |
+| COMPLETE → INIT | Audited continuation | `continue-session.sh`: user override, manual evidence, verified learning record, intact audit chain |
 
 ### Scoring Pipeline (Three-Tier)
 
@@ -65,9 +66,9 @@ INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVI
 4. **Scores Ledger**: each scoring run appends a JSONL line (timestamp, phase, combined, verdict) to scores.jsonl beside the contract (auto-score.sh --phase).
 5. **Persist the ledger (MANDATORY)** - after every delegation and scoring, run:
    `lean-ctx ctx_shell /opt/engine/scripts/auto-score.sh --file session/contract.json --rules /opt/engine/rules/rules.json --phase <PHASE>`
-   This appends one JSONL line (timestamp, phase, combined, verdict, task, agent, model, commit) to `session/scores.jsonl`. A scoring phase with no ledger line is **not complete**; `scripts/state-guard.sh` warns when the ledger is absent past `PLAN_SCORED`.
+   This appends one JSONL line (timestamp, phase, combined, verdict, task, agent, model, commit) to `session/scores.jsonl`. A scoring phase with no ledger line is **not complete**; `/opt/engine/scripts/state-guard.sh` warns when the ledger is absent past `PLAN_SCORED`.
 6. **Judge coverage (MANDATORY)** - before REVIEW and COMPLETE, run `lean-ctx ctx_shell /opt/engine/scripts/judge-coverage.sh session/scores.jsonl`; record the result under `governance.judge_coverage`. `coverage_pct = 0` means no phase had independent judge evidence - report it explicitly and never present a `tier1_only` score as judge-backed.
-7. **Typed failure loop** - on a RETRY verdict, run `scripts/failure-loop.sh --type CLASS --attempt N --max M --hash H --last-hash LH` (classes: compile, convention, malformed, model-drift, security, test, review, gate, timeout/flaky). It returns one strategy mechanically: RETRY_WITH_GUIDANCE (0), CHANGE_APPROACH (2), ESCALATE (3), BLOCKED (4). Never re-run an identical attempt hash. The verdict corpus `scripts/eval-tasks/T4-score-calibration.sh` checks boundary scores and false-PASS/false-BLOCK drift; `scripts/eval-tasks/T9-judge-agreement.sh` checks verdict aggregation and jitter stability on a labeled fixture corpus; it does not measure agreement between real model judges (see `doc/efficiency-limits.md`).
+7. **Typed failure loop** - on a RETRY verdict, run `/opt/engine/scripts/failure-loop.sh --type CLASS --attempt N --max M --hash H --last-hash LH` (classes: compile, convention, malformed, model-drift, security, test, review, gate, timeout/flaky). It returns one strategy mechanically: RETRY_WITH_GUIDANCE (0), CHANGE_APPROACH (2), ESCALATE (3), BLOCKED (4). Never re-run an identical attempt hash. The verdict corpus `/opt/engine/scripts/eval-tasks/T4-score-calibration.sh` checks boundary scores and false-PASS/false-BLOCK drift; `/opt/engine/scripts/eval-tasks/T9-judge-agreement.sh` checks verdict aggregation and jitter stability on a labeled fixture corpus; it does not measure agreement between real model judges (see `/opt/engine/doc/efficiency-limits.md`).
 
 
 **Tier 1 checks** (start at 100, deduct per violation):
@@ -142,7 +143,7 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 
 > Full agent instruction files at `/opt/engine/agents/` (symlinked into the OpenCode config dir). Each file defines role, MCPs, skills, and post-flight protocol. Repo/code agents list codebase-memory-mcp among their Key MCPs for advisory graph queries; ctx_impact stays the mandatory pre-edit gate everywhere.
 >
-<!-- SINGLE SOURCE OF TRUTH for model IDs: engine/models.json. Mirrors must match; enforced by scripts/check-model-config-drift.sh -->
+<!-- SINGLE SOURCE OF TRUTH for model IDs: engine/models.json. Mirrors must match; enforced by /opt/engine/scripts/check-model-config-drift.sh -->
 > **Model tiers**: `executor` = `sumopod/glm-5.3-flash` (build/plan tier - developer, fixer, system-analyst); `default` = `sumopod/glm-5.3-flash` (all other agents); `light` = `sumopod/hy4-flash` (explorer, librarian, explore subagent - fast lookup loops; also the executor fallback); reviewers (`quality-analyst`, `security-engineer`, `software-architect`) and the tier-2 judge pinned to `sumopod/hy4-flash`. Reviewers never share the executor's model - this is the basis of **cross-model review**; if a reviewer falls back onto the executor model, set `governance.cross_model_degraded=true` and cap the verdict at RETRY.
 
 ### Orchestrator
@@ -323,7 +324,7 @@ Rules:
 
 ### Phase Telemetry
 
-Measure efficiency instead of asserting it. Before each phase run `scripts/phase-telemetry.sh start --phase NAME` (it prints a `run_id`); after the phase run `scripts/phase-telemetry.sh stop --run-id ID --tokens-in N --tokens-out N --verdict V` (token figures are caller-supplied estimates, not provider measurements). `scripts/phase-telemetry.sh report` aggregates wall-clock and token totals by phase and task class from completed runs only; `active` lists open runs. Record the summary under `metrics.phase_durations` before COMPLETE. Malformed ledger rows and orphaned starts never count as completed work. `scripts/phase-telemetry.sh coverage --class C --task ID` checks that every phase required by the task class has a completed start/stop pair and exits nonzero when one is missing. Learning reuse is tracked with `scripts/learning-record.sh hit --key K --source-task T` and summarized by `impact`. See `doc/efficiency-limits.md` for what is enforced locally versus what needs production data: token counts are caller-supplied, telemetry calls are instruction-driven, judge agreement is aggregation-level, and no production dataset proves lighter classes are cheaper.
+Measure efficiency instead of asserting it. Before each phase run `/opt/engine/scripts/phase-telemetry.sh start --phase NAME` (it prints a `run_id`); after the phase run `/opt/engine/scripts/phase-telemetry.sh stop --run-id ID --tokens-in N --tokens-out N --verdict V` (token figures are caller-supplied estimates, not provider measurements). `/opt/engine/scripts/phase-telemetry.sh report` aggregates wall-clock and token totals by phase and task class from completed runs only; `active` lists open runs. Record the summary under `metrics.phase_durations` before COMPLETE. Malformed ledger rows and orphaned starts never count as completed work. `/opt/engine/scripts/phase-telemetry.sh coverage --class C --task ID` checks that every phase required by the task class has a completed start/stop pair and exits nonzero when one is missing. Learning reuse is tracked with `/opt/engine/scripts/learning-record.sh hit --key K --source-task T` and summarized by `impact`. See `/opt/engine/doc/efficiency-limits.md` for what is enforced locally versus what needs production data: token counts are caller-supplied, telemetry calls are instruction-driven, judge agreement is aggregation-level, and no production dataset proves lighter classes are cheaper.
 
 
 
@@ -363,14 +364,14 @@ Run this ladder in order before writing ANY code:
 
 ### Shared Protocol (binding on every agent)
 
-Every agent instruction file carries a short pointer to `engine/shared/protocol.md`. Read that file at session start: it holds the canonical envelope-recall syntax, access policy, persistence rules, and post-flight steps. `scripts/prompt-budget.sh` measures character duplication across `engine/agents/*.md` and fails when it exceeds `PROMPT_DUP_MAX` (default 20%) or any agent lacks the pointer. Expanding a repeated block inline instead of referencing the shared protocol is a budget violation.
+Every agent instruction file carries a short pointer to `engine/shared/protocol.md`. Read that file at session start: it holds the canonical envelope-recall syntax, access policy, persistence rules, and post-flight steps. `/opt/engine/scripts/prompt-budget.sh` measures character duplication across `engine/agents/*.md` and fails when it exceeds `PROMPT_DUP_MAX` (default 20%) or any agent lacks the pointer. Expanding a repeated block inline instead of referencing the shared protocol is a budget violation.
 
 ### Session Start: Memory Bootstrap (MANDATORY before any work)
 
 Every agent runs this step at session start, before Context Load, planning, or edits. Recall is an MCP tool call, **never** a shell command (`lean-ctx knowledge` shell calls are policy-blocked for agents).
 
 1. **Load the orchestration envelope**: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"`.
-   - Empty → create fresh from `contract/contract.template.json`, set `state=INIT`.
+   - Empty → create fresh from `/opt/engine/contract/contract.template.json`, set `state=INIT`.
    - Found → resume from `state`, `retry.issues[]`, `decisions`, `governance`.
 2. **Recall prior lessons**: `ctx_knowledge recall --query "lessons" --mode semantic`.
    - On hits, copy the relevant ones into `governance.current_guidance`; dedupe against `lessons_learned[]`.
@@ -379,7 +380,7 @@ Every agent runs this step at session start, before Context Load, planning, or e
    ```json
    "memory_bootstrap": { "at": "<ISO-8601>", "contract_recalled": true, "lessons_found": 0 }
    ```
-4. **No delegation or edits without this receipt.** `scripts/state-guard.sh` emits a visible WARN when it is absent in any state past `INIT`.
+4. **No delegation or edits without this receipt.** `/opt/engine/scripts/state-guard.sh` emits a visible WARN when it is absent in any state past `INIT`.
 
 Why: knowledge writes are cheap and frequent; without a mandatory recall step they are never consumed, so the Learn layer degrades into write-only logging.
 
@@ -396,11 +397,11 @@ This is the T3 ceremony. T2 tasks run the verify loop and the humanizer gate; T1
   - **Context gate**: @developer loads project standards via `/skill context-standards` before edits when the target project defines `context/` files; @quality-analyst verifies compliance during review.
 6. **Review phase** - Delegate to @quality-analyst (5-axis) AND @security-engineer (security) on the **reviewer model**, independent from the executor. Conflicting verdicts → BLOCKED, arbitrated by @council. UI diffs get the impeccable design-lens (slop detector) inside the readability axis.
 7. **Process gate** - @scrum-master audits transitions, enforces gates, and owns the Definition of Done before COMPLETE. Unblocks BLOCKED sessions.
-**Parallel merge transaction** - when `scope.parallel_eligible` is true, each developer owns a file-disjoint shard. Build a manifest (`[{name, dir, files:[relative paths]}]`) and run `scripts/merge-shards.sh --manifest FILE --target DIR --report FILE`. It aborts before touching any target file on duplicate paths, absolute/`..` paths, missing shard dirs, or missing sources, and rolls back already-applied files if a copy fails. Use `--dry-run` to preview. Two agents touching the same file means conflict: re-delegate serially rather than merging. The merge is crash-safe: files are staged and applied by atomic rename under a persistent journal; an `EXIT`/`INT`/`TERM` trap rolls back applied files, and `merge-shards.sh --recover --target DIR` restores after an abrupt termination.
+**Parallel merge transaction** - when `scope.parallel_eligible` is true, each developer owns a file-disjoint shard. Build a manifest (`[{name, dir, files:[relative paths]}]`) and run `/opt/engine/scripts/merge-shards.sh --manifest FILE --target DIR --report FILE`. It aborts before touching any target file on duplicate paths, absolute/`..` paths, missing shard dirs, or missing sources, and rolls back already-applied files if a copy fails. Use `--dry-run` to preview. Two agents touching the same file means conflict: re-delegate serially rather than merging. The merge is crash-safe: files are staged and applied by atomic rename under a persistent journal; an `EXIT`/`INT`/`TERM` trap rolls back applied files, and `merge-shards.sh --recover --target DIR` restores after an abrupt termination.
 
-**BLOCKED SLA** - `transition.sh` stamps `retry.blocked_at` and appends an `escalation_trace` entry on entry to BLOCKED, and clears the clock on a user-override exit. `scripts/blocked-sla.sh check` reports `within_sla` or `sla_breached` (exit 1) against `rules.json -> state_machine.blocked_ttl_hours` (default 24h); `scripts/blocked-sla.sh sweep --dir PATH` checks every `contract.json` under a directory for health/cron use. A breached SLA requires escalation to the user and @scrum-master before any retry. The check is advisory and operator-driven: no scheduler invokes the sweep automatically, so a session that is never checked can exceed the TTL silently.
+**BLOCKED SLA** - `transition.sh` stamps `retry.blocked_at` and appends an `escalation_trace` entry on entry to BLOCKED, and clears the clock on a user-override exit. `/opt/engine/scripts/blocked-sla.sh check` reports `within_sla` or `sla_breached` (exit 1) against `rules.json -> state_machine.blocked_ttl_hours` (default 24h); `/opt/engine/scripts/blocked-sla.sh sweep --dir PATH` checks every `contract.json` under a directory for health/cron use. A breached SLA requires escalation to the user and @scrum-master before any retry. The check is advisory and operator-driven: no scheduler invokes the sweep automatically, so a session that is never checked can exceed the TTL silently.
 
-8. **Verify loop** - Run build commands, check conventions. Executors and fixers run `scripts/loop-validate.sh` as the inline done-gate before REVIEW.
+8. **Verify loop** - Run build commands, check conventions. Executors and fixers run `/opt/engine/scripts/loop-validate.sh` as the inline done-gate before REVIEW.
 9. **Ship** - COMPLETE gate: `lean-ctx ctx_shell /opt/engine/scripts/verify-knowledge.sh --all || STOP` - Resolve issues, confirm deploy safety, run post-flight protocol; @learner captures lessons.
 10. **Humanizer gate** - run `/skill humanizer` over all user-facing outputs shipped this session (READMEs, docs, PR descriptions, changelogs, release notes) before declaring COMPLETE. Docs that still carry AI patterns (em dashes, rule-of-three, promotional tone) are not done. Mandatory for user-facing text outputs; internal state files (session/state.md, contract JSON, code comments) are exempt.
 
@@ -423,7 +424,7 @@ Use **Doubt-Driven Development (DDD)** when uncertain: spawn a fresh-context adv
 
 ### Guard Plugin Registration
 
-Verify with `scripts/check-plugin-registration.sh`: the guard plugin path must be present in the live OpenCode config, and `guard.js`, `index.js`, and `package.json` must exist and parse. Agents never edit `~/.config/opencode/opencode.json` directly; config changes go through the normal sync and restart path. A `not_registered` result means the hooks are inert and every controller gate is advisory until the config is synced. The check is configuration-level: it proves the path and file integrity, not that a running OpenCode process loaded the hook or that tool events reach the controller.
+Verify with `/opt/engine/scripts/check-plugin-registration.sh`: the guard plugin path must be present in the live OpenCode config, and `guard.js`, `index.js`, and `package.json` must exist and parse. Agents never edit `~/.config/opencode/opencode.json` directly; config changes go through the normal sync and restart path. A `not_registered` result means the hooks are inert and every controller gate is advisory until the config is synced. The check is configuration-level: it proves the path and file integrity, not that a running OpenCode process loaded the hook or that tool events reach the controller.
 
 ### Before Commit (Post-Flight Protocol)
 
@@ -436,7 +437,7 @@ Exceptions: docs-only changes skip impact, change-detect, and re-index steps. Co
 
 ### Save Session Protocol
 
-When the user says "save session" or a phase completes, run the full 8-step Post-Flight protocol; the canonical procedure lives in [doc/workflow/05-operations.md](doc/workflow/05-operations.md) (section E1, Save Session Protocol). Partial saves lose audit trail, break resumption, or leave stale indexes. Save to ALL systems every time.
+When the user says "save session" or a phase completes, run the full 8-step Post-Flight protocol; the canonical procedure lives in [doc/workflow/05-operations.md](/opt/engine/doc/workflow/05-operations.md) (section E1, Save Session Protocol). Partial saves lose audit trail, break resumption, or leave stale indexes. Save to ALL systems every time.
 
 > **LOCAL-ONLY:** `session/`, `.session/` and everything inside them are runtime state - NEVER `git add`, commit, or push them (gitignored; history grows unbounded). Archive historical state logs to `.session/` instead.
 
@@ -456,15 +457,15 @@ lean-ctx ctx_session save
 
 ### Context Provenance
 
-When context is retrieved for a task, record it with `scripts/context-provenance.sh record --source PATH --status verified|observed-once|unverified --tool NAME`. Capture is agent-invoked by design; no automatic retrieval hook exists. Each record ties the source path to the resolved commit, retrieval timestamp, and evidence status. Run `validate --source PATH` before citing a snippet as verified, and `report` to audit coverage and stale sources. Authority per field: `contract.json` is active task state; Lean-ctx holds derived memory; `state.md` is the append-only audit summary; source files and tests are implementation truth.
+When context is retrieved for a task, record it with `/opt/engine/scripts/context-provenance.sh record --source PATH --status verified|observed-once|unverified --tool NAME`. Capture is agent-invoked by design; no automatic retrieval hook exists. Each record ties the source path to the resolved commit, retrieval timestamp, and evidence status. Run `validate --source PATH` before citing a snippet as verified, and `report` to audit coverage and stale sources. Authority per field: `contract.json` is active task state; Lean-ctx holds derived memory; `state.md` is the append-only audit summary; source files and tests are implementation truth.
 
 ### Learning Records (evidence + decay)
 
-Persist durable lessons with `scripts/learning-record.sh write --key K --claim TEXT --evidence CSV --verified-by NAME --ttl-days N --source-task T`. Evidence uses `file:`, `test:`, `pr:`, `commit:`, or `review:` prefixes; file and test references must resolve, unknown kinds are rejected, and a stable `key` updates an existing record instead of appending a duplicate. Records carry a verifying agent and an `expires_at` TTL; write failures exit nonzero. Before a new session assembles `governance.current_guidance`, run `scripts/learning-record.sh active` to keep only verified, unexpired records; `scripts/learning-record.sh audit` reports total/verified/expired/unverified counts. Unverified or stale lessons are excluded from guidance.
+Persist durable lessons with `/opt/engine/scripts/learning-record.sh write --key K --claim TEXT --evidence CSV --verified-by NAME --ttl-days N --source-task T`. Evidence uses `file:`, `test:`, `pr:`, `commit:`, or `review:` prefixes; file and test references must resolve, unknown kinds are rejected, and a stable `key` updates an existing record instead of appending a duplicate. Records carry a verifying agent and an `expires_at` TTL; write failures exit nonzero. Before a new session assembles `governance.current_guidance`, run `/opt/engine/scripts/learning-record.sh active` to keep only verified, unexpired records; `/opt/engine/scripts/learning-record.sh audit` reports total/verified/expired/unverified counts. Unverified or stale lessons are excluded from guidance.
 
 ### Session Lifecycle Protocol
 
-Every orchestration session gets an isolated, self-contained envelope directory resolved from the OpenCode session identity - there is no shared or anonymous `session/` directory. `scripts/session-isolation-guard.sh` is the only scaffolding path.
+Every orchestration session gets an isolated, self-contained envelope directory resolved from the OpenCode session identity - there is no shared or anonymous `session/` directory. `/opt/engine/scripts/session-isolation-guard.sh` is the only scaffolding path.
 > **LOCAL-ONLY:** `session/`, `.session/` and everything inside them are runtime state - NEVER `git add`, commit, or push them (gitignored; history grows unbounded). Archive historical state logs to `.session/` instead.
 
 
@@ -540,20 +541,20 @@ See [orchestration-template skill](/opt/engine/skills/orchestration-template/SKI
 
 ### Controller guards (C3/C4/C5)
 
-- **Loop guard (C3)**: `workflow-controller.sh pre_delegation` calls `scripts/loop-guard.sh` automatically before every delegated agent call, bounded by `enforcement.loop_guard.max_loop_iterations`; exit 2 means changed approach required and exit 3 means state=BLOCKED. The orchestrator also runs the guard explicitly after every *_SCORED verdict.
-- **Checkpoint (C4)**: the orchestrator runs `scripts/checkpoint.sh --contract session/contract.json` before every delegation; warn (exit 1) runs the Save Session Protocol immediately; critical (exit 2) persists and hands off to a fresh session that resumes from session/contract.json alone.
-- **Memory policy (C5)**: every ctx_knowledge write passes `scripts/knowledge-gate.sh write --category C --key K --source-task T --tag verified|observed-once|dead_end --rationale R` first; exit 0 proceeds with remember; exit 2 updates the existing entry instead of inserting; exit 3 compacts the category first (archive oldest). Contamination rule: tag=dead_end entries are excluded from governance.current_guidance assembly.
+- **Loop guard (C3)**: `workflow-controller.sh pre_delegation` calls `/opt/engine/scripts/loop-guard.sh` automatically before every delegated agent call, bounded by `enforcement.loop_guard.max_loop_iterations`; exit 2 means changed approach required and exit 3 means state=BLOCKED. The orchestrator also runs the guard explicitly after every *_SCORED verdict.
+- **Checkpoint (C4)**: the orchestrator runs `/opt/engine/scripts/checkpoint.sh --contract session/contract.json` before every delegation; warn (exit 1) runs the Save Session Protocol immediately; critical (exit 2) persists and hands off to a fresh session that resumes from session/contract.json alone.
+- **Memory policy (C5)**: every ctx_knowledge write passes `/opt/engine/scripts/knowledge-gate.sh write --category C --key K --source-task T --tag verified|observed-once|dead_end --rationale R` first; exit 0 proceeds with remember; exit 2 updates the existing entry instead of inserting; exit 3 compacts the category first (archive oldest). Contamination rule: tag=dead_end entries are excluded from governance.current_guidance assembly.
 
 ### Central WorkflowPolicy Controller (C6)
 
-State mutation is centralized: **only** `scripts/transition.sh --to STATE --agent NAME --evidence ID` may change `contract.state`. It takes the shared exclusive directory lock for the contract, validates the edge through `scripts/workflow-controller.sh` (reusing `state-guard.sh --to`), calls `pre_completion` on the COMPLETE edge, writes atomically, and emits immutable `pre_transition`/`post_transition` events to `session/workflow-audit.jsonl`.
+State mutation is centralized: **only** `/opt/engine/scripts/transition.sh --to STATE --agent NAME --evidence ID` may change `contract.state`. It takes the shared exclusive directory lock for the contract, validates the edge through `/opt/engine/scripts/workflow-controller.sh` (reusing `state-guard.sh --to`), calls `pre_completion` on the COMPLETE edge, writes atomically, and emits immutable `pre_transition`/`post_transition` events to `session/workflow-audit.jsonl`.
 
 Controller operations (each appends a fail-closed audit event):
 - `pre_tool_action` / `post_tool_action` - called before/after `edit`, `write`, `patch`. A target is required; writes to `contract.json`, `scores.jsonl`, workflow/tool audit logs, `loop-state.json`, `.env*`, `opencode.json`, and `.session/` are denied.
 - `pre_delegation` / `post_delegation` - `task`/`subagent` hooks route here with a required agent identity; state-guard checks the agent is permitted.
 - `pre_transition` / `post_transition` - legal edge, explicit agent identity, and evidence whose kind is permitted for the edge (`rules.json -> enforcement.phase_evidence`): scored edges require `ledger:PASS` matching the latest score row for the current task and source phase, meeting the transition's `require_score`; exits from BLOCKED require `manual:` with `governance.user_override=true`. `FROM` is resolved before evidence so manual BLOCKED exits work.
 - `pre_completion` - requires the scores ledger, memory-bootstrap receipt, judge-backed REVIEW evidence, judge coverage, and a verified learning record. For PLAN/EXECUTE/REVIEW, the latest current-task ledger row must be PASS and meet that phase's `require_score`; REVIEW must also be judge-backed. Malformed ledger rows are skipped, never trusted.
-- Controller entry validates the contract schema against `contract/contract.schema.json`: parseable JSON, top-level plus nested required keys, the declared top-level type of each required property, and the enum and pattern constraints the schema declares (absent values are skipped); a missing or unparseable schema fails closed. Formats and numeric ranges are unchecked (see `doc/efficiency-limits.md`). A structurally incomplete contract with a valid `state` is treated as UNKNOWN and denies all operations.
+- Controller entry validates the contract schema against `/opt/engine/contract/contract.schema.json`: parseable JSON, top-level plus nested required keys, the declared top-level type of each required property, and the enum and pattern constraints the schema declares (absent values are skipped); a missing or unparseable schema fails closed. Formats and numeric ranges are unchecked (see `/opt/engine/doc/efficiency-limits.md`). A structurally incomplete contract with a valid `state` is treated as UNKNOWN and denies all operations.
 
 A live session (`state.md` present) with no contract fails closed. `pre_shell` / `post_shell` audit every shell command and deny write operators (`>`, `>>`, `mv`, `cp`, `tee`, `sed -i`, `jq`, `rm`, `chmod`, `chown`) against `rules.json -> enforcement.shell_policy.protected_patterns` (`contract.json`, `.env`, `opencode.json`, `.session/`, workflow/tool audit logs, `scores.jsonl`, `loop-state.json` plus configured additions). Never modify workflow evidence or `contract.state` outside the sanctioned scripts.
 
@@ -609,7 +610,7 @@ Every tool call is one full LLM inference round-trip. The rules below are mandat
   - **T3 Full** (security-sensitive, ambiguous scope, multi-service, or user-requested audit): analyst → developer → review with all gates.
 6. **Verdict rule** - mechanical decisions (score pass/fail, routing choice, risk class): single-shot, no-tools inference on the cheapest capable model. Never a tool-loop turn.
 
-7. **lean-ctx fluency rule** - follow usage/lean-ctx.md §13 (Field Guide): descend the discovery→zoom→edit ladder, use `diff`-mode re-reads, verify exit status alongside compressed output, recover archives with `ctx_expand` - and never edit from compressed views.
+7. **lean-ctx fluency rule** - follow /opt/engine/usage/lean-ctx.md §13 (Field Guide): descend the discovery→zoom→edit ladder, use `diff`-mode re-reads, verify exit status alongside compressed output, recover archives with `ctx_expand` - and never edit from compressed views.
 
 8. **Exact-edit rule** - for multi-file or exact-text edits, write a JSON spec and run `python3 /opt/engine/scripts/apply-patch.py spec.json --dry-run --diff` first, then again without `--dry-run`. Never build files with printf/sed chains (`@X@`/`@Y@` placeholders, GNU sed `\050` backrefs, `>` vs `>>` truncation, trailing `,,`, 8KB printf splits). The spec is JSON, so no shell interpolation touches replacement text; all files are validated before any write, and writes are atomic.
 

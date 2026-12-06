@@ -2,7 +2,7 @@
 
 # State Machine and Gate Reference
 
-> Source: `rules/rules.json` v0.8.0.
+> Source: `/opt/engine/rules/rules.json` v0.8.0.
 
 ## 1. States
 
@@ -20,10 +20,11 @@
 | `REVIEW` to `REVIEW_SCORED` | Review done | default |
 | `REVIEW_SCORED` to `COMPLETE` | Score at least 70 plus completion checks | `ledger` |
 | any except `COMPLETE` to `BLOCKED` | Score below 50 or retries exhausted | default |
+| `COMPLETE` to `INIT` | User-authorized continuation via `continue-session.sh` | `manual` |
 | `BLOCKED` to `INIT`, `PLAN`, `EXECUTE` or `REVIEW` | User override | `manual` |
 | `*_SCORED` back to the prior phase | Retry allowed, under 3 attempts | default |
 
-Default evidence accepts `file`, `phase`, `ledger` or `manual`. `governance.user_override` must be set for a manual exit from BLOCKED. `blocked_ttl_hours` is 24. `COMPLETE` is terminal: the `*` to `BLOCKED` edge carries `except_states: ["COMPLETE"]` and `terminal_states: ["COMPLETE"]` is declared, so no edge leaves a completed session, including escalation. Follow-up work opens a new session.
+Default evidence accepts `file`, `phase`, `ledger` or `manual`. `governance.user_override` must be set for a manual exit from BLOCKED. `blocked_ttl_hours` is 24. `COMPLETE` stays in `terminal_states`: the `*` to `BLOCKED` edge still carries `except_states: ["COMPLETE"]`, and every `COMPLETE` edge is denied except one audited exit. `scripts/continue-session.sh` is its sole sanctioned caller: it archives the completed task, truncates the live ledger, stamps `governance.user_override`, and calls `transition.sh --to INIT` with a compare-and-swap revision and an idempotency key. The controller allows that edge only with `manual` evidence, `user_override=true`, a verified unexpired learning record and an intact audit hash chain. All other completed-session edges and all mutating tools in `COMPLETE` remain denied.
 
 ## 3. Scoring gates
 
