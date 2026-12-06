@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { adoptParentMetadata, adoptSessionIdentity, ensureEnvelope, guardTool, resolveSessionLayout, toolCompleted, sessionStatusReport } from "./guard.js";
+import { adoptParentMetadata, adoptSessionIdentity, ensureEnvelope, guardTool, resolveSessionLayout, scopeShellCwd, toolCompleted, sessionStatusReport } from "./guard.js";
 
 const v2 = {
   id: "workflow-guard",
@@ -37,6 +37,7 @@ const v2 = {
       }
       ensureEnvelope(directory);
       await guardTool(directory, event.tool, event.args ?? event.input ?? {});
+      scopeShellCwd(directory, event.tool, event);
     });
     await ctx.tool.hook("execute.after", async (event) => {
       await toolCompleted(directory, event.tool, event.args ?? event.input ?? {}, event.status || "completed");
@@ -114,6 +115,7 @@ const server = async ({ directory } = {}) => ({
     adoptSessionIdentity(input);
     ensureEnvelope(directory || process.cwd());
     await guardTool(directory || process.cwd(), input.tool, output?.args ?? {});
+    scopeShellCwd(directory || process.cwd(), input.tool, output);
   },
   "tool.execute.after": async (input, output) => {
     await toolCompleted(directory || process.cwd(), input.tool, output?.args ?? {}, output?.status || "completed");
