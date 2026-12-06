@@ -273,6 +273,7 @@ RUN mkdir -p \
       /home/node/.config/opencode \
       /home/node/.config/lean-ctx \
       /home/node/.local/share/opencode \
+      /home/node/.local/share/opencode/lean-ctx \
       /home/node/workspace \
  && chown -R node:node /home/node
 
@@ -286,6 +287,11 @@ RUN mkdir -p /tmp/opencode && chown node:node /tmp/opencode
 # changing their own policy at runtime. Runtime extensions: `lean-ctx allow <cmd>`;
 # escape hatches and the opencode/ccc examples are commented in the shipped file.
 COPY --chown=node:node config/lean-ctx-config.toml /home/node/.config/lean-ctx/config.toml
+# The lean-ctx MCP server pins LEAN_CTX_DATA_DIR to the data dir below, so it
+# resolves config.toml there, not under ~/.config. Bake the same file to both
+# paths; otherwise the baked allowlist and allow_paths are silently ignored by
+# agent sessions (doctor reports "config parity" drift).
+COPY --chown=node:node config/lean-ctx-config.toml /home/node/.local/share/opencode/lean-ctx/config.toml
 
 # Install the entrypoint and normalize Windows CRLF line endings.
 # (Placed before COPY engine/ so engine edits don't invalidate these layers.)

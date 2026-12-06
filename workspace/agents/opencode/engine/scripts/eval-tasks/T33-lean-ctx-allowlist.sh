@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # T33-lean-ctx-allowlist.sh — structural policy test for the baked lean-ctx
-# shell allowlist (config/lean-ctx-config.toml, baked into the image at
-# /home/node/.config/lean-ctx/config.toml by the Dockerfile).
-# Resolution: $LEAN_CTX_CONFIG (explicit) -> $HOME/.config/lean-ctx/config.toml
-# (baked runtime path) -> /home/node/.config/lean-ctx/config.toml (image user)
-# -> <ENGINE>/../config/lean-ctx-config.toml (CI source).
+# shell allowlist (config/lean-ctx-config.toml, baked into the image at both
+# /home/node/.config/lean-ctx/config.toml and the MCP data-dir path
+# /home/node/.local/share/opencode/lean-ctx/config.toml by the Dockerfile).
+# The MCP server pins LEAN_CTX_DATA_DIR, so the data-dir copy is the one agent
+# sessions actually load; the ~/.config copy serves the CLI.
+# Resolution: $LEAN_CTX_CONFIG (explicit) -> MCP data-dir config (effective in
+# the image) -> $HOME/.config/lean-ctx/config.toml -> /home/node/.config/lean-ctx/config.toml
+# (image user) -> <ENGINE>/../config/lean-ctx-config.toml (CI source).
 # Set LEAN_CTX_CONFIG when asserting a staged copy of the baked artifact.
 #
 # Pins, per the G0.5 security review:
@@ -24,6 +27,10 @@ ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # artifact. First existing candidate wins.
 CANDIDATES=()
 [[ -n "${LEAN_CTX_CONFIG:-}" ]] && CANDIDATES+=("$LEAN_CTX_CONFIG")
+# The MCP server sets LEAN_CTX_DATA_DIR; its config is the effective one for
+# agent sessions, so assert it first when present.
+DATA_CFG="/home/node/.local/share/opencode/lean-ctx/config.toml"
+CANDIDATES+=("$DATA_CFG")
 HOME_CFG="${HOME:-/home/node}/.config/lean-ctx/config.toml"
 BAKED_CFG="/home/node/.config/lean-ctx/config.toml"
 CANDIDATES+=("$HOME_CFG")
@@ -130,4 +137,20 @@ else
 fi
 
 echo "T33 lean-ctx allowlist: $pass passed, $fail failed"
+
+# Structural pin: the image must bake the config to both resolution paths.
+# Without the data-dir copy the MCP server loads defaults and the baked
+# allowlist / allow_paths never take effect (doctor reports config parity drift).
+DOCKERFILE="$ENGINE/../Dockerfile"
+if [[ -f "$DOCKERFILE" ]]; then
+    if grep -q 'config/lean-ctx-config.toml /home/node/.config/lean-ctx/config.toml' "$DOCKERFILE" \
+    && grep -q 'config/lean-ctx-config.toml /home/node/.local/share/opencode/lean-ctx/config.toml' "$DOCKERFILE"; then
+        echo "T33 config bake paths: 1 passed, 0 failed"
+    else
+        fail=$((fail+1))
+        echo "FAIL config bake paths: Dockerfile must copy lean-ctx config to both CLI and MCP data-dir paths"
+        echo "T33 config bake paths: 0 passed, 1 failed"
+    fi
+fi
+
 [[ "$fail" -eq 0 ]]
