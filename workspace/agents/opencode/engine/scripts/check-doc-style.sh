@@ -41,6 +41,8 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # engine/
 # shellcheck source=lib/paths.sh
 . "$PROJECT_ROOT/scripts/lib/paths.sh"
 REPO_ROOT="$(resolve_project_root "$PROJECT_ROOT")"               # repo root (opencode/)
+DEPLOY_LAYOUT=false
+[[ -f "$REPO_ROOT/config/opencode.json" ]] || DEPLOY_LAYOUT=true
 
 # ── Config ──────────────────────────────────────────────────────────────────
 VERBOSE=false
@@ -308,6 +310,10 @@ main() {
         if [[ "$f" == "$REPO_ROOT/README.md" && ! -f "$f" ]] \
             && [[ "$(resolve_project_root "$PROJECT_ROOT")" == "$PROJECT_ROOT" ]]; then
             echo "project README absent (engine-only deploy) — skipping"
+            continue
+        fi
+        if [[ "$DEPLOY_LAYOUT" == true && ! -f "$f" && "$f" != "$PROJECT_ROOT"/* ]]; then
+            echo "checkout-only target absent (engine deployment) - skipping: $f"
             continue
         fi
         check_file "$f"
