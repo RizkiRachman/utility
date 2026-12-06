@@ -722,7 +722,7 @@ export async function guardTool(directory, tool, args = {}) {
        (isShellTool(tool) && (shellReferencesEnvelope(args.command, layout) || cwdRef)) ||
        crossSessionRef(args, layout, isShellTool(tool)))) {
     auditDeniedSessionAccess(layout, tool, args);
-    throw new PolicyError("WorkflowPolicy: session artifacts are protected; verify with workflow_session_status (or session_status); use /reload if the tool is not loaded (see session/workflow-audit.jsonl)");
+    throw new PolicyError("WorkflowPolicy: session artifacts are protected; verify with workflow_session_status (or session_status); if the tool is not loaded, run node /opt/engine/scripts/workflow-session-status.mjs via ctx_shell; use /reload for a fresh session (see session/workflow-audit.jsonl)");
   }
 
   // Shell writes to policy artifacts are denied by the central controller;
