@@ -54,6 +54,13 @@
         "requires": "user_override"
       },
       {
+        "from": "COMPLETE",
+        "to": "INIT",
+        "require_score": null,
+        "requires": "user_override",
+        "description": "Audited continuation via scripts/continue-session.sh: archive completed task, reset task scope, preserve session identity"
+      },
+      {
         "from": "PLAN_SCORED",
         "to": "PLAN",
         "requires": "retry_allowed",
@@ -275,6 +282,8 @@
     "modes": ["shadow", "warn", "enforce"]
   },
   "enforcement": {
+    "continuation_states": ["COMPLETE"],
+    "continuation_edge": "COMPLETE->INIT",
     "phase_evidence": {
       "PLAN_SCORED->EXECUTE": "ledger",
       "EXECUTE_SCORED->REVIEW": "ledger",
@@ -283,6 +292,7 @@
       "BLOCKED->PLAN": "manual",
       "BLOCKED->EXECUTE": "manual",
       "BLOCKED->REVIEW": "manual",
+      "COMPLETE->INIT": "manual",
       "default": "file,phase,ledger,manual"
     },
     "session_isolation": {
@@ -347,7 +357,7 @@
     },
     "policy_manifest": {
       "file": "session/policy-manifest.json",
-      "files": ["scripts/workflow-controller.sh", "scripts/transition.sh", "scripts/state-guard.sh", "scripts/loop-guard.sh", "scripts/checkpoint.sh", "scripts/knowledge-gate.sh", "scripts/contract-enforcer.sh", "scripts/check-plugin-registration.sh", "scripts/auto-score.sh", "scripts/judge-coverage.sh", "scripts/learning-record.sh", "scripts/lib/guard-matcher.sh", "plugins/opencode-workflow-guard/guard.js", "plugins/opencode-workflow-guard/index.js"],
+      "files": ["scripts/workflow-controller.sh", "scripts/transition.sh", "scripts/state-guard.sh", "scripts/loop-guard.sh", "scripts/checkpoint.sh", "scripts/knowledge-gate.sh", "scripts/contract-enforcer.sh", "scripts/check-plugin-registration.sh", "scripts/auto-score.sh", "scripts/judge-coverage.sh", "scripts/learning-record.sh", "scripts/lib/guard-matcher.sh", "scripts/continue-session.sh", "plugins/opencode-workflow-guard/guard.js", "plugins/opencode-workflow-guard/index.js"],
       "desc": "F-01 integrity manifest over engine scripts. Hashes are computed at runtime by the controller on first use and verified at every transition; no hand-authored digests. rules.json is covered separately by governance.rules_sha256 audit metadata plus the shell/tool gates on the rules/ root."
     },
     "retry_total_attempt_cap": 6,

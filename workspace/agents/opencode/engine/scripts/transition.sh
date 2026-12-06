@@ -107,7 +107,20 @@ journal_line() {
 intent=$(journal_line intent) && journal_append "$intent" || true
 stamp=""
 if [[ "$TO" == "BLOCKED" ]]; then stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; fi
-jq --arg to "$TO" --arg from "$FROM" --arg stamp "$stamp" --arg ts "$stamp" --argjson rev "$NEW_REV" '
+# Continuation entry: built here so the contract rewrite stays a single
+# jq update under the shared lock (no nested lock acquisition).
+cont='{}'
+if [[ "$FROM" == "COMPLETE" && "$TO" == "INIT" ]]; then
+  cont=$(jq -cn \
+    --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --arg task "$(jq -r '.session.task_id // ""' "$CONTRACT")" \
+    --argjson rev "$NEW_REV" \
+    --arg ev "$EVIDENCE" \
+    --arg agent "$AGENT" \
+    --arg dir ".session/$(jq -r '.session_bootstrap.ses_id // "unknown"' "$CONTRACT")/tasks/$(jq -r '((.session.continuations // []) | length)' "$CONTRACT")" \
+    '{at:$ts,task_id:$task,revision:$rev,evidence:$ev,agent:$agent,archive_dir:$dir}')
+fi
+jq --arg to "$TO" --arg from "$FROM" --arg stamp "$stamp" --arg ts "$stamp" --argjson rev "$NEW_REV" --argjson cont "$cont" '
   .state = $to
   | .revision = $rev
   | if $to == "BLOCKED" then
@@ -118,6 +131,29 @@ jq --arg to "$TO" --arg from "$FROM" --arg stamp "$stamp" --arg ts "$stamp" --ar
           attempt: (.retry.attempt // 0)
         }]
     elif $from == "BLOCKED" then .retry.blocked_at = null
+    elif $from == "COMPLETE" and $to == "INIT" then
+      .session.task_id = ""
+      | .session.task_class = ""
+      | .requirements = {goal:"", acceptance_criteria:[], constraints:[]}
+      | .decisions = {approved_architecture:null, coding_standard:[], rejected_approaches:[], adr_log:[], ddd_performed:false, confidence_scores:[]}
+      | .metrics = {cost_tokens:0, elapsed_ms:0, agents_used:[], phases_completed:[], phase_durations:{}}
+      | .validation = {block_on:{max_test_failures:3, max_score_drop:30, max_compile_errors:1}, phase_gates:{}, rule_overrides:{}, build_verified:false}
+      | .outputs = {plan:null, architecture:null, code_changes:[], test_results:null, agent_reports:[], score_summary:null, debt_ledger:[]}
+      | .score = {rules:{pass:0,fail:0,deduction:0,subtotal:0},judge:{score:0,rationale:"",missing_items:[]},combined:0,verdict:"INIT"}
+      | .retry.attempt = 0
+      | .retry.max_attempts = 3
+      | .retry.score_threshold = 75
+      | .retry.escalation_threshold = 50
+      | .retry.current_phase = ""
+      | .retry.blocked_at = null
+      | .retry.issues = []
+      | .retry.phase_issues = []
+      | .retry.escalation_trace = []
+      | .lessons_learned = []
+      | .governance.active_agent = ""
+      | .governance.judge_coverage = {entries:0,judge_backed:0,human_override:0,coverage_pct:0}
+      | .governance.delegations_used = 0
+      | .session.continuations = ((.session.continuations // []) + [$cont])
     else . end
 ' "$CONTRACT" > "${CONTRACT}.new" || exit 1
 mv "${CONTRACT}.new" "$CONTRACT" || exit 1

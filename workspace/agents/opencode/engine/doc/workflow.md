@@ -14,3 +14,4 @@
 | [03-agents.md](./workflow/03-agents.md) | 17-agent integration matrix |
 | [04-scoring.md](./workflow/04-scoring.md) | 3-tier scoring, validation gates, governance |
 | [05-operations.md](./workflow/05-operations.md) | Post-flight, session lifecycle, scripts |
+| [07-state-machine-gates.md](./workflow/07-state-machine-gates.md) | Terminal states and the audited COMPLETE→INIT continuation |

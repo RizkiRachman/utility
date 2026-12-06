@@ -100,6 +100,23 @@
           "items": {
             "type": "string"
           }
+        },
+        "continuations": {
+          "description": "Audited COMPLETE→INIT continuations (appended by transition.sh).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["at", "task_id", "revision"],
+            "properties": {
+              "at": {"type": "string", "format": "date-time"},
+              "task_id": {"type": "string"},
+              "revision": {"type": "integer"},
+              "archive_dir": {"type": "string"},
+              "evidence": {"type": "string"},
+              "agent": {"type": "string"}
+            }
+          }
         }
       }
     },
