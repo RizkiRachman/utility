@@ -1,6 +1,6 @@
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, appendFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, appendFileSync, realpathSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 // workflow-guard plugin.
@@ -32,6 +32,17 @@ const DEFAULT_MUTATING = ["manage_adr", "upsert", "delete", "remove", "remember"
 const DEFAULT_LANE = ["index_repository"];
 const CONTROLLER = process.env.WORKFLOW_CONTROLLER || "/opt/engine/scripts/workflow-controller.sh";
 const RULES = process.env.RULES_FILE || "/opt/engine/rules/rules.json";
+
+// Envelope auto-bootstrap (G0). The first tool event creates the per-tab
+// envelope from engine templates using the runtime id adopted by the hook.
+const BOOTSTRAP_SCRIPT = process.env.SESSION_BOOTSTRAP_SCRIPT
+  || join(dirname(CONTROLLER), "session-isolation-guard.sh");
+const ENGINE_ROOT = dirname(dirname(BOOTSTRAP_SCRIPT));
+const ENSURED = new Set();
+const fileHash = (p) => {
+  try { return createHash("sha256").update(readFileSync(p)).digest("hex"); }
+  catch { return null; }
+};
 
 let POLICY = {
   protected: DEFAULT_PROTECTED,
@@ -613,6 +624,51 @@ function auditDeniedSessionAccess(layout, tool, args) {
     else flags.push("--target", "session-artifact");
     callController(layout, flags);
   } catch { /* best effort: the denial itself is authoritative */ }
+}
+
+/** Refresh engine-owned artifacts; live contract state is never replaced. */
+export function refreshEngineArtifacts(layout) {
+  const dir = dirname(layout.contract);
+  const pairs = [
+    [join(ENGINE_ROOT, "rules", "rules.json"), join(dir, "rules.json")],
+    [join(ENGINE_ROOT, "contract", "contract.schema.json"), join(dir, "contract.schema.json")],
+  ];
+  const refreshed = [];
+  for (const [src, dst] of pairs) {
+    const sh = fileHash(src);
+    if (!sh || sh === fileHash(dst)) continue;
+    const tmp = join(dir, "." + basename(dst) + ".refresh." + process.pid);
+    try {
+      writeFileSync(tmp, readFileSync(src));
+      renameSync(tmp, dst);
+      refreshed.push(basename(dst));
+    } catch {
+      if (existsSync(tmp)) unlinkSync(tmp);
+    }
+  }
+  if (refreshed.length) {
+    auditLine(layout, { ts: new Date().toISOString(), op: "template_refresh", files: refreshed });
+  }
+  return refreshed;
+}
+
+/** Create a missing envelope once per session; refresh engine files otherwise. */
+export function ensureEnvelope(directory) {
+  const layout = resolveSessionLayout(directory || process.cwd());
+  const key = layout.contract;
+  if (ENSURED.has(key)) return layout;
+  if (!existsSync(layout.contract)) {
+    if (!process.env.OPENCODE_SESSION_ID) return layout;
+    const r = spawnSync(BOOTSTRAP_SCRIPT, [], { env: process.env, encoding: "utf8", timeout: 30000 });
+    if (r.status !== 0) {
+      throw new PolicyError("Workflow guard: envelope bootstrap failed; " + String(r.stderr || r.stdout || "").slice(-400));
+    }
+    auditLine(layout, { ts: new Date().toISOString(), op: "envelope_bootstrap", status: "ok" });
+  } else {
+    refreshEngineArtifacts(layout);
+  }
+  ENSURED.add(key);
+  return layout;
 }
 
 export async function guardTool(directory, tool, args = {}) {

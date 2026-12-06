@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { adoptSessionIdentity, guardTool, resolveSessionLayout, toolCompleted, sessionStatusReport } from "./guard.js";
+import { adoptSessionIdentity, ensureEnvelope, guardTool, resolveSessionLayout, toolCompleted, sessionStatusReport } from "./guard.js";
 
 const v2 = {
   id: "workflow-guard",
@@ -26,6 +26,7 @@ const v2 = {
       // Publish runtime identity before any policy decision so every layer
       // resolves the same per-session envelope.
       adoptSessionIdentity(event);
+      ensureEnvelope(directory);
       await guardTool(directory, event.tool, event.args ?? event.input ?? {});
     });
     await ctx.tool.hook("execute.after", async (event) => {
@@ -96,6 +97,7 @@ const v2 = {
 const server = async ({ directory } = {}) => ({
   "tool.execute.before": async (input, output) => {
     adoptSessionIdentity(input);
+    ensureEnvelope(directory || process.cwd());
     await guardTool(directory || process.cwd(), input.tool, output?.args ?? {});
   },
   "tool.execute.after": async (input, output) => {
