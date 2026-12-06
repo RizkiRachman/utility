@@ -1271,6 +1271,13 @@
         "command": [
           "/usr/local/bin/codebase-memory-mcp"
         ]
+      },
+      "workflow-guard": {
+        "type": "local",
+        "command": [
+          "node",
+          "/opt/engine/plugins/opencode-workflow-guard/mcp-session-status.js"
+        ]
       }
     }
   }

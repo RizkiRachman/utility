@@ -1,6 +1,6 @@
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, appendFileSync, realpathSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, appendFileSync, realpathSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 // workflow-guard plugin.
@@ -312,6 +312,32 @@ export function adoptParentMetadata(parent) {
   return true;
 }
 
+/**
+ * Find the per-session envelope from a working directory when no runtime
+ * session id is available. session-isolation-guard.sh lays clones out as
+ * <envelope>/<ses_id>/<workdir>; the active envelope is the nearest ancestor
+ * session root with a matching contract. Deepest match wins.
+ */
+function discoverEnvelopeFromCwd(base) {
+  const here = resolve(base);
+  let cursor = here;
+  for (;;) {
+    for (const sessionDir of [join(cursor, "session"), cursor]) {
+      if (!existsSync(sessionDir)) continue;
+      for (const entry of readdirSync(sessionDir)) {
+        if (!sesIdOk(entry)) continue;
+        const envelopeDir = join(sessionDir, entry);
+        if (here !== envelopeDir && !here.startsWith(envelopeDir + sep)) continue;
+        const contract = join(envelopeDir, "contract.json");
+        if (existsSync(contract)) return contract;
+      }
+    }
+    const parent = dirname(cursor);
+    if (parent === cursor) return null;
+    cursor = parent;
+  }
+}
+
 function resolveSessionLayout(base) {
   const layoutOf = (contract) => ({ contract, audit: join(dirname(contract), "tool-audit.jsonl") });
   const dirEnv = process.env.WORKFLOW_SESSION_DIR;
@@ -327,7 +353,7 @@ function resolveSessionLayout(base) {
     const dir = parent && sesIdOk(parent) ? join(root, parent, ses) : join(root, ses);
     return layoutOf(join(resolve(dir), "contract.json"));
   }
-  return layoutOf(join(base, "session", "contract.json"));
+  return layoutOf(discoverEnvelopeFromCwd(base) || join(base, "session", "contract.json"));
 }
 
 function controllerEnv(layout) {
