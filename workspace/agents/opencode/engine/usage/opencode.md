@@ -494,7 +494,7 @@ Per-agent overrides:
 
 ### 9.1 MCP Servers
 
-This project has 4 MCP servers configured in `opencode.json`:
+This project has 5 MCP servers configured in `opencode.json`:
 
 | Server | Type | Command | Notes |
 |--------|------|---------|-------|
@@ -502,6 +502,7 @@ This project has 4 MCP servers configured in `opencode.json`:
 | **context7** | local | `context7-mcp` | `CONTEXT7_API_KEY` set |
 | **fetch** | local | `mcp-server-fetch` |  -  |
 | **codebase-memory-mcp** | local | `/usr/local/bin/codebase-memory-mcp` | baked code graph over indexed repositories (SQLite, stdio) |
+| **workflow-guard** | local | `node /opt/engine/plugins/opencode-workflow-guard/mcp-session-status.js` | redacted session-envelope status tool (`workflow_session_status`) |
 
 ### 9.2 Compaction
 
