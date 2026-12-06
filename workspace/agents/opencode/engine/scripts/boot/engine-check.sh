@@ -20,20 +20,27 @@ engine_boot_checks() {
   # Doc hygiene runs on every boot, independent of ENGINE_BOOT_CHECK. An
   # engine update can restore an older snapshot after the build gate ran, so
   # the deployed docs must be revalidated at startup.
+  failed_gates=""
   for gate in /opt/engine/scripts/eval-tasks/T20-doc-hygiene.sh \
               /opt/engine/scripts/eval-tasks/T3-doc-style.sh; do
     [ -f "$gate" ] || continue
     name=$(basename "$gate")
     echo "[entrypoint] engine boot: doc gate $name"
-    if timeout "${ENGINE_BOOT_TIMEOUT:-30}" bash "$gate" >/dev/null 2>&1; then
+    out=$(timeout "${ENGINE_BOOT_TIMEOUT:-30}" bash "$gate" 2>&1)
+    if [ $? -eq 0 ]; then
       echo "[entrypoint]   OK    $name"
     else
       echo "[entrypoint]   FAIL  $name" >&2
+      detail=$(printf '%s\n' "$out" | grep -E '^(FAIL|ERROR)' | head -5)
+      [ -n "$detail" ] || detail=$(printf '%s\n' "$out" | tail -3)
+      [ -z "$detail" ] || printf '%s\n' "$detail" | sed 's/^/      /' >&2
+      failed_gates="$failed_gates $name"
       failures=$((failures + 1))
     fi
   done
   if [ "$failures" -gt 0 ]; then
-    echo "[entrypoint] WARNING: $failures doc gate(s) failed; continuing with stale docs" >&2
+    failed_gates=${failed_gates# }
+    echo "[entrypoint] WARNING: $failures doc gate(s) failed ($failed_gates); continuing with stale docs" >&2
   fi
 
   if [ "$ENGINE_BOOT_CHECK" != "true" ]; then

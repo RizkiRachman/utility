@@ -24,8 +24,15 @@ PIPE_PAT='governance-''event\.sh|governance-''graph-ingest\.sh|GRAPH''.QUERY'
 
 # 1. No U+2014 anywhere in engine markdown. Vendored plugin skills are
 #    third-party content and are out of scope.
-dashes=$(grep -rl $'\u2014' "$ENGINE" --include='*.md' 2>/dev/null | grep -v '/plugins/' | wc -l | tr -d ' ')
-ok "no em dashes in engine md" "$dashes" "0"
+em_files=$(grep -rl $'\u2014' "$ENGINE" --include='*.md' 2>/dev/null | grep -v '/plugins/' || true)
+dashes=$(printf '%s\n' "$em_files" | grep -c . || true)
+if [ "$dashes" -eq 0 ]; then
+  pass=$((pass + 1))
+else
+  fail=$((fail + 1))
+  files=$(printf '%s\n' "$em_files" | grep . | tr '\n' ' ' | sed 's/ $//')
+  echo "FAIL no em dashes in engine md: expected 0, got $dashes; files: $files"
+fi
 
 # 2. Advertised counts match reality (agents, skills, MCP servers).
 agents=$(ls "$ENGINE"/agents/*.md 2>/dev/null | wc -l | tr -d ' ')
