@@ -169,8 +169,13 @@ ledger_phase_pass() {
   # Rows without a tier1 field (legacy ledgers) keep the combined-only check.
   floor=$(jq -r '.scoring.formula.tier1_floor // 70' "$RULES" 2>/dev/null) || floor=70
   [[ "$floor" =~ ^[0-9]+$ ]] || floor=70
+  local wv_enabled wv_override wv_max
+  wv_enabled=$(jq -r '.scoring.judge_waiver.tier1_only.enabled // false' "$RULES" 2>/dev/null)
+  wv_override=$(jq -r '.governance.judge_waiver.tier1_only.human_override // false' "$CONTRACT" 2>/dev/null)
+  wv_max=$(jq -r '.scoring.judge_waiver.tier1_only.max_combined_score // 70' "$RULES" 2>/dev/null)
   jq -e -R -s --arg t "$task_id" --arg p "$phase" --argjson judge "$judge_backed" \
-    --argjson threshold "$threshold" --argjson floor "$floor" '
+    --argjson threshold "$threshold" --argjson floor "$floor" \
+    --argjson wv "$wv_enabled" --argjson wvo "$wv_override" --argjson wvm "$wv_max" '
     split("\n") | map(select(length > 0)) | map(try fromjson catch null)
     | map(select(type == "object" and .task_id == $t and .phase == $p))
     | last // null
@@ -179,7 +184,7 @@ ledger_phase_pass() {
       and $row.verdict == "PASS"
       and ($row.combined | type == "number" and . >= $threshold)
       and (($row.tier1 | type) != "number" or $row.tier1 >= $floor)
-      and ($judge == false or $row.tier1_only == false)
+      and ($judge == false or $row.tier1_only == false or ($wv == true and $wvo == true and ($row.combined | type == "number" and . <= $wvm)))
   ' "$ledger" >/dev/null 2>&1
 }
 

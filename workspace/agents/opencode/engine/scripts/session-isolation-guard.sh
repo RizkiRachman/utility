@@ -270,7 +270,7 @@ if jq -e '.session_bootstrap.ses_id' "$CONTRACT" >/dev/null 2>&1; then
         die 2 "session-isolation-guard: envelope ${CONTRACT} belongs to session '${existing_ses}', not '${SES_ID}' (ownership conflict; receipt never refreshed across sessions)"
     fi
     tmp="$(mktemp "${SESSION_DIR}/.guard-receipt.XXXXXX")" || die 1 "session-isolation-guard: mktemp failed"
-    if ! jq --arg at "$NOW" '.session_bootstrap.at = $at' "$CONTRACT" > "$tmp" 2>/dev/null; then
+    if ! jq --arg at "$NOW" --arg ses "$SES_ID" '.session_bootstrap.at = $at | .session.task_id = (if (.session.task_id // "") == "" then $ses else .session.task_id end)' "$CONTRACT" > "$tmp" 2>/dev/null; then
         rm -f "$tmp"; die 1 "session-isolation-guard: receipt refresh failed for ${CONTRACT}"
     fi
     mv "$tmp" "$CONTRACT" || { rm -f "$tmp"; die 1 "session-isolation-guard: receipt refresh rename failed"; }
@@ -283,7 +283,8 @@ else
            '.session_bootstrap = {at: $at, ses_id: $ses,
                                   parent_id: (if $parent == "" then null else $parent end),
                                   dir: $dir, files_copied: $copied,
-                                  engine_version: $ver}' \
+                                  engine_version: $ver}
+     | .session.task_id = (if (.session.task_id // "") == "" then $ses else .session.task_id end)' \
            "$CONTRACT" > "$tmp" 2>/dev/null; then
         rm -f "$tmp"; die 1 "session-isolation-guard: receipt stamp failed for ${CONTRACT}"
     fi

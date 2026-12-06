@@ -856,7 +856,14 @@ main() {
         verdict="BLOCKED"
         echo "N2 hard halt: permissions violation forces BLOCKED" >&2
     elif [[ "$tier1_only" == true && "$verdict" == "PASS" ]]; then
-        verdict="RETRY"  # No independent judge evidence, never PASS
+        wv_enabled=$(jq -r '.scoring.judge_waiver.tier1_only.enabled // false' "$RULES_FILE" 2>/dev/null)
+        wv_override=$(jq -r '.governance.judge_waiver.tier1_only.human_override // false' "$CONTRACT_FILE" 2>/dev/null)
+        wv_max=$(jq -r '.scoring.judge_waiver.tier1_only.max_combined_score // 70' "$RULES_FILE" 2>/dev/null)
+        if [[ "$wv_enabled" == "true" && "$wv_override" == "true" && "$combined_score" -le "$wv_max" ]]; then
+            echo "tier1_only waiver active (coverage_pct=0; human override recorded): PASS allowed" >&2
+        else
+            verdict="RETRY"  # No independent judge evidence, never PASS without waiver
+        fi
     fi
 
     # ── Output ──

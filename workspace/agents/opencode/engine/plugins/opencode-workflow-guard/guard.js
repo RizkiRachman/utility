@@ -350,6 +350,7 @@ function discoverEnvelopeFromCwd(base) {
  */
 function newestEnvelopeFromRoot(root) {
   const mtimeMsOf = (path) => { try { return statSync(path).mtimeMs; } catch { return 0; } };
+  const expected = process.env.OPENCODE_SESSION_ID || "";
   let entries;
   try { entries = readdirSync(root); } catch { return null; }
   let best = null;
@@ -357,6 +358,11 @@ function newestEnvelopeFromRoot(root) {
     if (!sesIdOk(entry)) continue;
     const contract = join(root, entry, "contract.json");
     if (!existsSync(contract)) continue;
+    if (expected && sesIdOk(expected)) {
+      let owner = null;
+      try { owner = JSON.parse(readFileSync(contract, 'utf8')).session_bootstrap?.ses_id || null; } catch { continue; }
+      if (owner !== expected) continue;
+    }
     const stamp = Math.max(mtimeMsOf(contract), mtimeMsOf(join(root, entry, "state.md")));
     if (best && (best.stamp > stamp || (best.stamp === stamp && best.entry > entry))) continue;
     best = { stamp, entry, contract };
@@ -549,6 +555,7 @@ export function sessionStatusReport(directory) {
   return {
     envelope: basename(dir),
     contract_present: contractRaw !== null,
+  contract_valid: contract !== null,
     state_present: stateRaw !== null,
     state: contract?.state ?? null,
     task_id: contract?.session?.task_id ?? null,

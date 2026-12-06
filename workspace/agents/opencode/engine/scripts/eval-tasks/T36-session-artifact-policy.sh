@@ -9,6 +9,8 @@ G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 IDX="$ENGINE/plugins/opencode-workflow-guard/index.js"
 R="$ENGINE/rules/rules.json"
 OC="$ENGINE/../config/opencode.json"
+[[ -f "$OC" ]] || OC="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json"
+[[ -f "$OC" ]] || OC="/home/node/.config/opencode/opencode.json"
 CLI="$ENGINE/scripts/workflow-session-status.mjs"
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }

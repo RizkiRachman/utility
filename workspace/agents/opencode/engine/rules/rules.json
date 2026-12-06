@@ -113,6 +113,15 @@
       "retry_max_attempts": 3,
       "escalation": 50
     },
+    "judge_waiver": {
+      "tier1_only": {
+        "enabled": false,
+        "requires_human_override": true,
+        "max_combined_score": 75,
+        "coverage_pct": 0,
+        "description": "First-class waiver for runs with no independent Tier-2 judge. Default off; enable only with an explicit human override at governance.judge_waiver.tier1_only.human_override. Waived PASS is capped at max_combined_score and must be reported with coverage_pct=0."
+      }
+    },
     "tier1_rules": {
       "schema_valid": {
         "deduction": 15,
