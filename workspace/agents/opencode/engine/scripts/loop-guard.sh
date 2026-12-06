@@ -54,24 +54,26 @@ cleanup() {
 }
 trap cleanup EXIT
 
-it=0; last_hash=""; previous_task=""
+it=0; last_hash=""; previous_task=""; previous_phase=""
 if [[ -f "$STATE" ]]; then
   jq -e 'type == "object"
     and (.iterations_used | type == "number" and floor == .)
     and ((.last_attempt_hash // "") | type == "string")
-    and ((.task_id // "") | type == "string")' "$STATE" >/dev/null 2>&1 || {
+    and ((.task_id // "") | type == "string")
+    and ((.last_phase // "") | type == "string")' "$STATE" >/dev/null 2>&1 || {
     echo "{\"action\":\"error\",\"reason\":\"invalid loop state\"}"
     exit 1
   }
   it=$(jq -r '.iterations_used' "$STATE")
   last_hash=$(jq -r '.last_attempt_hash // ""' "$STATE")
   previous_task=$(jq -r '.task_id // ""' "$STATE")
+previous_phase=$(jq -r '.last_phase // ""' "$STATE")
   [[ "$it" =~ ^[0-9]+$ ]] && [[ "$last_hash" == "" || "$last_hash" =~ ^[a-fA-F0-9]{64}$ ]] || {
     echo "{\"action\":\"error\",\"reason\":\"invalid loop state values\"}"
     exit 1
   }
 fi
-if [[ -n "$previous_task" && "$previous_task" != "$task_id" ]]; then
+if [[ -n "$previous_task" && "$previous_task" != "$task_id" ]] || [[ -n "$previous_phase" && "$previous_phase" != "$PHASE" ]]; then
   it=0
   last_hash=""
 fi

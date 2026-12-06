@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "contract/contract.schema.json",
+  "$id": "urn:workflow-state-engine:contract.schema.json",
   "title": "Workflow State Engine — Contract Schema",
   "description": "Validates the shared orchestration envelope (session/contract.json). This Draft 2020-12 schema enforces the state machine transitions, scoring pipeline, governance, and audit trail for AI agent workflow orchestration.",
   "type": "object",

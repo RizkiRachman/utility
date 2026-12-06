@@ -18,4 +18,11 @@ if (!report.contract_present) {
   );
   process.exit(1);
 }
+if (!report.contract_valid) {
+  process.stderr.write(
+    'workflow-session-status: contract.json is present but invalid JSON. ' +
+    'Refusing to report a corrupt envelope as healthy.\n'
+  );
+  process.exit(1);
+}
 process.stdout.write(JSON.stringify(report, null, 2) + "\n");
