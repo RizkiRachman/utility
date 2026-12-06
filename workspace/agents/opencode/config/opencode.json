@@ -1277,7 +1277,8 @@
         "command": [
           "node",
           "/opt/engine/plugins/opencode-workflow-guard/mcp-session-status.js"
-        ]
+        ],
+        "codemode": false
       }
     }
   }

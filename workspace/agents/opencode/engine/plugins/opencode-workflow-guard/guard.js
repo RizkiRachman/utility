@@ -492,7 +492,7 @@ export function crossSessionRef(args, layout, includeCommand) {
 }
 
 // Exact allowlist: a tool merely containing the token does not qualify.
-const SESSION_STATUS_TOOLS = new Set(["session_status", "workflow_session_status", "workflowguard_session_status"]);
+const SESSION_STATUS_TOOLS = new Set(["session_status", "workflow_session_status", "workflowguard_session_status", "workflow-guard_workflow_session_status", "workflow_guard_workflow_session_status"]);
 const isSessionStatusTool = (tool) => SESSION_STATUS_TOOLS.has(String(tool || "").toLowerCase());
 
 // Redacted verification: counts, integrity hashes and status flags only. No
