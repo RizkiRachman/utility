@@ -733,5 +733,22 @@ export async function toolCompleted(directory, tool, args = {}, status = "comple
   }
 }
 
+// Keep shell work inside the active session envelope. The guard already
+// resolves the per-tab dir; inject it as the default cwd for shell tools so
+// clones and scratch land in the session instead of the shared workspace.
+// An explicit cwd from the caller is respected. Called AFTER guardTool so the
+// injected path is not mistaken for a cross-session reference.
+export function scopeShellCwd(directory, tool, holder) {
+  if (!isShellTool(tool) || !holder || typeof holder !== "object") return null;
+  const args = (holder.args && typeof holder.args === "object") ? holder.args
+    : (holder.input && typeof holder.input === "object") ? holder.input : null;
+  if (!args) return null;
+  if (["cwd", "directory", "workdir", "working_directory"]
+    .some((k) => typeof args[k] === "string" && args[k])) return null;
+  const dir = dirname(resolveSessionLayout(directory || process.cwd()).contract);
+  args.cwd = dir;
+  return dir;
+}
+
 export { isShellTool, isDelegateTool, isGuardedTool, isMutatingMcpTool, fallbackShellWrite,
   targetOf, targetsOf, identifierOf, syntheticTargetOf, resolveSessionLayout, POLICY };
