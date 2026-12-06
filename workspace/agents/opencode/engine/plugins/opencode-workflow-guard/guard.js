@@ -294,8 +294,22 @@ export function adoptSessionIdentity(source) {
   if (!id) return { ok: false, error: "sessionID unavailable or invalid in hook context" };
   if (process.env.OPENCODE_SESSION_ID !== id) process.env.OPENCODE_SESSION_ID = id;
   const parent = pickId(source, PARENT_KEYS);
+  // process.env is shared by every session in this plugin process. Clear the
+  // previous session's parent so a root session cannot inherit a stale link.
   if (parent) process.env.OPENCODE_PARENT_SESSION_ID = parent;
+  else delete process.env.OPENCODE_PARENT_SESSION_ID;
   return { ok: true, sessionID: id, parentID: parent || null };
+}
+
+/**
+ * Adopt a parent id from the host's authoritative session metadata. The value
+ * becomes part of a filesystem path, so it must pass the same id gate as the
+ * session id. Returns false and leaves the environment untouched otherwise.
+ */
+export function adoptParentMetadata(parent) {
+  if (!sesIdOk(parent)) return false;
+  process.env.OPENCODE_PARENT_SESSION_ID = parent;
+  return true;
 }
 
 function resolveSessionLayout(base) {

@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { adoptSessionIdentity, ensureEnvelope, guardTool, resolveSessionLayout, toolCompleted, sessionStatusReport } from "./guard.js";
+import { adoptParentMetadata, adoptSessionIdentity, ensureEnvelope, guardTool, resolveSessionLayout, toolCompleted, sessionStatusReport } from "./guard.js";
 
 const v2 = {
   id: "workflow-guard",
@@ -25,7 +25,16 @@ const v2 = {
     await ctx.tool.hook("execute.before", async (event) => {
       // Publish runtime identity before any policy decision so every layer
       // resolves the same per-session envelope.
-      adoptSessionIdentity(event);
+      const adopted = adoptSessionIdentity(event);
+      if (adopted.ok && !adopted.parentID && ctx.session?.get) {
+        // The hook event carries only sessionID. The host SDK is the
+        // authoritative source for parentID; resolve it before the envelope
+        // is created so child sessions nest under their parent.
+        try {
+          const session = await ctx.session.get({ sessionID: adopted.sessionID });
+          adoptParentMetadata(session?.parentID);
+        } catch { /* host cannot resolve parent: keep the flat layout */ }
+      }
       ensureEnvelope(directory);
       await guardTool(directory, event.tool, event.args ?? event.input ?? {});
     });
@@ -75,6 +84,12 @@ const v2 = {
               const adopted = adoptSessionIdentity(c);
               if (!adopted.ok) {
                 return { content: JSON.stringify({ ok: false, error: adopted.error }) };
+              }
+              if (!adopted.parentID && ctx.session?.get) {
+                try {
+                  const session = await ctx.session.get({ sessionID: adopted.sessionID });
+                  if (adoptParentMetadata(session?.parentID)) adopted.parentID = session.parentID;
+                } catch { /* optional host metadata */ }
               }
               return { content: JSON.stringify({
                 ok: true,
