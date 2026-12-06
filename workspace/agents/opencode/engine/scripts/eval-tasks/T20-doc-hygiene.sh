@@ -44,11 +44,11 @@ ok "agents advertised" "${claimed_agents:-unset}" "$agents"
 ok "skills advertised" "${claimed_skills:-unset}" "$skills"
 if (( DEPLOYED )); then
   na "mcp servers configured"
-  for srv in context7 fetch lean-ctx codebase-memory-mcp; do na "mcp name in root README: $srv"; done
+  for srv in context7 fetch lean-ctx codebase-memory-mcp workflow-guard; do na "mcp name in root README: $srv"; done
   na "removed servers stay unregistered"
 else
-  ok "mcp servers configured" "$mcps" "4"
-  for srv in context7 fetch lean-ctx codebase-memory-mcp; do
+  ok "mcp servers configured" "$mcps" "5"
+  for srv in context7 fetch lean-ctx codebase-memory-mcp workflow-guard; do
     grep -q "$srv" "$ROOT/README.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL mcp name in root README: $srv"; }
   done
   gone=$(jq -r --arg fk "$FK" --arg rg "$RG" --arg oui "$OUI" '.mcp.servers | has($fk) or has($rg) or has($oui) or has("cocoindex-code")' "$ROOT/config/opencode.json" 2>/dev/null)

@@ -1,7 +1,7 @@
 <!-- omit from toc -->
 # opencode
 
-Self-hosted OpenCode v2 stack in Docker: workflow-state-engine, lean-ctx, four MCP servers, offline-ready.
+Self-hosted OpenCode v2 stack in Docker: workflow-state-engine, lean-ctx, five MCP servers, offline-ready.
 
 <p>
   <img alt="opencode: 2.2.5" src="https://img.shields.io/badge/opencode-2.2.5-111111">
@@ -11,7 +11,7 @@ Self-hosted OpenCode v2 stack in Docker: workflow-state-engine, lean-ctx, four M
   <img alt="validate workflow" src="https://github.com/RizkiRachman/utility/actions/workflows/validate.yml/badge.svg">
 </p>
 
-This folder packages OpenCode v2 (`@opencode/cli`, npm `anomalyco/opencode`) as a reproducible Docker stack: the workflow-state-engine (17 agents, 47 skills, contract-driven scoring; counts pinned to `engine/agents/`, `engine/skills/`, and `config/opencode.json`), lean-ctx as the mandatory access layer, and four MCP servers: lean-ctx, Context7, fetch, and codebase-memory-mcp (baked code-graph server for structural search, call tracing, and blast radius). The image is pre-populated from an offline package store, so builds need no network after the first pull. Versions are resolved once at populate time and recorded in `agents/opencode/pre-install/versions.lock`; that manifest is the lockfile, and an env var such as `OPENCODE_VERSION` is the deliberate pin. OpenCode v2 is early software, so this runs as a **beta experience**. The engine itself is documented in [engine/README.md](engine/README.md).
+This folder packages OpenCode v2 (`@opencode/cli`, npm `anomalyco/opencode`) as a reproducible Docker stack: the workflow-state-engine (17 agents, 47 skills, contract-driven scoring; counts pinned to `engine/agents/`, `engine/skills/`, and `config/opencode.json`), lean-ctx as the mandatory access layer, and five MCP servers: lean-ctx, Context7, fetch, codebase-memory-mcp (baked code-graph server for structural search, call tracing, and blast radius), and workflow-guard (redacted session status). The image is pre-populated from an offline package store, so builds need no network after the first pull. Versions are resolved once at populate time and recorded in `agents/opencode/pre-install/versions.lock`; that manifest is the lockfile, and an env var such as `OPENCODE_VERSION` is the deliberate pin. OpenCode v2 is early software, so this runs as a **beta experience**. The engine itself is documented in [engine/README.md](engine/README.md).
 
 ## Table of Contents
 
@@ -159,7 +159,7 @@ Compose v2.24+ is required for the `!override` volumes tag that drops the direct
 
 ## MCP Servers
 
-Four servers are defined in `config/opencode.json`; every baked server must answer the boot preflight or the container fails to start.
+Five servers are defined in `config/opencode.json`; the four built-in servers must answer the boot preflight or the container fails to start.
 
 | Server | Command | Purpose |
 |---|---|---|
@@ -167,8 +167,9 @@ Four servers are defined in `config/opencode.json`; every baked server must answ
 | `context7` | `context7-mcp` | Up-to-date library docs lookups; needs `CONTEXT7_API_KEY` |
 | `fetch` | `mcp-server-fetch` | Keyless single-page HTTP GET with readability extraction (deps baked at build) |
 | `codebase-memory-mcp` | `/usr/local/bin/codebase-memory-mcp` | Code graph over indexed repositories (SQLite, stdio): structural/BM25/semantic search (`search_graph`), call tracing (`trace_path`), diff blast radius (`detect_changes`), read-only Cypher (`query_graph`), ADRs (`manage_adr`); storage under `~/.cache/codebase-memory-mcp/`; agents get usage rules from the `opencode/config/cbmcp-usage.md` instructions entry |
+| `workflow-guard` | `node /opt/engine/plugins/opencode-workflow-guard/mcp-session-status.js` | Redacted session-envelope verification (`workflow_session_status`); no file contents or paths |
 
-`@firecrawl/opencode` ships as a **plugin**, not an MCP server (codebase-memory-mcp completes the four-server set): vendored at `engine/plugins/opencode-firecrawl`, keyless `firecrawl_developer_search`, ask-gated `firecrawl_alexandria`, keyed scrape/crawl through `firecrawl-cli`.
+`@firecrawl/opencode` ships as a **plugin**, not an MCP server (codebase-memory-mcp completes the five-server set): vendored at `engine/plugins/opencode-firecrawl`, keyless `firecrawl_developer_search`, ask-gated `firecrawl_alexandria`, keyed scrape/crawl through `firecrawl-cli`.
 
 CLI tools baked beside the MCP servers: `ast-grep` (structural AST pattern search for code-shape questions; installed from the offline store, pinned in `pre-install/versions.lock`, allowed through the baked lean-ctx shell allowlist) and `firecrawl-cli` (keyed scrape/crawl companion of the plugin).
 
@@ -183,11 +184,13 @@ flowchart LR
     C7["context7<br/>library docs API"]
     FE["fetch<br/>keyless HTTP GET"]
     CB["codebase-memory-mcp<br/>code graph<br/>trace + blast radius"]
+    WG["workflow-guard<br/>session status MCP"]
     FC["firecrawl plugin<br/>developer search"]
     OC --> LC
     OC --> C7
     OC --> FE
     OC --> CB
+    OC --> WG
     OC --- FC
 ```
 
@@ -238,7 +241,7 @@ opencode/
 ├── docker-compose.example.yaml  # opencode + preinstall + scheduler services
 ├── populate-preinstall.sh       # Offline-store bootstrap (fills workspace-root pre-installer/)
 ├── .env.template                # Copy to repository-root .env
-├── config/                      # opencode.json (V2-native, 4 MCP servers), cbmcp-usage.md agent guidance, lean-ctx-config.toml (baked gate-script allowlist)
+├── config/                      # opencode.json (V2-native, 5 MCP servers), cbmcp-usage.md agent guidance, lean-ctx-config.toml (baked gate-script allowlist)
 ├── certs/                       # TLS certs mirror (synced from workspace-root certs/)
 ├── pre-install/                 # versions.lock + .gitkeep only (store at workspace-root pre-installer/)
 ├── session/                     # Live orchestration contract + state log (gitignored)
@@ -254,7 +257,7 @@ opencode/
     ├── usage/                   # 3 tool guides (lean-ctx, context7, opencode)
     ├── doc/                     # Workflow + health-check docs
     ├── templates/               # judge-prompt.md
-    └── opencode.json.template   # Config template (V2-native shape, same 4 MCP servers)
+    └── opencode.json.template   # Config template (V2-native shape, same 5 MCP servers)
 ```
 
 CI lives at the repository root: [.github/workflows/validate.yml](../../../.github/workflows/validate.yml) runs JSON validity, a `bash -n` sweep, cross-reference and doc style gates, and contract scoring on every push.
@@ -288,11 +291,12 @@ flowchart TB
             ROLES --- GATE
         end
 
-        subgraph MCPS["4 Registered MCP Servers"]
+        subgraph MCPS["5 Registered MCP Servers"]
             MCP1["lean-ctx (Code intelligence and callgraphs)"]
             MCP2["context7 (Official library doc lookups)"]
             MCP3["fetch (Web retrieval and readability)"]
             MCP4["codebase-memory-mcp (SQLite code graph, trace + blast radius)"]
+            MCP5["workflow-guard (redacted session status)"]
         end
 
         SERVE <--> ENGINE
@@ -324,7 +328,7 @@ flowchart LR
 
 | Container | Role |
 |---|---|
-| `opencode` | The product: OpenCode serve, Workflow State Engine (17 agents, 47 skills), lean-ctx, and four MCP servers |
+| `opencode` | The product: OpenCode serve, Workflow State Engine (17 agents, 47 skills), lean-ctx, and five MCP servers |
 | `opencode-scheduler` | Daily maintenance: runs drift detection between persisted engine state and workspace files |
 | `opencode-maintenance` | Daily maintenance: runs session snapshot cleanup and self-healing validation |
 | `opencode-preinstall` | Build helper: populates the offline package store used as Docker build context |
@@ -339,7 +343,7 @@ entrypoint.sh boot chain:
   4. launch probe: serve, then web, then bare serve
 
 opencode serve attaches to:
-  - MCP servers: lean-ctx, context7, fetch, codebase-memory-mcp
+  - MCP servers: lean-ctx, context7, fetch, codebase-memory-mcp, workflow-guard
   - Firecrawl plugin: keyless developer search, alexandria ask-gated
   - workflow-state-engine: 17 agents, 47 skills, session/, sandbox/
 ```
