@@ -143,14 +143,25 @@ echo "T33 lean-ctx allowlist: $pass passed, $fail failed"
 # allowlist / allow_paths never take effect (doctor reports config parity drift).
 DOCKERFILE="$ENGINE/../Dockerfile"
 if [[ -f "$DOCKERFILE" ]]; then
+    bake_ok=1
     if grep -q 'config/lean-ctx-config.toml /home/node/.config/lean-ctx/config.toml' "$DOCKERFILE" \
     && grep -q 'config/lean-ctx-config.toml /home/node/.local/share/opencode/lean-ctx/config.toml' "$DOCKERFILE"; then
-        echo "T33 config bake paths: 1 passed, 0 failed"
+        pass=$((pass+1))
     else
-        fail=$((fail+1))
+        fail=$((fail+1)); bake_ok=0
         echo "FAIL config bake paths: Dockerfile must copy lean-ctx config to both CLI and MCP data-dir paths"
-        echo "T33 config bake paths: 0 passed, 1 failed"
     fi
+    # lean-ctx refreshes its managed skill at editor startup; a symlink from
+    # the editor skills dir into the engine tree lets that write break the
+    # boot em-dash gate. The image must ship a copy instead.
+    if grep -q 'ln -sfn /opt/engine/skills' "$DOCKERFILE" \
+    || ! grep -q 'cp -a /opt/engine/skills /home/node/.config/opencode/skills' "$DOCKERFILE"; then
+        fail=$((fail+1)); bake_ok=0
+        echo "FAIL skills isolation: editor skills dir must be a copy, not a symlink into /opt/engine"
+    else
+        pass=$((pass+1))
+    fi
+    [[ $bake_ok -eq 1 ]] && echo "T33 image bake pins: 2 passed, 0 failed"
 fi
 
 [[ "$fail" -eq 0 ]]

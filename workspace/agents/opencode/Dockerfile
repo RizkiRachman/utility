@@ -384,8 +384,12 @@ RUN set -eux; \
       /home/node/.config/opencode/agent.md; \
     ln -sfn /opt/engine/agents \
       /home/node/.config/opencode/agents; \
-    ln -sfn /opt/engine/skills \
-      /home/node/.config/opencode/skills; \
+    # lean-ctx rewrites its managed SKILL.md when the editor starts. If the
+    # editor skills dir is a symlink into /opt/engine, that write lands in the
+    # engine doc tree and breaks the boot em-dash gate. Keep a separate copy so
+    # runtime skill refreshes cannot mutate shipped engine docs.
+    rm -rf /home/node/.config/opencode/skills; \
+    cp -a /opt/engine/skills /home/node/.config/opencode/skills; \
     ln -sfn /opt/engine/commands \
       /home/node/.config/opencode/commands; \
     ln -sfn /opt/engine/rules \
