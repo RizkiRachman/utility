@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { guardTool, resolveSessionLayout, toolCompleted, sessionStatusReport } from "./guard.js";
+import { adoptSessionIdentity, guardTool, resolveSessionLayout, toolCompleted, sessionStatusReport } from "./guard.js";
 
 const v2 = {
   id: "workflow-guard",
@@ -23,6 +23,9 @@ const v2 = {
     // Arm hooks first: a partial host exposing transform but not the editor
     // methods must never leave the guard silently unarmed.
     await ctx.tool.hook("execute.before", async (event) => {
+      // Publish runtime identity before any policy decision so every layer
+      // resolves the same per-session envelope.
+      adoptSessionIdentity(event);
       await guardTool(directory, event.tool, event.args ?? event.input ?? {});
     });
     await ctx.tool.hook("execute.after", async (event) => {
@@ -63,16 +66,19 @@ const v2 = {
           if (typeof editor.add !== "function") return;
           editor.add({
             name: "get_session_id",
-            description: "Return the current session identity (sessionID, messageID, agent, directory) so an agent can bootstrap the workflow envelope without asking the user. The worktree key is reserved and null on hosts that do not expose one. Call only when needed.",
+            description: "Return the current session identity (sessionID, parentID, messageID, agent, directory) so an agent can bootstrap the workflow envelope without asking the user. The worktree key is reserved and null on hosts that do not expose one. Call only when needed.",
             input: { type: "object", properties: {}, additionalProperties: false },
             async execute(_input, context) {
               const c = context || {};
-              if (!c.sessionID) {
-                return { content: JSON.stringify({ ok: false, error: "sessionID unavailable in tool context" }) };
+              // Tool context is authoritative when the hook event omits the id.
+              const adopted = adoptSessionIdentity(c);
+              if (!adopted.ok) {
+                return { content: JSON.stringify({ ok: false, error: adopted.error }) };
               }
               return { content: JSON.stringify({
                 ok: true,
-                sessionID: c.sessionID,
+                sessionID: adopted.sessionID,
+                parentID: adopted.parentID,
                 messageID: c.messageID ?? null,
                 agent: c.agent ?? null,
                 directory,
@@ -89,6 +95,7 @@ const v2 = {
 
 const server = async ({ directory } = {}) => ({
   "tool.execute.before": async (input, output) => {
+    adoptSessionIdentity(input);
     await guardTool(directory || process.cwd(), input.tool, output?.args ?? {});
   },
   "tool.execute.after": async (input, output) => {

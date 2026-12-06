@@ -14,7 +14,8 @@ has() { grep -qF -- "$2" "$1" && echo yes || echo no; }
 
 # Static pins: registration + read classification in both policy layers.
 ok "plugin registers get_session_id" "$(has "$IDX" 'name: "get_session_id"')" "yes"
-ok "tool returns structured session id" "$(has "$IDX" 'sessionID: c.sessionID')" "yes"
+ok "tool returns structured session id" "$(has "$IDX" 'sessionID: adopted.sessionID')" "yes"
+ok "tool returns parent id" "$(has "$IDX" 'parentID: adopted.parentID')" "yes"
 ok "tool has structured failure branch" "$(has "$IDX" 'ok: false')" "yes"
 ok "tool takes no input path" "$(has "$IDX" 'additionalProperties: false')" "yes"
 ok "rules classify tool as read" "$(has "$R" '"get_session_id": "read"')" "yes"
