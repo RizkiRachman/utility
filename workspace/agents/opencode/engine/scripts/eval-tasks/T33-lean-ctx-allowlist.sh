@@ -96,7 +96,8 @@ for baseline in ["docker", "python3", "ast-grep", "git"]:
     ok(f"baseline {baseline}", baseline in entries, True)
 orig_nine = ["validate-contract.sh", "state-guard.sh", "sdd-gate.sh",
              "snapshot-contract.sh", "persist-contract.sh", "loop-validate.sh",
-             "verify-knowledge.sh", "auto-score.sh", "detect-parallel-conflicts.sh"]
+             "verify-knowledge.sh", "auto-score.sh", "detect-parallel-conflicts.sh",
+             "session-isolation-guard.sh"]
 for g in orig_nine:
     ok(f"gate script {g}", g in entries, True)
     ok(f"gate script path {g}", f"/opt/engine/scripts/{g}" in entries, True)

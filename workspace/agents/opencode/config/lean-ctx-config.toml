@@ -45,6 +45,7 @@ shell_allowlist_extra = [
   "/opt/engine/scripts/verify-knowledge.sh",
   "/opt/engine/scripts/auto-score.sh",
   "/opt/engine/scripts/detect-parallel-conflicts.sh",
+  "/opt/engine/scripts/session-isolation-guard.sh",
   "validate-contract.sh",
   "state-guard.sh",
   "sdd-gate.sh",
@@ -54,6 +55,7 @@ shell_allowlist_extra = [
   "verify-knowledge.sh",
   "auto-score.sh",
   "detect-parallel-conflicts.sh",
+  "session-isolation-guard.sh",
   # --- Full engine script set (controller guards + validators) ---
   # agent.md controller guards (C3 loop-guard, C4 checkpoint, C5
   # knowledge-gate) order scripts the original nine entries predate.
