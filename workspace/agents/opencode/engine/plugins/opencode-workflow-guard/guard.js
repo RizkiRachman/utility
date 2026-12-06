@@ -1,6 +1,6 @@
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, appendFileSync, realpathSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, appendFileSync, realpathSync, statSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 // workflow-guard plugin.
@@ -270,7 +270,9 @@ const argTokensOf = (args) => [args.action, args.operation, args.mode]
 //      (<root>/<parent>/<ses_id> when OPENCODE_PARENT_SESSION_ID is set and
 //      valid); a not-yet-existing path keeps the INIT fallback semantics
 //      downstream, so the fail-closed direction is preserved
-//   3. legacy <base>/session/contract.json otherwise
+//   3. newest envelope under a configured WORKFLOW_SESSION_ROOT when the
+//      legacy <base>/session layout is absent (standalone shells only)
+//   4. legacy <base>/session/contract.json otherwise
 // The tool audit always lands beside the resolved contract.
 const sesIdOk = (id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
 
@@ -338,7 +340,31 @@ function discoverEnvelopeFromCwd(base) {
   }
 }
 
-function resolveSessionLayout(base) {
+/**
+ * Newest-envelope fallback for runs with no runtime session id whose working
+ * directory is outside every envelope. Used only when cwd discovery fails:
+ * scan one level under the envelope root and pick the session dir whose
+ * contract.json/state.md was touched last (ties go to the lexicographically
+ * greater directory name). A nested <root>/<parent>/<ses> layout resolves to
+ * the parent because the scan is one level deep.
+ */
+function newestEnvelopeFromRoot(root) {
+  const mtimeMsOf = (path) => { try { return statSync(path).mtimeMs; } catch { return 0; } };
+  let entries;
+  try { entries = readdirSync(root); } catch { return null; }
+  let best = null;
+  for (const entry of entries) {
+    if (!sesIdOk(entry)) continue;
+    const contract = join(root, entry, "contract.json");
+    if (!existsSync(contract)) continue;
+    const stamp = Math.max(mtimeMsOf(contract), mtimeMsOf(join(root, entry, "state.md")));
+    if (best && (best.stamp > stamp || (best.stamp === stamp && best.entry > entry))) continue;
+    best = { stamp, entry, contract };
+  }
+  return best ? best.contract : null;
+}
+
+function resolveSessionLayout(base, opts = {}) {
   const layoutOf = (contract) => ({ contract, audit: join(dirname(contract), "tool-audit.jsonl") });
   const dirEnv = process.env.WORKFLOW_SESSION_DIR;
   if (dirEnv) return layoutOf(join(dirEnv.replace(/\/+$/, ""), "contract.json"));
@@ -353,7 +379,19 @@ function resolveSessionLayout(base) {
     const dir = parent && sesIdOk(parent) ? join(root, parent, ses) : join(root, ses);
     return layoutOf(join(resolve(dir), "contract.json"));
   }
-  return layoutOf(discoverEnvelopeFromCwd(base) || join(base, "session", "contract.json"));
+  const legacyDir = join(base, "session");
+  const legacy = join(base, "session", "contract.json");
+  // A working copy with its own legacy <base>/session envelope keeps
+  // resolving locally, even when that envelope is not yet written:
+  // post-tool audits and armed hooks target this path before any
+  // contract exists. The newest-envelope scan runs only when the
+  // legacy layout is absent entirely, so a configured WORKFLOW_SESSION_ROOT pointing at
+  // a live envelopes root cannot hijack sandboxed runs. Write contexts (audit lines,
+  // heartbeats, envelope creation) never adopt a foreign newest
+  // envelope: passing writeContext pins them to the legacy layout.
+  return layoutOf(discoverEnvelopeFromCwd(base)
+    || (opts.writeContext || existsSync(legacyDir) ? legacy : newestEnvelopeFromRoot(root))
+    || legacy);
 }
 
 function controllerEnv(layout) {
@@ -694,7 +732,7 @@ export function refreshEngineArtifacts(layout) {
 
 /** Create a missing envelope once per session; refresh engine files otherwise. */
 export function ensureEnvelope(directory) {
-  const layout = resolveSessionLayout(directory || process.cwd());
+  const layout = resolveSessionLayout(directory || process.cwd(), { writeContext: true });
   const key = layout.contract;
   if (ENSURED.has(key)) return layout;
   if (!existsSync(layout.contract)) {
@@ -713,7 +751,7 @@ export function ensureEnvelope(directory) {
 
 export async function guardTool(directory, tool, args = {}) {
   const base = directory || process.cwd();
-  const layout = resolveSessionLayout(base);
+  const layout = resolveSessionLayout(base, { writeContext: true });
 
   const cwdRef = isShellTool(tool) && ["cwd", "directory", "workdir", "working_directory"]
     .some((k) => referencesEnvelope(String(args[k] || ""), layout));
@@ -748,7 +786,7 @@ export async function guardTool(directory, tool, args = {}) {
 
 export async function toolCompleted(directory, tool, args = {}, status = "completed") {
   const base = directory || process.cwd();
-  const layout = resolveSessionLayout(base);
+  const layout = resolveSessionLayout(base, { writeContext: true });
   if (isDelegateTool(tool)) {
     const agent = agentOf(args);
     if (agent) callController(layout, ["post_delegation", "--agent", agent]);

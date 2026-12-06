@@ -13,7 +13,7 @@ const v2 = {
       // The heartbeat follows the session-envelope resolution chain (G0) so it
       // lands inside the resolved session dir, where the controller's
       // liveness check reads it.
-      const layout = resolveSessionLayout(directory);
+      const layout = resolveSessionLayout(directory, { writeContext: true });
       mkdirSync(dirname(layout.audit), { recursive: true });
       let session_id = null;
       try { session_id = JSON.parse(readFileSync(layout.contract, "utf8")).session?.task_id || null; } catch { /* no contract yet */ }
