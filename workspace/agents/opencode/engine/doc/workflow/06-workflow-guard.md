@@ -34,6 +34,12 @@ Matching is segment- and component-based, not substring-based:
 
 Verdict codes: `WF_ALLOW`, `WF_SHELL_WRITE` (writer verb on a protected path), `WF_REDIRECT_PROTECTED` (redirect into a protected path), `WF_OPAQUE_SHELL` (opaque invocation touching a protected path).
 
+## 2b. Envelope resolution parity and recovery pointers
+
+`resolveSessionLayout` in the guard plugin is the single resolver. The shell controller calls `scripts/workflow-envelope-resolve.mjs` when no runtime identity is present, so hook and controller agree without an explicit id (T41 pins parity). `CONTRACT_FILE` stays a controller-only step-0 override (T29).
+
+Agents recover a lost envelope with `scripts/workflow-envelope-pointer.mjs`: it prints a write-once lean-ctx pointer `workflow-envelope:<project>:<ses_id>` = `{dir, parent_id, contract_sha256_12, ts}`. Store it with `ctx_knowledge remember` after G0; on recovery recall the exact key, validate the directory and short hash, then pass the path explicitly. Resolvers never read lean-ctx; pointers never carry payload files.
+
 ## 3. Guard dispatch
 
 `guardTool(directory, tool, args)` classifies by name token, never by exact tool name, so MCP host prefixes such as `codebase-memory-mcp_index_status` still classify.
