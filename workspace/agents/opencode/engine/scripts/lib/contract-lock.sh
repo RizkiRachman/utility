@@ -27,8 +27,11 @@ contract_lock_acquire() {
 
 contract_lock_release() {
   [[ -n "$_CONTRACT_LOCK_FD" ]] || return 0
-  flock -u "$_CONTRACT_LOCK_FD" 2>/dev/null || true
-  exec 198>&- 2>/dev/null || true
+  local fd="$_CONTRACT_LOCK_FD"
+  flock -u "$fd" 2>/dev/null || true
+  # The group-scoped stderr redirect is essential: `exec ... 2>/dev/null`
+  # would redirect the caller's stderr permanently and swallow its errors.
+  { eval "exec ${fd}>&-"; } 2>/dev/null || true
   _CONTRACT_LOCK_FD=""
   _CONTRACT_LOCK_PATH=""
   return 0

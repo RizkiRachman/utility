@@ -36,6 +36,13 @@ if command -v flock >/dev/null 2>&1; then
   ok "final parses" "$(jq -e . "$C" >/dev/null 2>&1 && echo yes || echo no)" "yes"
   ok "revision monotonic" "$(jq -r '.revision' "$C")" "$N"
   ok "no temp litter" "$(find "$D" -name 'contract.json.??????' | wc -l)" "0"
+  (
+    source "$LOCK"
+    contract_lock_acquire "$D" 5
+    contract_lock_release
+    echo STDERR_ALIVE >&2
+  ) 2>"$D/stderr-check"
+  ok "stderr survives lock release" "$(grep -c STDERR_ALIVE "$D/stderr-check" 2>/dev/null || echo 0)" "1"
 else
   echo "SKIP runtime writes (flock unavailable)"
 fi
