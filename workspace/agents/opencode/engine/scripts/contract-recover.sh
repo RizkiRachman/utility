@@ -19,6 +19,8 @@ done
 [[ -n "$AGENT" ]] || { echo "contract-recover: --agent required" >&2; exit 2; }
 [[ -n "$REASON" ]] || { echo "contract-recover: --reason required" >&2; exit 2; }
 [[ "$AGENT" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "contract-recover: invalid agent id" >&2; exit 2; }
+OPENCODE_SES_ID=""
+if [[ -n "${OPENCODE_SESSION_ID:-}" && "$OPENCODE_SESSION_ID" =~ ^[A-Za-z0-9_-]+$ ]]; then OPENCODE_SES_ID="$OPENCODE_SESSION_ID"; fi
 
 if [[ -z "$CONTRACT" ]]; then
   if [[ -n "${WORKFLOW_SESSION_DIR:-}" ]]; then
@@ -37,14 +39,19 @@ if [[ -z "$CONTRACT" ]]; then
 fi
 SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
-[[ -f "$CONTRACT" ]] || { echo "contract-recover: no envelope at $CONTRACT" >&2; exit 2; }
-if jq -e . "$CONTRACT" >/dev/null 2>&1; then
-  echo "contract-recover: envelope already parses; no repair needed" >&2
-  exit 0
+if [[ -f "$CONTRACT" ]]; then
+  if jq -e . "$CONTRACT" >/dev/null 2>&1; then
+    echo "contract-recover: envelope already parses; no repair needed" >&2
+    exit 0
+  fi
+else
+  # A missing envelope is the same break-glass case: fail-closed leaves no
+  # tool able to create one, so recovery may bootstrap it from a snapshot.
+  :
 fi
 
 BEFORE=$(sha256sum "$CONTRACT" 2>/dev/null | cut -d' ' -f1)
-BEFORE="${BEFORE:-unknown}"
+BEFORE="${BEFORE:-missing}"
 # Best-effort ownership hint from the torn file; never a deny on its own.
 HINT=$(grep -aoE '"ses_id"[[:space:]]*:[[:space:]]*"[A-Za-z0-9_-]+"' "$CONTRACT" 2>/dev/null | head -1 | grep -oE '[A-Za-z0-9_-]+"$' | tr -d '"' || true)
 
@@ -58,6 +65,10 @@ consider() {
     sid=$(jq -r '.session_bootstrap.ses_id // empty' "$f" 2>/dev/null || echo "")
     [[ -z "$sid" || "$sid" == "$HINT" ]] || return 0
   fi
+  if [[ -n "$OPENCODE_SES_ID" ]]; then
+    sid=$(jq -r '.session_bootstrap.ses_id // empty' "$f" 2>/dev/null || echo "")
+    [[ -z "$sid" || "$sid" == "$OPENCODE_SES_ID" ]] || return 0
+  fi
   local m
   m=$(stat -c %Y "$f" 2>/dev/null || echo 0)
   if (( m >= SRC_MTIME )); then SRC="$f"; SRC_MTIME="$m"; fi
@@ -66,6 +77,15 @@ consider "${CONTRACT}.prev"
 for f in "$SESSION_DIR"/archive/*/contract.json "$SESSION_DIR"/.session/*/tasks/*/contract.json; do
   consider "$f"
 done
+if [[ -z "$SRC" && -n "${WORKFLOW_SESSION_ROOT:-}" && -d "${WORKFLOW_SESSION_ROOT:-}" ]]; then
+  for f in "$WORKFLOW_SESSION_ROOT"/contract.json "$WORKFLOW_SESSION_ROOT"/*/contract.json "$WORKFLOW_SESSION_ROOT"/*/*/contract.json; do
+    consider "$f"
+  done
+fi
+if [[ -z "$SRC" ]]; then
+  TEMPLATE="$(cd "$SCRIPT_DIR/.." && pwd)/contract/contract.template.json"
+  jq -e . "$TEMPLATE" >/dev/null 2>&1 && SRC="$TEMPLATE"
+fi
 [[ -n "$SRC" ]] || { echo "contract-recover: no validated snapshot for $CONTRACT" >&2; exit 2; }
 
 contract_lock_acquire "$SESSION_DIR" 30 || { echo "contract-recover: lock timeout" >&2; exit 2; }

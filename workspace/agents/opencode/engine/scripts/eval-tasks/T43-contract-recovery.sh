@@ -32,6 +32,19 @@ ok "recovered parses" "$(jq -e . "$C" >/dev/null 2>&1 && echo yes || echo no)" "
 ok "revision restored" "$(jq -r '.revision' "$C")" "3"
 ok "task id restored" "$(jq -r '.session.task_id' "$C")" "t43"
 ok "audit recorded" "$(grep -c contract_recover "$A" 2>/dev/null || echo 0)" "1"
+rm -f "$C"
+out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason missing-envelope" 2>&1); rc=$?
+ok "recovery allowed when envelope missing" "$rc" "0"
+bash "$REC" --agent orchestrator --reason missing-envelope > "$D/out2" 2>&1; rc=$?
+ok "missing envelope recover exit" "$rc" "0"
+ok "missing envelope restored" "$(jq -e . "$C" >/dev/null 2>&1 && echo yes || echo no)" "yes"
+ok "missing envelope revision" "$(jq -r '.revision' "$C")" "3"
+ok "missing envelope audit" "$(grep -c contract_recover "$A" 2>/dev/null || echo 0)" "2"
+rm -f "$C" "$D/archive/old/contract.json"
+bash "$REC" --agent orchestrator --reason no-snapshot > "$D/out3" 2>&1; rc=$?
+ok "template bootstrap exit" "$rc" "0"
+ok "template bootstrap parses" "$(jq -e . "$C" >/dev/null 2>&1 && echo yes || echo no)" "yes"
+ok "template bootstrap state" "$(jq -r '.state' "$C")" "$(jq -r '.state' "$ENGINE/contract/contract.template.json")"
 printf '{ torn' > "$C"
 bash "$REC" --agent orchestrator >/dev/null 2>&1
 ok "missing reason denied" "$?" "2"
