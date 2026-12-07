@@ -6,6 +6,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/lib/paths.sh"
+source "$SCRIPT_DIR/lib/contract-lock.sh"
 # Session-envelope resolution chain (G0). Mirrors resolveSessionLayout in
 # plugins/opencode-workflow-guard/guard.js - keep both sides identical
 # (T34-controller-session-dir.sh pins the chain end to end):
@@ -445,13 +446,24 @@ policy_integrity() {
   fi
   [[ -n "$rules_sha" ]] || deny "unable to compute rules sha256" "$(wf_reason_code policy_tamper)"
   have=$(jq -r '.governance.rules_sha256 // empty' "$CONTRACT" 2>/dev/null || echo "")
+  _stamp_rules_sha() {
+    local tmp
+    contract_lock_acquire "$SESSION_DIR" 30 || return 1
+    tmp="$(contract_lock_tmp "$CONTRACT")" || { contract_lock_release; return 1; }
+    if ! jq --arg sha "$rules_sha" '.governance.rules_sha256 = $sha' "$CONTRACT" > "$tmp" 2>/dev/null \
+       || ! jq -e . "$tmp" >/dev/null 2>&1 || ! mv "$tmp" "$CONTRACT"; then
+      rm -f "$tmp" 2>/dev/null || true
+      contract_lock_release
+      return 1
+    fi
+    contract_lock_release
+    return 0
+  }
   if [[ -z "$have" ]]; then
-    jq --arg sha "$rules_sha" '.governance.rules_sha256 = $sha' "$CONTRACT" > "${CONTRACT}.stamp" 2>/dev/null \
-      && mv "${CONTRACT}.stamp" "$CONTRACT" || deny "unable to stamp governance.rules_sha256" "$(wf_reason_code policy_tamper)"
+    _stamp_rules_sha || deny "unable to stamp governance.rules_sha256" "$(wf_reason_code policy_tamper)"
     audit policy_stamp allow "stamped governance.rules_sha256 on first use"
   elif [[ "$have" != "$rules_sha" ]]; then
-    jq --arg sha "$rules_sha" '.governance.rules_sha256 = $sha' "$CONTRACT" > "${CONTRACT}.stamp" 2>/dev/null \
-      && mv "${CONTRACT}.stamp" "$CONTRACT" || true
+    _stamp_rules_sha || true
     audit policy_rules_changed allow "rules.json changed mid-session; sha re-stamped as audit metadata"
   fi
   local -a mfiles=()
@@ -528,6 +540,14 @@ fi
 case "$OP" in
   pre_shell)
     [[ -n "$CMD" ]] || deny "missing --command" "$(wf_reason_code missing_arg)"
+    # Break-glass: the only command permitted while the envelope is
+    # unparseable. Anchored to one recovery invocation (no chaining,
+    # sanitized agent id) so a torn write cannot freeze its own repair.
+    RECOVERY_RE='^[[:space:]]*(bash[[:space:]]+)?[^[:space:]]*contract-recover\.sh[[:space:]]+--agent[[:space:]]+[A-Za-z0-9_-]+[[:space:]]+--reason[[:space:]]+[^[:space:]]+[[:space:]]*$'
+    if [[ "$CMD" =~ $RECOVERY_RE ]]; then
+      allow "break-glass contract recovery" "ALLOW break-glass contract recovery command"
+      exit 0
+    fi
     [[ "$STATE" != "UNKNOWN" ]] || deny "contract unparseable" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     kind=$(protected_shell_write "$CMD") && deny "protected artifact write via shell: $CMD" "$(wf_reason_code "$kind")"

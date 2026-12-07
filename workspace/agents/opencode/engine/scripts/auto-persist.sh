@@ -28,6 +28,7 @@ source "${SCRIPT_DIR}/lib/knowledge.sh"
 source "${SCRIPT_DIR}/lib/common.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/contract-lock.sh"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # ---------------------------------------------------------------------------
@@ -336,18 +337,22 @@ if [[ "$SKIP_FILE" == false ]]; then
         exit 1
     fi
 
+    contract_lock_acquire "$(dirname "$CONTRACT_FILE")" 30 || true
     # Pretty-print and validate JSON before replacing the target.
     if ! printf '%s\n' "$CONTRACT_JSON" | jq '.' > "$TEMP_FILE" 2>/dev/null; then
+        contract_lock_release
         echo -e "${RED}[ERROR]${NC} Failed to write temp file" >&2
         exit 1
     fi
 
     # Atomic rename
     if ! mv "$TEMP_FILE" "$CONTRACT_FILE"; then
+        contract_lock_release
         echo -e "${RED}[ERROR]${NC} Atomic rename failed: $TEMP_FILE → $CONTRACT_FILE" >&2
         exit 1
     fi
     TEMP_FILE=""
+    contract_lock_release
 
     echo -e "${GREEN}[PASS]${NC} File write successful: $CONTRACT_FILE"
 

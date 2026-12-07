@@ -25,6 +25,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/contract-lock.sh"
 # N1: session state lives with the PROJECT, not the engine copy
 source "${SCRIPT_DIR}/lib/paths.sh"
 source "${SCRIPT_DIR}/lib/common.sh"
@@ -186,14 +187,17 @@ fi
 # --- Commit by same-filesystem rename -------------------------------------
 # Keep the last known-good contract so an UNKNOWN fault has a deterministic
 # rollback path. Only a valid JSON snapshot is retained.
+contract_lock_acquire "$(dirname "$CONTRACT_FILE")" 30 || true
 if [[ -f "$CONTRACT_FILE" ]] && jq -e . "$CONTRACT_FILE" >/dev/null 2>&1; then
     cp "$CONTRACT_FILE" "${CONTRACT_FILE}.prev" 2>/dev/null || true
 fi
 if ! mv "$TEMP_FILE" "$CONTRACT_FILE"; then
+    contract_lock_release
     echo "ERROR: Rename failed: $TEMP_FILE → $CONTRACT_FILE" >&2
     exit 2
 fi
 TEMP_FILE=""
+contract_lock_release
 
 if [[ "$VERBOSE" == true ]]; then
     echo -e "${GREEN}[PASS]${NC} Atomic write successful: $CONTRACT_FILE"
