@@ -37,6 +37,8 @@ const RULES = process.env.RULES_FILE || "/opt/engine/rules/rules.json";
 // envelope from engine templates using the runtime id adopted by the hook.
 const BOOTSTRAP_SCRIPT = process.env.SESSION_BOOTSTRAP_SCRIPT
   || join(dirname(CONTROLLER), "session-isolation-guard.sh");
+const AUTO_REPAIR_SCRIPT = process.env.ENVELOPE_AUTO_REPAIR_SCRIPT
+  || join(dirname(CONTROLLER), "envelope-auto-repair.sh");
 const ENGINE_ROOT = dirname(dirname(BOOTSTRAP_SCRIPT));
 const ENSURED = new Set();
 const fileHash = (p) => {
@@ -568,6 +570,19 @@ export function sessionStatusReport(directory) {
     scores_rows: lines("scores.jsonl"),
     workflow_audit_events: lines("workflow-audit.jsonl"),
     tool_audit_events: lines("tool-audit.jsonl"),
+    repair: (() => {
+      const raw = read("envelope-repair.jsonl");
+      if (raw === null) return { attempts: 0, last_outcome: null, last_attempt: null };
+      const rows = raw.split("\n").filter(Boolean)
+        .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+        .filter((r) => r && r.op === "envelope_repair");
+      const last = rows.length ? rows[rows.length - 1] : null;
+      return {
+        attempts: rows.length,
+        last_outcome: last ? last.outcome : null,
+        last_attempt: last ? last.attempt : null,
+      };
+    })(),
   };
 }
 // Targetless calls are an audit-attribution problem, not a policy
@@ -744,12 +759,29 @@ export function ensureEnvelope(directory) {
   const key = layout.contract;
   if (ENSURED.has(key)) return layout;
   if (!existsSync(layout.contract)) {
-    if (!process.env.OPENCODE_SESSION_ID) return layout;
-    const r = spawnSync(BOOTSTRAP_SCRIPT, [], { env: process.env, encoding: "utf8", timeout: 30000 });
-    if (r.status !== 0) {
-      throw new PolicyError("Workflow guard: envelope bootstrap failed; " + String(r.stderr || r.stdout || "").slice(-400));
+    if (!process.env.OPENCODE_SESSION_ID) {
+      // No runtime receipt for the G0 bootstrap (needs the tab id). Attempt
+      // bounded auto-repair (R5/R6) instead of silently returning a missing
+      // envelope: the script is a strict no-op while the recovery flag is
+      // off (AC-6.1), so default behavior is unchanged.
+      const rep = spawnSync("/bin/bash", [AUTO_REPAIR_SCRIPT,
+        "--contract", layout.contract, "--agent", "guard",
+        "--reason", "contract_missing"],
+        { env: process.env, encoding: "utf8", timeout: 45000 });
+      const out = String(rep.stdout || "") + String(rep.stderr || "");
+      auditLine(layout, {
+        ts: new Date().toISOString(),
+        op: "envelope_repair_attempt",
+        status: rep.status === 0 && out.includes("repair_state=repaired") ? "ok" : "failed",
+      });
+      if (!existsSync(layout.contract)) return layout;
+    } else {
+      const r = spawnSync(BOOTSTRAP_SCRIPT, [], { env: process.env, encoding: "utf8", timeout: 30000 });
+      if (r.status !== 0) {
+        throw new PolicyError("Workflow guard: envelope bootstrap failed; " + String(r.stderr || r.stdout || "").slice(-400));
+      }
+      auditLine(layout, { ts: new Date().toISOString(), op: "envelope_bootstrap", status: "ok" });
     }
-    auditLine(layout, { ts: new Date().toISOString(), op: "envelope_bootstrap", status: "ok" });
   } else {
     refreshEngineArtifacts(layout);
   }

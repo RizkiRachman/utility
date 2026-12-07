@@ -378,6 +378,7 @@ RUN set -eux; \
         -e 's#\.opencode/(agents|skills|rules|usage|contract)/#/opt/engine/\1/#g' \
         {} +; \
     python3 /opt/engine/scripts/normalize-doc-paths.py /opt/engine /opt/engine; \
+    python3 -c 'import jsonschema' || { echo 'FATAL: python3-jsonschema not importable (validator_unavailable); envelope auto-repair cannot validate candidates'; exit 1; }; \
     find /opt/engine -name '*.sh' -exec chmod a+x {} +; \
     chown -R node:node /opt/engine; \
     ln -sfn /opt/engine/agent.md \

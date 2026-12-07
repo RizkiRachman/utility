@@ -100,6 +100,8 @@ ROLLOUT_MODE="${ROLLOUT_MODE:-shadow}"
 IFS=',' read -r -a PROTECTED_PATTERNS_ARR <<< "${PROTECTED_PATTERNS:-}"
 
 START_US=${EPOCHREALTIME/./}
+# Original argv (pre-parse) for the post-repair re-exec (D11.8).
+ORIGINAL_ARGV=("$@")
 OP="${1:-}"; [[ $# -gt 0 ]] && shift
 TOOL=""; AGENT=""; TARGET=""; STATUS=""; TO=""; FROM=""; EVIDENCE=""; CMD=""; ATTEMPT_HASH=""
 REASON=""; ARG_TOKENS=()
@@ -537,6 +539,46 @@ if [[ "$OP" == "--verify-chain" ]]; then
   exit 1
 fi
 
+# R5-R7 auto-repair hook (D8/D10/D11). Called before every contract_missing /
+# contract_unparsed denial. Flag off -> returns 1 and the caller denies
+# exactly as before (AC-6.1 parity). Flag on -> the bounded, audited repair
+# runs; on success this process re-execs itself with the same argv so the
+# very call that tripped the gate re-evaluates the repaired envelope
+# (D11.8); on failure it denies with enriched feedback (AC-7.5). The schema
+# validator is probed BEFORE any repair attempt (D11.7); an unreachable
+# validator fails closed with validator_unavailable. A repair verdict of
+# not_needed (envelope already validates) returns 1 so the caller denies
+# normally - strict no-op, AC-6.2.
+validator_available() {
+  local probe="import jsonschema" flag="-c"
+  command -v python3 >/dev/null 2>&1 || return 1
+  python3 "$flag" "$probe" >/dev/null 2>&1
+}
+
+auto_repair_or_deny() {
+  local code="$1" enabled out rc final dcode
+  enabled=$(jq -r '.enforcement.envelope_recovery.enabled // false' "$RULES" 2>/dev/null) || enabled=false
+  [[ "$enabled" == "true" ]] || return 1
+  if ! validator_available; then
+    deny "schema validator unreachable; envelope repair cannot run safely for $CONTRACT" "$(wf_reason_code validator_unavailable)"
+  fi
+  out=$(bash "$SCRIPT_DIR/envelope-auto-repair.sh" --contract "$CONTRACT" \
+    --agent "${AGENT:-controller}" --reason "$code" 2>&1); rc=$?
+  final=$(printf '%s\n' "$out" | sed -n 's/^final_code=//p' | tail -n 1)
+  if [[ "$out" == *"repair_state=not_needed"* || "$out" == *"repair_state=disabled"* ]]; then
+    return 1
+  fi
+  if [[ $rc -eq 0 && "$out" == *"repair_state=repaired"* ]]; then
+    audit envelope_repair_reload allow "envelope repaired (source in repair output); re-exec with the repaired envelope" 2>/dev/null || true
+    exec env CONTRACT_FILE="$CONTRACT" AUDIT_FILE="$AUDIT" bash "$0" "${ORIGINAL_ARGV[@]}"
+  fi
+  case "$final" in
+    repair_exhausted|validator_unavailable) dcode="$final" ;;
+    *) dcode="contract_unrecoverable" ;;
+  esac
+  deny "envelope auto-repair did not restore $CONTRACT ($out)" "$(wf_reason_code "$dcode")"
+}
+
 case "$OP" in
   pre_shell)
     [[ -n "$CMD" ]] || deny "missing --command" "$(wf_reason_code missing_arg)"
@@ -548,7 +590,7 @@ case "$OP" in
       allow "break-glass contract recovery" "ALLOW break-glass contract recovery command"
       exit 0
     fi
-    [[ "$STATE" != "UNKNOWN" ]] || deny "contract unparseable" "$(wf_reason_code contract_unparsed)"
+    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract unparseable" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     kind=$(protected_shell_write "$CMD") && deny "protected artifact write via shell: $CMD" "$(wf_reason_code "$kind")"
     allow "shell ${CMD:0:80}" "ALLOW shell command" ;;
@@ -556,10 +598,10 @@ case "$OP" in
     allow "shell ${CMD:0:80}" "AUDITED shell ${CMD:0:80}" ;;
   pre_tool_action)
     [[ -n "$TOOL" ]] || deny "missing --tool" "$(wf_reason_code missing_arg)"
-    [[ "$STATE" != "UNKNOWN" ]] || deny "contract unparseable" "$(wf_reason_code contract_unparsed)"
+    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract unparseable" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     # A live session (state.md present) must have a contract. Source checkouts may not.
-    [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || deny "contract missing in live session" "$(wf_reason_code contract_missing)"
+    [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || auto_repair_or_deny contract_missing || deny "contract missing in live session" "$(wf_reason_code contract_missing)"
     # G0 session isolation: receipt gate + runtime session-id binding.
     receipt_gate "everything else"
     class=$(guard_classify "$TOOL" "${ARG_TOKENS[@]}")
@@ -594,7 +636,7 @@ case "$OP" in
     # states where mutating tools are otherwise denied. Policy artifacts are
     # never reachable through this lane.
     [[ -n "$TOOL" ]] || deny "missing --tool" "$(wf_reason_code missing_arg)"
-    [[ "$STATE" != "UNKNOWN" ]] || deny "contract unparseable" "$(wf_reason_code contract_unparsed)"
+    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract unparseable" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     lane_ok=0
     for x in ${LANE_TOOLS//,/ }; do [[ "$TOOL" == *"$x"* ]] && lane_ok=1; done
@@ -625,10 +667,10 @@ case "$OP" in
   pre_delegation)
     [[ -n "$AGENT" ]] || deny "missing --agent" "$(wf_reason_code missing_arg)"
     [[ "$ATTEMPT_HASH" =~ ^[a-fA-F0-9]{64}$ ]] || deny "missing or invalid --attempt-hash" "$(wf_reason_code missing_arg)"
-    [[ "$STATE" != "BLOCKED" && "$STATE" != "UNKNOWN" ]] || deny "state $STATE" "$(wf_reason_code invalid_state)"
+    [[ "$STATE" != "BLOCKED" && "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "state $STATE" "$(wf_reason_code invalid_state)"
     # G0 session isolation: receipt gate + runtime session-id binding.
     receipt_gate "any delegation"
-    [[ -f "$CONTRACT" ]] || deny "no contract for delegation" "$(wf_reason_code contract_missing)"
+    [[ -f "$CONTRACT" ]] || auto_repair_or_deny contract_missing || deny "no contract for delegation" "$(wf_reason_code contract_missing)"
     args=(--contract "$CONTRACT" --agent "$AGENT")
     bash "$SCRIPT_DIR/state-guard.sh" "${args[@]}" >/dev/null 2>&1 || deny "agent $AGENT not permitted in $STATE" "$(wf_reason_code agent_denied)"
     loop_diff_hash=""
@@ -674,7 +716,7 @@ case "$OP" in
     [[ -n "$TO" ]] || deny "missing --to" "$(wf_reason_code missing_arg)"
     [[ -n "$AGENT" ]] || deny "agent identity required for transition" "$(wf_reason_code missing_arg)"
     [[ -n "$EVIDENCE" ]] || deny "evidence id required" "$(wf_reason_code missing_arg)"
-    [[ "$STATE" != "UNKNOWN" ]] || deny "contract is invalid or does not satisfy its schema" "$(wf_reason_code contract_unparsed)"
+    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract is invalid or does not satisfy its schema" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     FROM="$STATE"
     # COMPLETE is terminal (F-10): no edge leaves it except the single audited

@@ -143,6 +143,24 @@
     "sanctioned_alternative": "Open a new session for follow-up work; terminal states accept read-classified tools only.",
     "severity": "medium"
   },
+  "repair_exhausted": {
+    "rule": "enforcement.envelope_recovery",
+    "description": "The bounded envelope auto-repair budget (max_attempts within attempt_window_minutes) is exhausted.",
+    "sanctioned_alternative": "Restore the envelope with the manual break-glass contract-recover.sh, then raise max_attempts or clear the repair ledger before relying on auto-repair again.",
+    "severity": "medium"
+  },
+  "contract_unrecoverable": {
+    "rule": "enforcement.envelope_recovery",
+    "description": "Envelope auto-repair found no valid, non-rewinding candidate; the envelope is missing or torn and could not be restored.",
+    "sanctioned_alternative": "Run the manual break-glass contract-recover.sh, or restore the envelope from the archive, then retry the denied operation.",
+    "severity": "high"
+  },
+  "validator_unavailable": {
+    "rule": "enforcement.envelope_recovery",
+    "description": "python3-jsonschema is unreachable, so envelope repair cannot validate candidates or the restored envelope; repair fails closed before attempting anything.",
+    "sanctioned_alternative": "Bake python3-jsonschema into the image (Dockerfile runtime verify) and confirm the boot validator probe passes, then retry.",
+    "severity": "high"
+  },
   "unknown": {
     "rule": "controller.unknown_reason",
     "description": "No stable reason code matched; the catch-all code was emitted.",
