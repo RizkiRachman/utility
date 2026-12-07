@@ -149,3 +149,6 @@ If any box is unchecked → BLOCK COMPLETE.
 ```
 
 The orchestrator will score on audit accuracy, governance compliance, completeness, and edge-case coverage. Score ≥70 required. Below 50 → BLOCKED.
+
+Confirmation lane audit (DoD gate): before COMPLETE, audit the three confirmation events in `workflow-audit.jsonl` — `WF_CONFIRMATION_REQUIRED` (the user question), `WF_POLICY_SCOPED_OFF` (a valid one-shot override: `policy_class=structural`, `scope=single_action`, `token_id_hash`, `question_event_id`), and `WF_HARD_FLOOR_DENY` (forged/reused/stale token or floor target). Every scoped-off must trace to a real user confirmation; any `WF_HARD_FLOOR_DENY` is a review signal, not something to hide.
+

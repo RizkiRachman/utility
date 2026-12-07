@@ -20,7 +20,8 @@
     "created_at": "",
     "archived_at": null,
     "parent_id": null,
-    "children": []
+    "children": [],
+    "session_type": "standalone"
   },
   "requirements": {
     "goal": "",

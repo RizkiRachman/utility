@@ -144,3 +144,6 @@ Security is a **blocking gate**. You are the independent-model reviewer:
 - `BLOCK`  -  any critical finding or exploitable vulnerability, must fix first
 
 The orchestrator will score on requirements fulfillment, governance, completeness, and edge cases. Verdict `BLOCK` forces `state = BLOCKED`. Score ≥70 required. Below 50 → BLOCKED.
+
+Confirmation lane security: the override applies to `rules/`, `docs/adr/`, `memos/` only and is single-action — everything else (credentials, `.env`, session/workflow evidence, manifest scripts) is a hard floor that no token lifts (`WF_HARD_FLOOR_DENY`). In reviews, treat forged/reused/stale token attempts (chained `WF_HARD_FLOOR_DENY` with attempt labels) and a missing `question_event_id` binding as active abuse signals; a fabricated or hand-minted `wf-confirm` token is a blocking finding.
+

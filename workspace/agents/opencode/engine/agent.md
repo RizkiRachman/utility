@@ -706,3 +706,8 @@ This project is indexed by lean-ctx as **workflow-state-engine** (1675 symbols, 
 [issues-url]: https://github.com/RizkiRachman/workflow-state-engine/issues
 [license-shield]: https://img.shields.io/github/license/RizkiRachman/workflow-state-engine?style=for-the-badge
 [license-url]: https://github.com/RizkiRachman/workflow-state-engine/blob/main/LICENSE
+
+### Scoped structural override (confirmation lane)
+
+Protected STRUCTURAL targets — `rules/`, `docs/adr/`, `memos/` only — may be written after a one-shot user confirmation: a `WF_CONFIRMATION_REQUIRED` denial names the exact target, policy, and reason; the user answers via `question`, and the identical action is retried once with the pasted token (`--arg-token wf-confirm:<id>`). A valid token scopes exactly one structural pattern off for that single action (audited `WF_POLICY_SCOPED_OFF`); the hard floor (credentials, `.env`, session/workflow evidence, manifest scripts, `contract.json`) is never overridable — any forged, reused, or stale token is audited chained `WF_HARD_FLOOR_DENY` and the action re-asks without revealing which check failed.
+

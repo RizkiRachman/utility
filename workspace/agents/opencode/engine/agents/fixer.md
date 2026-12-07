@@ -172,3 +172,6 @@ Return a concise report:
 2. Brief summary of changes per file
 3. Test results (compile/test pass or fail)
 4. Any risks introduced or deviations from spec
+
+Confirmation lane: on a `WF_CONFIRMATION_REQUIRED` denial for a protected STRUCTURAL target (`rules/`, `docs/adr/`, `memos/`), ask the user via `question` with the exact target, the named policy, and the reason; never retry before an explicit yes and never mint or guess a `wf-confirm` token. After yes, retry the identical action exactly once with the pasted token (`--arg-token wf-confirm:<id>`) — a valid one-shot confirmation scopes exactly one structural pattern off for that single action (`WF_POLICY_SCOPED_OFF`). Confirmation never authorizes credentials, `.env`, session/workflow-evidence, or any hard-floor write (`WF_HARD_FLOOR_DENY`).
+
