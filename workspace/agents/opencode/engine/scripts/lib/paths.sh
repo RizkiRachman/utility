@@ -58,6 +58,35 @@ resolve_session_dir() {
     printf '%s\n' "$project_root/session"
 }
 
+# ── Canonical workflow layout (I0) ──────────────────────────────────────────
+# Compatibility note: resolve_project_root and resolve_session_dir above are
+# the legacy (flat session/) shims. Every existing caller keeps working
+# unchanged. The canonical envelope lives under resolve_workflow_root below;
+# new code resolves through lib/resolve-session.sh.
+
+# resolve_workflow_root [ENGINE_ROOT]
+#   Canonical workflow state root: <engine-root>/.opencode/workflow.
+#   OPENCODE_WORKFLOW_ROOT overrides for generic deployments. Derived from
+#   this lib's own location when no engine root is supplied.
+resolve_workflow_root() {
+    local engine_root="${1:-}"
+    if [[ -n "${OPENCODE_WORKFLOW_ROOT:-}" ]]; then
+        printf '%s\n' "${OPENCODE_WORKFLOW_ROOT%/}"
+        return 0
+    fi
+    if [[ -z "$engine_root" ]]; then
+        engine_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+    fi
+    printf '%s\n' "${engine_root%/}/.opencode/workflow"
+}
+
+# resolve_canonical_session_dir WORKFLOW_ROOT SLUG
+#   Canonical per-slug envelope dir: <workflow-root>/session/<slug>.
+resolve_canonical_session_dir() {
+    local workflow_root="${1%/}" slug="$2"
+    printf '%s\n' "$workflow_root/session/$slug"
+}
+
 resolve_opencode_config() {
     local project_root="$1"
     local engine_root="${2:-}"

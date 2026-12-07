@@ -26,6 +26,8 @@ set -euo pipefail
 # ── Config ──────────────────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/paths.sh"  # N1: session state lives with the project
+source "${SCRIPT_DIR}/lib/resolve-session.sh"  # I2: canonical pointer resolution
+source "${SCRIPT_DIR}/lib/contract-lock.sh"  # shared flock with transition writer
 PROJECT_DIR="$(resolve_project_root "${SCRIPT_DIR}/..")"
 # R3-17: repo root for commit provenance (two levels up from the project root;
 # falls back to PROJECT_DIR when that path is not a git work tree).
@@ -689,11 +691,17 @@ main() {
     done
 
     # Validate contract file
+    CANONICAL_CONTRACT=false
     if [[ -z "$CONTRACT_FILE" ]]; then
         # G0 session isolation: WORKFLOW_SESSION_DIR supplies the envelope
-        # location; the explicit --file flag and hard error stay the fallback.
+        # location; the explicit --file flag stays the strongest override.
         if [[ -n "${WORKFLOW_SESSION_DIR:-}" && -f "${WORKFLOW_SESSION_DIR%/}/contract.json" ]]; then
             CONTRACT_FILE="${WORKFLOW_SESSION_DIR%/}/contract.json"
+        elif wf_resolve_contract; then
+            # I2: canonical pointer resolution (shadow-first, additive —
+            # explicit --file and WORKFLOW_SESSION_DIR still win).
+            CONTRACT_FILE="$WF_CONTRACT"
+            CANONICAL_CONTRACT=true
         else
             echo "ERROR: --file is required. Use --help for usage." >&2
             exit 2
@@ -921,6 +929,40 @@ main() {
             }') || exit 2
     fi
 
+    # ── I2: scores land under the SAME contract lock the transition writer
+    # uses. Canonical mode locks <slug>/contract.lock; legacy mode locks the
+    # contract path (the persist-contract.sh convention). Acquisition is
+    # bounded and best effort: a timeout warns and proceeds unlocked rather
+    # than breaking the stdout score contract (scores are advisory ledger
+    # lines; the authoritative state writer always holds the lock).
+    local score_lock_path score_wal score_journal score_locked=false
+    if [[ "$CANONICAL_CONTRACT" == true ]]; then
+        score_lock_path="$WF_SESSION_DIR/contract.lock"
+        score_wal="$WF_SESSION_DIR/wal.jsonl"
+        score_journal="$WF_SESSION_DIR/journal.jsonl"
+    else
+        score_lock_path="$CONTRACT_FILE"
+        score_wal=""
+        score_journal=""
+    fi
+    local score_rev_observed
+    score_rev_observed="$(jq -r '.revision // 0' "$CONTRACT_FILE" 2>/dev/null || echo 0)"
+    if contract_lock_acquire "$(dirname "$CONTRACT_FILE")" "${SCORE_LOCK_TIMEOUT:-10}"; then
+        score_locked=true
+        trap contract_lock_release EXIT
+    else
+        echo "WARN: score ledger lock unavailable (${score_lock_path}); appending unlocked" >&2
+    fi
+    # Revision observed under the lock (CAS observation): the wal line and
+    # the scores ledger line carry the revision they scored.
+    if [[ "$score_locked" == true ]]; then
+        local score_rev_locked
+        score_rev_locked="$(jq -r '.revision // 0' "$CONTRACT_FILE" 2>/dev/null || echo 0)"
+        if [[ "$score_rev_locked" != "$score_rev_observed" ]]; then
+            echo "WARN: contract revision moved during scoring (${score_rev_observed} -> ${score_rev_locked}); stamping revision observed under lock" >&2
+        fi
+        score_rev_observed="$score_rev_locked"
+    fi
     # Scores ledger: append one JSONL line per scoring run (R2-08, R3-17 provenance)
     local scores_file
     scores_file="$(dirname "$CONTRACT_FILE")/scores.jsonl"
@@ -935,10 +977,29 @@ main() {
     if [[ -z "$ledger_commit" ]]; then
         ledger_commit="unknown"
     fi
+    # Wal intent/commit around the ledger append (canonical only; R5).
+    local score_idem wal_intent wal_commit
+    score_idem="$(wf_idem_key "score" "${SCORE_PHASE:-}" "" "$score_rev_observed")"
+    if [[ "$CANONICAL_CONTRACT" == true ]]; then
+        wal_intent="$(jq -cn --arg phase "${SCORE_PHASE:-}" --argjson rev "$score_rev_observed" --arg key "$score_idem" --arg verdict "$verdict" '{op:"intent",kind:"score",phase:(if $phase == "" then null else $phase end),revision:$rev,verdict:$verdict,idempotency_key:$key}' 2>/dev/null || true)"
+        if [[ -n "$wal_intent" ]]; then
+            mkdir -p "$WF_SESSION_DIR" 2>/dev/null || true
+            printf '%s\n' "$wal_intent" >> "$score_wal" 2>/dev/null || true
+            printf '%s\n' "$wal_intent" >> "$score_journal" 2>/dev/null || true
+        fi
+    fi
     if ! jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg phase "${SCORE_PHASE:-}" --argjson combined "$combined_score" --argjson tier1 "$tier1_subtotal" --arg verdict "$verdict" --argjson tier1_only "$tier1_only" --arg task_id "$ledger_task_id" --arg agent "$ledger_agent" --arg model "$ledger_model" --arg commit "$ledger_commit" 'if $phase == "" then {timestamp: $ts, phase: null, combined: $combined, tier1: $tier1, verdict: $verdict, tier1_only: $tier1_only, task_id: $task_id, agent: $agent, model: $model, commit: $commit} else {timestamp: $ts, phase: $phase, combined: $combined, tier1: $tier1, verdict: $verdict, tier1_only: $tier1_only, task_id: $task_id, agent: $agent, model: $model, commit: $commit} end' >> "$scores_file" 2>/dev/null; then
         echo "ERROR: failed to append scores ledger: $scores_file; score was not emitted" >&2
         exit 2
     fi
+    if [[ "$CANONICAL_CONTRACT" == true ]]; then
+        wal_commit="$(jq -cn --arg phase "${SCORE_PHASE:-}" --argjson rev "$score_rev_observed" --arg key "$score_idem" --arg verdict "$verdict" '{op:"commit",kind:"score",phase:(if $phase == "" then null else $phase end),revision:$rev,verdict:$verdict,idempotency_key:$key}' 2>/dev/null || true)"
+        if [[ -n "$wal_commit" ]]; then
+            printf '%s\n' "$wal_commit" >> "$score_wal" 2>/dev/null || true
+            printf '%s\n' "$wal_commit" >> "$score_journal" 2>/dev/null || true
+        fi
+    fi
+    if [[ "$score_locked" == true ]]; then contract_lock_release; fi
 
     printf '%s\n' "$score_output"
 

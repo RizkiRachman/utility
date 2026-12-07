@@ -96,6 +96,20 @@
     "phase_issues": [],
     "escalation_trace": []
   },
+  "loop_guard": {
+    "iterations_used": 0,
+    "last_phase": "",
+    "last_attempt_hash": "",
+    "max_iterations": 12
+  },
+  "pointer": {
+    "path": null,
+    "updated_at": null
+  },
+  "wal": {
+    "path": null,
+    "last_commit": null
+  },
   "outputs": {
     "plan": "",
     "architecture": null,

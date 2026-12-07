@@ -843,6 +843,85 @@
         "type": "string"
       }
     },
+    "loop_guard": {
+      "description": "C3 loop-guard state absorbed into the canonical contract (I3). The controller reads/writes this via scripts/loop-guard.sh; session/loop-state.json remains a legacy dual-write shim during the compat window.",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "iterations_used": {
+          "description": "Delegation iterations consumed for the current task.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_phase": {
+          "description": "Phase of the most recent delegation attempt.",
+          "type": "string"
+        },
+        "last_attempt_hash": {
+          "description": "Fingerprint of the most recent delegation attempt (identical hash forces a changed approach).",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "Task the iteration counter belongs to; a task change resets the counter.",
+          "type": "string"
+        },
+        "max_iterations": {
+          "description": "Effective iteration cap for this run (never above the configured limit).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "updated_at": {
+          "description": "ISO 8601 timestamp of the last loop-guard write.",
+          "type": ["string", "null"],
+          "format": "date-time"
+        }
+      }
+    },
+    "pointer": {
+      "description": "Active workflow pointer metadata (I0-I3): where the resolved canonical contract lives and when it was last claimed.",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "path": {
+          "description": "Path of the active-session pointer file, or null before first claim.",
+          "type": ["string", "null"]
+        },
+        "rules_sha256": {
+          "description": "rules.json digest recorded with the pointer claim.",
+          "type": ["string", "null"]
+        },
+        "updated_at": {
+          "description": "ISO 8601 timestamp of the last pointer write.",
+          "type": ["string", "null"],
+          "format": "date-time"
+        }
+      }
+    },
+    "wal": {
+      "description": "Write-ahead ledger metadata (I2): canonical writers append intent/commit pairs to <slug>/wal.jsonl under the shared contract lock.",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "path": {
+          "description": "Path of the wal.jsonl ledger, or null when unset.",
+          "type": ["string", "null"]
+        },
+        "last_commit": {
+          "description": "idempotency_key of the last committed wal line.",
+          "type": ["string", "null"]
+        },
+        "intents": {
+          "description": "Count of intent lines appended.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "commits": {
+          "description": "Count of committed wal lines.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "audit_log": {
       "description": "Append-only log of state machine transitions and scoring snapshots.",
       "type": "array",

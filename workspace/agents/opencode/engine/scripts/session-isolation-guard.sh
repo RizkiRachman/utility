@@ -92,15 +92,20 @@ summary() {
     # JSON mode builds the object through jq so unescaped dir values
     # (quotes, backslashes) cannot produce malformed JSON.
     local status="$1" ses="$2" parent="$3" dir="$4" copied="$5" receipt="$6"
+    local canonical="${7:-}" canonical_status="${8:-}"
     if [[ "$JSON_MODE" == 1 ]]; then
         jq -cn --arg status "$status" --arg ses "$ses" --arg parent "$parent" \
             --arg dir "$dir" --argjson copied "$copied" --arg receipt "$receipt" \
+            --arg canonical "$canonical" --arg canonical_status "$canonical_status" \
             '{status: $status, ses_id: $ses,
                parent_id: (if $parent == "" then null else $parent end),
-               dir: $dir, files_copied: $copied, receipt: $receipt}'
+               dir: $dir, files_copied: $copied, receipt: $receipt,
+               canonical_dir: (if $canonical == "" then null else $canonical end),
+               canonical_status: (if $canonical_status == "" then null else $canonical_status end)}'
     else
-        printf 'SUMMARY status=%s ses_id=%s parent_id=%s dir=%s files_copied=%s receipt=%s\n' \
-            "$status" "$ses" "${parent:-null}" "$dir" "${copied//[\" ]/}" "$receipt"
+        printf 'SUMMARY status=%s ses_id=%s parent_id=%s dir=%s files_copied=%s receipt=%s canonical_dir=%s canonical_status=%s\n' \
+            "$status" "$ses" "${parent:-null}" "$dir" "${copied//[\" ]/}" "$receipt" \
+            "${canonical:-none}" "${canonical_status:-none}"
     fi
 }
 
@@ -300,10 +305,66 @@ fi
 
 flock -u 9 2>/dev/null || true
 
-if [[ -n "$PARENT_ID" ]]; then
-    summary ok "$SES_ID" "$PARENT_ID" "$SESSION_DIR" "$copied_json" "$RECEIPT"
+# ─── 6. Canonical envelope scaffolding (I1, shadow-first) ────────────────────
+# Only in derived mode: an explicit --session-dir / WORKFLOW_SESSION_DIR
+# override keeps legacy semantics and never claims the canonical pointer.
+# The canonical dir stores rules_sha256 (static rules are read-only at
+# runtime — no rules.json/schema copy); the flat envelope above stays the
+# READ-ONLY derived bridge during shadow rollout. Pointer + initial lean-ctx
+# pointer block are written atomically by session-init.sh.
+CANONICAL_DIR=""
+CANONICAL_STATUS="skipped-legacy-override"
+if [[ -z "$EXPLICIT_DIR" && -z "${WORKFLOW_SESSION_DIR:-}" ]]; then
+    CANONICAL_DIR="$(resolve_canonical_session_dir "$(resolve_workflow_root "$SCRIPT_DIR/..")" "$SES_ID")"
+    # Ownership gate BEFORE any scaffold/reuse: a canonical envelope for
+    # another session id is a policy refusal, mirroring the flat check.
+    if [[ -f "$CANONICAL_DIR/contract.json" ]]; then
+        canon_ses="$(jq -r '.session_bootstrap.ses_id // empty' "$CANONICAL_DIR/contract.json" 2>/dev/null || true)"
+        [[ -z "$canon_ses" || "$canon_ses" == "$SES_ID" ]] \
+            || die 2 "session-isolation-guard: canonical envelope ${CANONICAL_DIR}/contract.json belongs to session '${canon_ses}', not '${SES_ID}' (ownership conflict)"
+    fi
+    if init_out=$(bash "$SCRIPT_DIR/session-init.sh" --slug "$SES_ID" 2>&1); then
+        init_status="$(printf '%s\n' "$init_out" | tail -1 | grep -o 'status=[a-z]*' | cut -d= -f2 || true)"
+        CANONICAL_STATUS="${init_status:-initialized}"
+        log_info "canonical envelope ${CANONICAL_STATUS}: ${CANONICAL_DIR}"
+    else
+        # Shadow-first degradation: a canonical scaffold failure (e.g.
+        # read-only engine deployment, corrupt canonical envelope) falls
+        # back to flat-only behavior so every gate stays green. Recovery
+        # from a missing/corrupt canonical envelope is explicit:
+        #   scripts/session-init.sh --recover
+        CANONICAL_STATUS="degraded"
+        log_warn "canonical scaffolding failed (flat bridge only): ${init_out}"
+    fi
+fi
+
+# Stamp the flat bridge as a read-only derived view once the canonical
+# envelope is live. Additive metadata only; consumers ignore it in shadow.
+if [[ "$CANONICAL_STATUS" != "degraded" && "$CANONICAL_STATUS" != "skipped-legacy-override" ]]; then
+    bridge_tmp="$(mktemp "${SESSION_DIR}/.guard-bridge.XXXXXX")" || bridge_tmp=""
+    if [[ -n "$bridge_tmp" ]] && jq --arg canonical "${CANONICAL_DIR}/contract.json" \
+        --arg workflow "$(resolve_workflow_root "$SCRIPT_DIR/..")" \
+        '.runtime_bridge = {mode: "shadow", canonical_contract: $canonical,
+                            workflow_root: $workflow,
+                            note: "read-only derived view; writers target the canonical contract"}' \
+        "$CONTRACT" > "$bridge_tmp" 2>/dev/null \
+        && jq -e . "$bridge_tmp" >/dev/null 2>&1 \
+        && mv "$bridge_tmp" "$CONTRACT"; then
+        log_info "flat bridge marked read-only derived view"
+    else
+        rm -f "$bridge_tmp" 2>/dev/null || true
+        log_warn "flat bridge marker not stamped (non-fatal)"
+    fi
+fi
+
+if [[ -n "$PARENT_ID" && -n "$CANONICAL_DIR" ]]; then
+    summary ok "$SES_ID" "$PARENT_ID" "$SESSION_DIR" "$copied_json" "$RECEIPT" "$CANONICAL_DIR" "$CANONICAL_STATUS"
+elif [[ -n "$PARENT_ID" ]]; then
+    summary ok "$SES_ID" "$PARENT_ID" "$SESSION_DIR" "$copied_json" "$RECEIPT" "" "$CANONICAL_STATUS"
+elif [[ -n "$CANONICAL_DIR" ]]; then
+    summary ok "$SES_ID" "" "$SESSION_DIR" "$copied_json" "$RECEIPT" "$CANONICAL_DIR" "$CANONICAL_STATUS"
 else
-    summary ok "$SES_ID" "" "$SESSION_DIR" "$copied_json" "$RECEIPT"
+    summary ok "$SES_ID" "" "$SESSION_DIR" "$copied_json" "$RECEIPT" "" "$CANONICAL_STATUS"
 fi
 log_pass "session isolation guard complete (${SESSION_DIR})"
 exit 0
