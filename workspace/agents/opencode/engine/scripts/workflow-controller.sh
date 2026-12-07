@@ -19,10 +19,13 @@ source "$SCRIPT_DIR/lib/paths.sh"
 #      to the same path: CONTRACT_EXISTS stays false and INIT fallback
 #      semantics apply (fail-closed direction preserved: past-INIT gates
 #      still deny and delegation without a contract denies).
-#   3./4. legacy <cwd>/session/contract.json otherwise - the existence
-#      check is unnecessary for path computation, so the legacy discovery
-#      chain and the legacy default collapse into one branch (backward
-#      compat: keeps every legacy eval fixture green).
+#   3. with no runtime id, the guard's resolveSessionLayout (via
+#      scripts/workflow-envelope-resolve.mjs) discovers the active envelope
+#      from cwd ancestry or the newest envelope under WORKFLOW_SESSION_ROOT.
+#   4. legacy <cwd>/session/contract.json otherwise - the existence check
+#      is unnecessary for path computation, so the legacy discovery chain and
+#      the legacy default collapse into one branch (backward compat: keeps
+#      every legacy eval fixture green).
 wf_id_ok() {
   local id="$1"
   [[ -n "$id" && "$id" =~ ^[A-Za-z0-9_-]+$ && ${#id} -le 128 ]]
@@ -46,6 +49,16 @@ if [[ -z "$CONTRACT" ]]; then
       PER_SESSION_LAYOUT=1
     else
       CONTRACT="session/contract.json"
+      # No runtime id: use the guard's own resolver so hook and controller
+      # agree when the runtime identity env is absent (T41 pins parity).
+      RESOLVER="$ENGINE_ROOT/scripts/workflow-envelope-resolve.mjs"
+      if [[ -f "$RESOLVER" ]] && command -v node >/dev/null 2>&1; then
+        DISCOVERED="$(node "$RESOLVER" "$(pwd)" 2>/dev/null || true)"
+        if [[ -n "$DISCOVERED" && -f "$DISCOVERED" ]]; then
+          CONTRACT="$DISCOVERED"
+          PER_SESSION_LAYOUT=1
+        fi
+      fi
     fi
   fi
 fi
