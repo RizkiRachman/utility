@@ -75,6 +75,9 @@ wf_reason_code() {
     session_bootstrap_missing) echo "WF_SESSION_BOOTSTRAP_MISSING" ;;
     session_bootstrap_mismatch) echo "WF_SESSION_BOOTSTRAP_MISMATCH" ;;
     audit_failure)       echo "WF_AUDIT_FAILURE" ;;
+    repair_exhausted)    echo "WF_REPAIR_EXHAUSTED" ;;
+    contract_unrecoverable) echo "WF_CONTRACT_UNRECOVERABLE" ;;
+    validator_unavailable) echo "WF_VALIDATOR_UNAVAILABLE" ;;
     allow)               echo "WF_ALLOW" ;;
     *)                   echo "WF_UNKNOWN" ;;
   esac

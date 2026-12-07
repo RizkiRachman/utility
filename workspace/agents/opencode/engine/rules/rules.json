@@ -303,9 +303,17 @@
       "resume_policy": "verify_then_copy_never_overwrite",
       "desc": "G0: every session bootstraps through scripts/session-isolation-guard.sh, which resolves the OpenCode session identity, scaffolds an isolated per-session envelope (verify-then-copy, never overwrite) under a lock on the session dir, and stamps the session_bootstrap receipt. The guard runs before contract validation, memory bootstrap, and any delegation; the controller denies past-INIT envelopes that lack the receipt and per-session envelopes whose receipt session id does not match the sanitized runtime OPENCODE_SESSION_ID."
     },
+    "envelope_recovery": {
+      "enabled": false,
+      "script": "scripts/envelope-auto-repair.sh",
+      "max_attempts": 3,
+      "attempt_window_minutes": 60,
+      "allow_template_fallback": true,
+      "desc": "R5-R7 bounded envelope auto-repair (D8/D10/D11). enabled=false keeps the exact pre-existing deny behavior (AC-6.1); enabled=true hooks the controller and guard deny sites, bounds attempts per window in the protected repair ledger, refuses any state rewind from any source, and fails closed with registered codes. The template is a last-resort source only when allow_template_fallback is true and nothing carries past-INIT evidence."
+    },
     "shell_policy": {
       "enabled": true,
-      "protected_patterns": ["contract.json*", ".env", "!.env.example", ".env*", "opencode.json", ".session/", "session/", "sandbox/session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json", ".leankg/", ".codesearch.db/", ".ck/", ".mv2", "docs/adr/", "memos/", "rules/", "plugins/opencode-workflow-guard/", "workflow-controller.sh", "transition.sh", "loop-guard.sh", "checkpoint.sh", "knowledge-gate.sh", "learning-record.sh", "state-guard.sh", "contract-enforcer.sh", "check-plugin-registration.sh", "auto-score.sh", "judge-coverage.sh", "guard-matcher.sh"],
+      "protected_patterns": ["contract.json*", ".env", "!.env.example", ".env*", "opencode.json", ".session/", "session/", "sandbox/session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json", ".leankg/", ".codesearch.db/", ".ck/", ".mv2", "docs/adr/", "memos/", "rules/", "plugins/opencode-workflow-guard/", "workflow-controller.sh", "transition.sh", "loop-guard.sh", "checkpoint.sh", "knowledge-gate.sh", "learning-record.sh", "state-guard.sh", "contract-enforcer.sh", "check-plugin-registration.sh", "auto-score.sh", "judge-coverage.sh", "guard-matcher.sh", "contract.mirror.json", "envelope-repair.jsonl"],
       "desc_note": "A leading ! negates an entry (first decisive match wins): !.env.example keeps example env files readable while .env* protects secret variants.",
       "writers": ["mv", "cp", "tee", "rm", "chmod", "chown", "ln", "dd", "truncate", "install", "rsync", "touch", "shred"],
       "writer_flags": ["-i", "-sf", "of=", "-o", "-O", "-U", "--update-all"],

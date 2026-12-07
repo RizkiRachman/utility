@@ -30,3 +30,27 @@ kb_recall() {
         lean-ctx ctx_knowledge recall --query "$query"
     fi
 }
+
+# kb_recall_key KEY - exact-key recall for receipt-bound envelope reseed (R6).
+# Tries the deployed CLI first, then the legacy spelling, then query recall
+# with the key text. Prints the recalled text on stdout; callers treat it as
+# untrusted and pass it through kb_redact before use (AC-7.4). Fails
+# non-zero when no recall path answers.
+kb_recall_key() {
+    local key="$1"
+    if lean-ctx knowledge --help >/dev/null 2>&1; then
+        lean-ctx knowledge recall --key "$key" --mode exact 2>/dev/null && return 0
+        lean-ctx knowledge recall "$key" 2>/dev/null && return 0
+        return 1
+    fi
+    lean-ctx ctx_knowledge recall --key "$key" --mode exact 2>/dev/null && return 0
+    lean-ctx ctx_knowledge recall --query "$key" 2>/dev/null && return 0
+    return 1
+}
+
+# kb_redact TEXT - mask secret-shaped assignments so repair feedback and
+# recalled snapshots never leak credentials (AC-7.4). Prints redacted text.
+kb_redact() {
+    printf '%s' "$1" | sed -E \
+      -e 's/(api[_-]?key|apikey|token|secret|password|passwd|pwd|bearer|authorization|credentials?)([[:space:]]*[:=][[:space:]]*)[^[:space:]]+/\1\2[REDACTED]/Ig'
+}

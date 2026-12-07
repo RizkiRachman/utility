@@ -45,6 +45,16 @@ engine_boot_checks() {
     echo "[entrypoint] WARNING: $failures doc gate(s) failed ($failed_gates); continuing with stale docs" >&2
   fi
 
+  # Envelope auto-repair (R5-R7) requires a working Draft 2020-12 validator
+  # (D11.7): the repair script fails closed with validator_unavailable when
+  # python3-jsonschema is missing. Probe loudly on every boot so the gap is
+  # visible before any repair is attempted, not only at deny time.
+  probe="import jsonschema"
+  if ! python3 -c "$probe" >/dev/null 2>&1; then
+    echo "[entrypoint]   FAIL  validator_unavailable: python3-jsonschema not importable; envelope auto-repair will fail closed (bake python3-jsonschema into the image)" >&2
+    failures=$((failures + 1))
+  fi
+
   if [ "$ENGINE_BOOT_CHECK" != "true" ]; then
     echo "[entrypoint] engine boot checks disabled"
     return 0

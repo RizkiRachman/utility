@@ -168,8 +168,28 @@ jq --arg to "$TO" --arg from "$FROM" --arg stamp "$stamp" --arg ts "$stamp" --ar
     else . end
 ' "$CONTRACT" > "$_new" || _write_fail
 mv "$_new" "$CONTRACT" || _write_fail
+# Mirror (R5 source 5): refresh the protected copy beside the envelope under
+# the same lock so bounded auto-repair can reseed even when the primary file
+# is torn. Best effort: a failed mirror write warns but never fails the
+# transition itself.
+_mirror="$(dirname "$CONTRACT")/contract.mirror.json"
+_mt=""
+if _mt="$(contract_lock_tmp "$_mirror" 2>/dev/null)"; then
+  if jq '.' "$CONTRACT" > "$_mt" 2>/dev/null && mv "$_mt" "$_mirror" 2>/dev/null; then :
+  else
+    rm -f "$_mt" 2>/dev/null || true
+    echo "transition: mirror write failed (best effort)" >&2
+  fi
+fi
+unset _mirror _mt
 contract_lock_release
 # Journal commit (best effort): written only after the contract write landed.
 commit=$(journal_line commit) && journal_append "$commit" || true
 bash "$SCRIPT_DIR/workflow-controller.sh" post_transition --from "$FROM" --to "$TO" || exit 1
+# Knowledge reseed (R6 source 6): point the caller at the lean-ctx write that
+# mirrors the fresh envelope into knowledge, so bounded auto-repair can recall
+# it when every file source is gone. Advisory only.
+_sid=$(jq -r '.session_bootstrap.ses_id // empty' "$CONTRACT" 2>/dev/null) || _sid=""
+[ -n "$_sid" ] && echo 'persist: lean-ctx ctx_knowledge remember key=workflow-envelope:'"$_sid value=\"\$(cat \"$CONTRACT\")\"" >&2
+unset _sid
 echo "state: $FROM -> $TO"
