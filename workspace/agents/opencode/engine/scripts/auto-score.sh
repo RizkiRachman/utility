@@ -999,7 +999,7 @@ main() {
             printf '%s\n' "$wal_commit" >> "$score_journal" 2>/dev/null || true
         fi
     fi
-    if [[ "$score_locked" == true ]]; then release_file_lock; fi
+    if [[ "$score_locked" == true ]]; then contract_lock_release; fi
 
     printf '%s\n' "$score_output"
 
