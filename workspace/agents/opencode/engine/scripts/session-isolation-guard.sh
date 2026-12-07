@@ -37,6 +37,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/contract-lock.sh"
 source "$SCRIPT_DIR/lib/common.sh"
 source "$SCRIPT_DIR/lib/paths.sh"
 
@@ -207,10 +208,10 @@ fi
 if [[ -f "${SESSION_DIR}/contract.json" ]]; then
     if command -v python3 >/dev/null 2>&1; then
         python3 -m json.tool "${SESSION_DIR}/contract.json" >/dev/null 2>&1 \
-            || die 2 "session-isolation-guard: existing contract.json is corrupt: ${SESSION_DIR}/contract.json (never auto-repaired)"
+            || die 2 "session-isolation-guard: existing contract.json is corrupt: ${SESSION_DIR}/contract.json (never auto-repaired; run scripts/contract-recover.sh --agent <agent> --reason <reason>)"
     else
         jq -e . "${SESSION_DIR}/contract.json" >/dev/null 2>&1 \
-            || die 2 "session-isolation-guard: existing contract.json is corrupt: ${SESSION_DIR}/contract.json (never auto-repaired)"
+            || die 2 "session-isolation-guard: existing contract.json is corrupt: ${SESSION_DIR}/contract.json (never auto-repaired; run scripts/contract-recover.sh --agent <agent> --reason <reason>)"
     fi
 fi
 
@@ -269,14 +270,17 @@ if jq -e '.session_bootstrap.ses_id' "$CONTRACT" >/dev/null 2>&1; then
         # belongs to another session.
         die 2 "session-isolation-guard: envelope ${CONTRACT} belongs to session '${existing_ses}', not '${SES_ID}' (ownership conflict; receipt never refreshed across sessions)"
     fi
+    contract_lock_acquire "$SESSION_DIR" 30 || die 1 "session-isolation-guard: contract lock timeout"
     tmp="$(mktemp "${SESSION_DIR}/.guard-receipt.XXXXXX")" || die 1 "session-isolation-guard: mktemp failed"
     if ! jq --arg at "$NOW" --arg ses "$SES_ID" '.session_bootstrap.at = $at | .session.task_id = (if (.session.task_id // "") == "" then $ses else .session.task_id end)' "$CONTRACT" > "$tmp" 2>/dev/null; then
         rm -f "$tmp"; die 1 "session-isolation-guard: receipt refresh failed for ${CONTRACT}"
     fi
-    mv "$tmp" "$CONTRACT" || { rm -f "$tmp"; die 1 "session-isolation-guard: receipt refresh rename failed"; }
+    mv "$tmp" "$CONTRACT" || { rm -f "$tmp"; contract_lock_release; die 1 "session-isolation-guard: receipt refresh rename failed"; }
+    contract_lock_release
     RECEIPT="updated"
     log_info "receipt refreshed (at=${NOW}) — idempotent rerun"
 else
+    contract_lock_acquire "$SESSION_DIR" 30 || die 1 "session-isolation-guard: contract lock timeout"
     tmp="$(mktemp "${SESSION_DIR}/.guard-receipt.XXXXXX")" || die 1 "session-isolation-guard: mktemp failed"
     if ! jq --arg at "$NOW" --arg ses "$SES_ID" --arg parent "${PARENT_ID:-}" \
            --arg dir "$SESSION_DIR" --arg ver "$engine_version" --argjson copied "$copied_json" \
@@ -288,7 +292,8 @@ else
            "$CONTRACT" > "$tmp" 2>/dev/null; then
         rm -f "$tmp"; die 1 "session-isolation-guard: receipt stamp failed for ${CONTRACT}"
     fi
-    mv "$tmp" "$CONTRACT" || { rm -f "$tmp"; die 1 "session-isolation-guard: receipt stamp rename failed"; }
+    mv "$tmp" "$CONTRACT" || { rm -f "$tmp"; contract_lock_release; die 1 "session-isolation-guard: receipt stamp rename failed"; }
+    contract_lock_release
     RECEIPT="stamped"
     log_info "receipt stamped (ses_id=${SES_ID})"
 fi

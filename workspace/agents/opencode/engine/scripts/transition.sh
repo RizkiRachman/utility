@@ -13,6 +13,7 @@
 # Without these flags the behavior is exactly as before the foundation.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/contract-lock.sh"
 SESSION_DIR="${WORKFLOW_SESSION_DIR:-session}"
 CONTRACT="${CONTRACT_FILE:-$SESSION_DIR/contract.json}"
 JOURNAL="${JOURNAL_FILE:-$(dirname "$CONTRACT")/journal.jsonl}"
@@ -86,8 +87,15 @@ if [[ "$FROM" == "INIT" && "$TO" == "PLAN" ]] \
   else
     _rules_sha=$(shasum -a 256 "$RULES_FILE" | cut -d' ' -f1)
   fi
-  jq --arg sha "$_rules_sha" '.governance.rules_sha256 = $sha' "$CONTRACT" > "${CONTRACT}.stamp" \
-    && mv "${CONTRACT}.stamp" "$CONTRACT" || exit 1
+  contract_lock_acquire "$(dirname "$CONTRACT")" 30 || exit 1
+  _rs_tmp="$(contract_lock_tmp "$CONTRACT")" || { contract_lock_release; exit 1; }
+  if ! jq --arg sha "$_rules_sha" '.governance.rules_sha256 = $sha' "$CONTRACT" > "$_rs_tmp" 2>/dev/null \
+     || ! jq -e . "$_rs_tmp" >/dev/null 2>&1 || ! mv "$_rs_tmp" "$CONTRACT"; then
+    rm -f "$_rs_tmp" 2>/dev/null || true
+    contract_lock_release
+    exit 1
+  fi
+  contract_lock_release
 fi
 
 if [[ "$TO" == "COMPLETE" ]]; then
@@ -120,6 +128,9 @@ if [[ "$FROM" == "COMPLETE" && "$TO" == "INIT" ]]; then
     --arg dir ".session/$(jq -r '.session_bootstrap.ses_id // "unknown"' "$CONTRACT")/tasks/$(jq -r '((.session.continuations // []) | length)' "$CONTRACT")" \
     '{at:$ts,task_id:$task,revision:$rev,evidence:$ev,agent:$agent,archive_dir:$dir}')
 fi
+contract_lock_acquire "$(dirname "$CONTRACT")" 30 || exit 1
+_new="$(contract_lock_tmp "$CONTRACT")" || { contract_lock_release; exit 1; }
+_write_fail() { rm -f "$_new" 2>/dev/null || true; contract_lock_release; exit 1; }
 jq --arg to "$TO" --arg from "$FROM" --arg stamp "$stamp" --arg ts "$stamp" --argjson rev "$NEW_REV" --argjson cont "$cont" '
   .state = $to
   | .revision = $rev
@@ -155,8 +166,9 @@ jq --arg to "$TO" --arg from "$FROM" --arg stamp "$stamp" --arg ts "$stamp" --ar
       | .governance.delegations_used = 0
       | .session.continuations = ((.session.continuations // []) + [$cont])
     else . end
-' "$CONTRACT" > "${CONTRACT}.new" || exit 1
-mv "${CONTRACT}.new" "$CONTRACT" || exit 1
+' "$CONTRACT" > "$_new" || _write_fail
+mv "$_new" "$CONTRACT" || _write_fail
+contract_lock_release
 # Journal commit (best effort): written only after the contract write landed.
 commit=$(journal_line commit) && journal_append "$commit" || true
 bash "$SCRIPT_DIR/workflow-controller.sh" post_transition --from "$FROM" --to "$TO" || exit 1

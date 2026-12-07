@@ -8,6 +8,7 @@
 # lock itself (the lock is not reentrant).
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/contract-lock.sh"
 
 # Envelope resolution mirrors workflow-controller.sh:32-51. Deliberately no
 # path arguments: a session path or id on argv trips the guard's envelope
@@ -83,8 +84,15 @@ fi
 OUT="" RC=1
 for attempt in 1 2 3; do
   REV=$(jq -r '.revision // 0' "$CONTRACT" 2>/dev/null || echo 0)
-  jq '.governance.user_override = true' "$CONTRACT" > "${CONTRACT}.cont" \
-    && mv "${CONTRACT}.cont" "$CONTRACT" || exit 1
+  contract_lock_acquire "$(dirname "$CONTRACT")" 30 || exit 1
+  _ct="$(contract_lock_tmp "$CONTRACT")" || { contract_lock_release; exit 1; }
+  if ! jq '.governance.user_override = true' "$CONTRACT" > "$_ct" 2>/dev/null \
+     || ! jq -e . "$_ct" >/dev/null 2>&1 || ! mv "$_ct" "$CONTRACT"; then
+    rm -f "$_ct" 2>/dev/null || true
+    contract_lock_release
+    exit 1
+  fi
+  contract_lock_release
   OUT=$(bash "$SCRIPT_DIR/transition.sh" --to INIT --agent "$AGENT" \
     --evidence "$EVIDENCE" --expect-revision "$REV" --idempotency-key "$KEY" 2>&1)
   RC=$?

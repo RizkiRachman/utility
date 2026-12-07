@@ -40,6 +40,12 @@ Verdict codes: `WF_ALLOW`, `WF_SHELL_WRITE` (writer verb on a protected path), `
 
 Agents recover a lost envelope with `scripts/workflow-envelope-pointer.mjs`: it prints a write-once lean-ctx pointer `workflow-envelope:<project>:<ses_id>` = `{dir, parent_id, contract_sha256_12, ts}`. Store it with `ctx_knowledge remember` after G0; on recovery recall the exact key, validate the directory and short hash, then pass the path explicitly. Resolvers never read lean-ctx; pointers never carry payload files.
 
+## 2c. Contract write lock and torn-envelope recovery
+
+Every writer of the live envelope (`workflow-controller.sh`, `transition.sh`, `continue-session.sh`, `persist-contract.sh`, `auto-persist.sh`, `session-isolation-guard.sh`) sources `scripts/lib/contract-lock.sh` and wraps each read -> jq -> `mktemp` -> rename in `contract_lock_acquire` / `contract_lock_release` (flock on the resolved envelope dir's `.contract.lock`). A fixed temp name was previously shared by the controller and `transition.sh`; two processes truncating and renaming the same inode produced an unparseable envelope. Temp files are now unique and validated with `jq -e .` before rename. T42 pins the invariant under eight concurrent writers.
+
+An unparseable envelope is otherwise a dead end: `pre_shell` and `pre_tool_action` deny every operation, including the command that could repair it. One narrow exception exists in `pre_shell` (`RECOVERY_RE`): an unchained `contract-recover.sh --agent <id> --reason <token>` command is allowed in UNKNOWN state. The script requires both flags, restores only from a validated snapshot (`.prev` or newest `archive/*/contract.json`), checks the session id hint when one can be salvaged, writes under the shared lock, and audits `contract_recover` with both hashes. T43 pins the deny/allow boundary, including rejection of chained commands.
+
 ## 3. Guard dispatch
 
 `guardTool(directory, tool, args)` classifies by name token, never by exact tool name, so MCP host prefixes such as `codebase-memory-mcp_index_status` still classify.
