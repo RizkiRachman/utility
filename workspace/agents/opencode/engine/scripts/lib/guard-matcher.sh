@@ -78,6 +78,9 @@ wf_reason_code() {
     repair_exhausted)    echo "WF_REPAIR_EXHAUSTED" ;;
     contract_unrecoverable) echo "WF_CONTRACT_UNRECOVERABLE" ;;
     validator_unavailable) echo "WF_VALIDATOR_UNAVAILABLE" ;;
+    confirmation_required) echo "WF_CONFIRMATION_REQUIRED" ;;
+    policy_scoped_off)   echo "WF_POLICY_SCOPED_OFF" ;;
+    hard_floor_deny)     echo "WF_HARD_FLOOR_DENY" ;;
     allow)               echo "WF_ALLOW" ;;
     *)                   echo "WF_UNKNOWN" ;;
   esac
@@ -349,6 +352,59 @@ guard_is_protected_path() {
     fi
   done
   return 1
+}
+
+# --- Scoped structural override registry (feature: WORKFLOW_CONFIRM_FEATURE) --
+# Exactly three structural policy classes may be scoped off by a host-minted
+# confirmation token. Unknown names fail closed. Patterns use the same
+# component semantics as guard_is_protected_path (trailing slash = contiguous
+# component sequence), so a grant cannot bleed onto a sibling path.
+wf_scoped_policy_name_ok() {
+  case "$1" in
+    structural_rules_dir | structural_docs_adr | structural_memos) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+wf_scoped_policy_pattern() {
+  case "$1" in
+    structural_rules_dir) printf '%s\n' 'rules/' ;;
+    structural_docs_adr)  printf '%s\n' 'docs/adr/' ;;
+    structural_memos)     printf '%s\n' 'memos/' ;;
+    *) return 1 ;;
+  esac
+}
+
+# Hard floor (D-12): never overridable. A token whose target lands on any of
+# these components is abuse and is denied with WF_HARD_FLOOR_DENY. This list is
+# a superset of the structural registry: the floor always beats the override.
+WF_HARD_FLOOR_PATTERNS=(
+  'contract.json*' '.env' '.env*' 'opencode.json'
+  '.session/' 'session/' 'sandbox/session/'
+  'workflow-audit.jsonl' 'tool-audit.jsonl' 'scores.jsonl'
+  'loop-state.json' 'user-confirmations.jsonl'
+  'workflow-controller.sh' 'transition.sh' 'loop-guard.sh'
+  'checkpoint.sh' 'knowledge-gate.sh' 'learning-record.sh'
+  'state-guard.sh' 'contract-enforcer.sh' 'check-plugin-registration.sh'
+  'auto-score.sh' 'judge-coverage.sh' 'guard-matcher.sh'
+  'user-confirm.sh' 'contract.mirror.json' 'envelope-repair.jsonl'
+  'plugins/opencode-workflow-guard/'
+)
+
+wf_hard_floor_match() {
+  guard_is_protected_path "$1" "${WF_HARD_FLOOR_PATTERNS[@]}"
+}
+
+# Token shape: WFC1_<session>_<token_id:16hex>_<nonce:64hex>. Fixed-width
+# suffixes make the session component unambiguous even when it contains '_'.
+# Sets WF_C_SESSION, WF_C_TOKEN_ID, WF_C_NONCE on success.
+wf_confirm_parse_token() {
+  local tok="$1"
+  [[ "$tok" =~ ^WFC1_(.+)_([0-9a-f]{16})_([0-9a-f]{64})$ ]] || return 1
+  WF_C_SESSION="${BASH_REMATCH[1]}"
+  WF_C_TOKEN_ID="${BASH_REMATCH[2]}"
+  WF_C_NONCE="${BASH_REMATCH[3]}"
+  [[ "$WF_C_SESSION" =~ ^[A-Za-z0-9_-]+$ && ${#WF_C_SESSION} -le 128 ]]
 }
 
 # guard_shell_verdict CMD PATTERNS...

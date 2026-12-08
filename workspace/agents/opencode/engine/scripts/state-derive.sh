@@ -107,6 +107,30 @@ for _dep in jq flock sha256sum mktemp; do
     }
 done
 
+# pointer_schema_ok POINTER SCHEMA — Draft 2020-12 validation of a registered
+# parent pointer. Fail closed on a schema-invalid pointer; skip in the shadow
+# tier when the schema asset or the validator is unavailable.
+pointer_schema_ok() {
+    local ptr="$1" schema="$2"
+    [ -s "$schema" ] || return 0
+    command -v python3 >/dev/null 2>&1 || return 0
+    python3 - "$schema" "$ptr" <<'PY' >/dev/null 2>&1
+import json, sys
+try:
+    import jsonschema
+except ImportError:
+    sys.exit(0)
+try:
+    with open(sys.argv[1]) as f:
+        sch = json.load(f)
+    with open(sys.argv[2]) as f:
+        doc = json.load(f)
+except Exception:
+    sys.exit(1)
+jsonschema.Draft202012Validator(sch).validate(doc)
+PY
+}
+
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 # resolve_root ARG — argument wins, then env, then engine-relative default.
@@ -354,6 +378,8 @@ do_derive() {
     # the tool that requires the pointer.
     local ptr
     if ptr="$(find_parent_pointer "$root" "$parent")"; then
+        pointer_schema_ok "$ptr" "$ENGINE_ROOT/rules/parent_pointer.schema.json" ||
+            die_integrity "parent pointer fails schema validation: $ptr"
         local expect actual
         expect="$(jq -r '.rules_sha256 // empty' "$ptr" 2>/dev/null || true)"
         if [ -n "$expect" ]; then

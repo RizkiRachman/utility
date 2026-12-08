@@ -75,6 +75,9 @@ RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
 SCHEMA="${SCHEMA_FILE:-$ENGINE_ROOT/contract/contract.schema.json}"
 # Canonical matcher: one decision point shared with guard.js (T29 pins parity).
 source "$SCRIPT_DIR/lib/guard-matcher.sh"
+# Scoped structural override (host-only, default off). The verifier is inert
+# unless WORKFLOW_CONFIRM_FEATURE=1; confirm_lane_allows is called only then.
+[ -f "$SCRIPT_DIR/lib/confirm-lane.sh" ] && source "$SCRIPT_DIR/lib/confirm-lane.sh"
 # One policy read at startup; bash-side split avoids jq on the hot path.
 POLICY=$(jq -r '[
   (((.enforcement.shell_policy.protected_patterns // []) + (.enforcement.retrieval_and_kg_policy.protected_paths // []) | unique) | join(",")),
@@ -608,7 +611,16 @@ case "$OP" in
     if tool_is_write "$TOOL" || [[ "$class" != "read" ]]; then
       [[ ${#TARGETS[@]} -gt 0 ]] || deny "missing --target for $TOOL" "$(wf_reason_code missing_arg)"
       for t in "${TARGETS[@]}"; do
-        protected_target "$t" && deny "protected target $t (use transition.sh for contract.json, pre_policy_edit for policy files, pre_maintenance for index_repository)" "$(wf_reason_code protected_target)"
+        if protected_target "$t"; then
+          # Host-only scoped structural override. A valid host-minted token
+          # scopes exactly one structural policy off for this one write. With
+          # the flag unset this branch is skipped, so the original deny path
+          # is byte-identical.
+          if [[ "${WORKFLOW_CONFIRM_FEATURE:-}" == "1" ]] && confirm_lane_allows "$t"; then
+            continue
+          fi
+          deny "protected target $t (use transition.sh for contract.json, pre_policy_edit for policy files, pre_maintenance for index_repository)" "$(wf_reason_code protected_target)"
+        fi
       done
       # COMPLETE is terminal (F-07): only read-classified tools flow through;
       # sanctioned post-completion writes use the learner lane scripts.
