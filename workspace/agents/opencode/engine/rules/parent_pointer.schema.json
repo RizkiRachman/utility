@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/RizkiRachman/utility/main/workspace/agents/opencode/engine/rules/parent_pointer.schema.json",
+  "title": "Parent pointer",
+  "description": "Write-once self-registration file for a parent workflow session under sessions/parents/ (for example parent_ses_<id>.json). It carries the SHA-256 digest of the rules asset that state-derive.sh verifies before deriving or checking the parent envelope. Mirrors the parentPointer definition in contract/contract.schema.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "session_id",
+    "contract_path",
+    "rules_sha256",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "session_id": {
+      "description": "Parent session identifier; must equal the requested parent in state-derive.sh check.",
+      "type": "string",
+      "minLength": 1
+    },
+    "contract_path": {
+      "description": "Repository-relative path of the parent's contract file.",
+      "type": "string",
+      "minLength": 1
+    },
+    "rules_sha256": {
+      "description": "SHA-256 digest of the rules asset (64 lowercase hex characters).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "created_at": {
+      "description": "ISO 8601 creation timestamp.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "description": "ISO 8601 last-update timestamp.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "children": {
+      "description": "Reverse index of registered child session ids (optional; extended by child-start.sh).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
