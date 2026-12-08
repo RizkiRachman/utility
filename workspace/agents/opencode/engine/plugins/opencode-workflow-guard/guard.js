@@ -381,7 +381,8 @@ function resolveSessionLayout(base, opts = {}) {
   // it is a real directory, otherwise fall back to the hook's base dir.
   const projectRoot = process.env.OPENCODE_PROJECT_ROOT && existsSync(process.env.OPENCODE_PROJECT_ROOT)
     ? resolve(process.env.OPENCODE_PROJECT_ROOT) : base;
-  const root = process.env.WORKFLOW_SESSION_ROOT || join(projectRoot, "session");
+  const root = process.env.WORKFLOW_SESSION_ROOT ||
+    (process.env.OPENCODE_SESSION_DIR || join(projectRoot, "session"));
   if (ses && root && sesIdOk(ses)) {
     const parent = process.env.OPENCODE_PARENT_SESSION_ID || "";
     const dir = parent && sesIdOk(parent) ? join(root, parent, ses) : join(root, ses);
@@ -513,6 +514,21 @@ function referencesEnvelope(text, layout) {
 function shellReferencesEnvelope(cmd, layout) {
   return referencesEnvelope(cmd, layout);
 }
+// Read/write split, shell side: a transparent command may read its own
+// envelope, but anything that writes into it - redirect targets, writer
+// commands (mv/cp/tee/rm/sed -i/touch/...) - is denied. Writer segments that
+// merely reference the envelope (copies OUT) are denied too: fail-closed;
+// provenance goes through the session-status report instead.
+function shellEnvelopeWrite(cmd, layout) {
+  const s = String(cmd || "");
+  for (const seg of splitSegments(s)) {
+    for (const t of redirectTargets(seg)) {
+      if (referencesEnvelope(t, layout)) return true;
+    }
+    if (writerCmd(seg) && referencesEnvelope(seg, layout)) return true;
+  }
+  return false;
+}
 
 // Isolation: one envelope per tab. A tab may list sibling folders but must
 // never read or scan inside them. Ids live in folder names (ses_<id>), so the
@@ -530,6 +546,9 @@ export function crossSessionRef(args, layout, includeCommand) {
   };
   for (const k of PATH_KEYS) collect(args?.[k]);
   for (const k of GLOB_KEYS) collect(args?.[k]);
+  // Free-form glob patterns name folders directly: a foreign id token in
+  // pattern is cross-session even though pattern is not a listed key.
+  if (typeof args?.pattern === "string" && args.pattern) collect(args.pattern);
   if (includeCommand) collect(args.command);
   for (const text of texts) {
     for (const m of text.match(SES_TOKEN_RE) || []) if (!allowed.has(m)) return m;
@@ -795,12 +814,29 @@ export async function guardTool(directory, tool, args = {}) {
 
   const cwdRef = isShellTool(tool) && ["cwd", "directory", "workdir", "working_directory"]
     .some((k) => referencesEnvelope(String(args[k] || ""), layout));
-  if (!isSessionStatusTool(tool) &&
-      (sessionArtifactTarget(base, layout, args, tool) ||
-       (isShellTool(tool) && (shellReferencesEnvelope(args.command, layout) || cwdRef)) ||
-       crossSessionRef(args, layout, isShellTool(tool)))) {
+  const denySession = () => {
     auditDeniedSessionAccess(layout, tool, args);
     throw new PolicyError("WorkflowPolicy: session artifacts are protected; verify with workflow_session_status (or session_status); if the tool is not loaded, run node /opt/engine/scripts/workflow-session-status.mjs via ctx_shell; use /reload for a fresh session (see session/workflow-audit.jsonl)");
+  };
+  if (!isSessionStatusTool(tool)) {
+    // Cross-session references are denied first: the read-allow below must
+    // never become a path to another tab's envelope.
+    if (crossSessionRef(args, layout, isShellTool(tool))) denySession();
+    if (sessionArtifactTarget(base, layout, args, tool)) {
+      // Read/write split: every selector must be read-classified, including
+      // nested selector tool names (ctx_call ctx_read ...). One non-read or
+      // unclassified selector denies - envelope contents fail closed.
+      let allRead = true;
+      for (const sel of selectorsOf(args, tool)) {
+        if (classifyTool(sel.tool, argTokensOf(args)) !== "read") { allRead = false; break; }
+      }
+      if (!allRead) denySession();
+    } else if (isShellTool(tool) && (shellReferencesEnvelope(args.command, layout) || cwdRef)) {
+      const cmd = String(args.command || "");
+      // Opaque forms cannot be proven read-only; envelope writes (redirect
+      // targets, writer commands) and protected-artifact violations fail.
+      if (isOpaque(cmd) || shellEnvelopeWrite(cmd, layout) || shellVerdict(cmd) !== "WF_ALLOW") denySession();
+    }
   }
 
   // Shell writes to policy artifacts are denied by the central controller;

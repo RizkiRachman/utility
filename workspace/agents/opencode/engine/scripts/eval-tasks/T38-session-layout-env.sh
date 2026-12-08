@@ -51,6 +51,8 @@ ok "controller uses root" "$(has "$CTRL" 'WORKFLOW_SESSION_ROOT:-')" "yes"
 # Guard shell strict-deny: envelope dir name is a path component, cwd checked.
 ok "guard matches envelope component" "$(has "$GUARD" 'const envelopeComponent =')" "yes"
 ok "guard checks shell cwd" "$(has "$GUARD" 'cwdRef')" "yes"
+ok "guard resolves OPENCODE_SESSION_DIR" "$(has "$GUARD" 'process.env.OPENCODE_SESSION_DIR || join(projectRoot')" "yes"
+ok "guard denies shell envelope writes" "$(has "$GUARD" 'shellEnvelopeWrite')" "yes"
 
 echo "T38 session layout env: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]
