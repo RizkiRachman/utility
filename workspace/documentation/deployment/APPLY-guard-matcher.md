@@ -1,6 +1,6 @@
 # Apply: scoped guard matcher
 
-`guard-matcher.sh.patched` is a post-merge snapshot of `scripts/lib/guard-matcher.sh` from commit `80bbb5e`. It is a durable record, not a required install step: the real script is already in the repository and deployed on this host.
+`guard-matcher.sh.patched` is a post-merge baseline snapshot of `scripts/lib/guard-matcher.sh` from commit `80bbb5e`. It is a durable record, not a required install step: the real script is already in the repository and deployed on this host. It does not contain scoped-override enforcement; the merged matcher has no confirm-feature code.
 
 Verify parity before any manual copy:
 

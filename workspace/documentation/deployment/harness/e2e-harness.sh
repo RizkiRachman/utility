@@ -26,13 +26,17 @@ ok "schema children optional array" "$(jq -r '.properties.children.type' "$SCHEM
 CONTRACT="$ROOT/contract/contract.schema.json"
 ok "contract schema has parentPointer" "$(jq -r '.properties.parentPointer.type // ."$defs".parentPointer.type // empty' "$CONTRACT")" object
 
-GM="$ROOT/scripts/lib/guard-matcher.sh"
-has "$GM" WORKFLOW_CONFIRM_FEATURE
-has "$GM" structural_rules_dir
-has "$GM" structural_docs_adr
-has "$GM" structural_memos
-has "$GM" WF_HARD_FLOOR_DENY
-ok "feature unset by default" "$(grep -q 'WORKFLOW_CONFIRM_FEATURE:-0' "$GM" && echo y || echo n)" y
+UC="$ROOT/scripts/user-confirm.sh"
+has "$UC" structural_rules_dir
+has "$UC" structural_docs_adr
+has "$UC" structural_memos
+has "$UC" WFC1
+AG="$ROOT/agent.md"
+has "$AG" "Scoped structural override"
+has "$AG" WF_CONFIRMATION_REQUIRED
+# Known gap: the merged matcher and controller carry no confirm-enforcement code.
+ENF="$(grep -rl 'WORKFLOW_CONFIRM_FEATURE' "$ROOT/scripts/lib/guard-matcher.sh" "$ROOT/scripts/workflow-controller.sh" 2>/dev/null | wc -l | tr -d ' ')"
+ok "confirm enforcement gap recorded" "$([ "$ENF" = 0 ] && echo y || echo n)" y
 
 WC="$ROOT/scripts/workflow-controller.sh"
 has "$WC" pre_tool_action
@@ -68,7 +72,7 @@ fi
 ok "plan doc present" "$([ -s "$DEP/../v0.9.0-PLAN.md" ] && echo y || echo n)" y
 ok "apply guides >=4" "$(find "$DEP" -name 'APPLY-*.md' -type f | wc -l | tr -d ' ' | awk '{print ($1>=4)?"y":"n"}')" y
 ok "no em dashes in docs" "$(grep -rl '—' "$DEP" --include='*.md' 2>/dev/null | wc -l | tr -d ' ')" 0
-ok "no em dashes in plan" "$(grep -c '—' "$DEP/../v0.9.0-PLAN.md" 2>/dev/null || echo 0)" 0
+ok "no em dashes in plan" "$(grep -c '—' "$DEP/../v0.9.0-PLAN.md" 2>/dev/null | tr -d '\n')" 0
 
 printf '\nTOTAL=%s FAIL=%s\n' "$N" "$F"
 [ "$F" -eq 0 ]

@@ -16,7 +16,8 @@ asset_sha() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
 # stamp_asset SRC DEST - copy with a sha256sum-compatible sidecar; fail on divergence.
 stamp_asset() {
-  local src="$1" dest="$2" sidecar="$dest.sha256" expected actual recorded
+  local src="$1" dest="$2" expected actual recorded
+  local sidecar="$dest.sha256"
   [ -s "$src" ] || die "missing source asset: $src" 2
   expected="$(asset_sha "$src")"
   if [ -s "$dest" ]; then

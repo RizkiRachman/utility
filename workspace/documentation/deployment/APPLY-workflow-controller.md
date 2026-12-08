@@ -1,6 +1,6 @@
 # Apply: workflow controller
 
-`workflow-controller.sh.patched` is a post-merge snapshot of `scripts/workflow-controller.sh` from commit `80bbb5e`, including the D-21 confirmation-auth fixes. It is a durable record; the real script is already in the repository and deployed.
+`workflow-controller.sh.patched` is a post-merge baseline snapshot of `scripts/workflow-controller.sh` from commit `80bbb5e`. It is a durable record; the real script is already in the repository and deployed. The D-21 confirmation-auth fixes and confirm-feature enforcement are not present in this merged baseline.
 
 Verify parity before any manual copy:
 
