@@ -56,6 +56,10 @@ confirm_lane_allows() {
     if guard_is_protected_path "$canon" "$pattern"; then policy="$p"; break; fi
   done
   [[ -n "$policy" ]] || return 1
+  # Serialize verification and consumption under the shared contract lock
+  # (same domain as user-confirm.sh) so two writers cannot consume one token.
+  contract_lock_acquire "$SESSION_DIR" 30 || deny "could not acquire contract lock for confirmation" "$(wf_reason_code audit_failure)"
+  trap 'contract_lock_release' EXIT
 
   for a in "${ARG_TOKENS[@]}"; do
     if [[ "$a" == WFC1_* ]]; then
@@ -108,7 +112,6 @@ confirm_lane_allows() {
     deny "confirmation ask event not found in audit (attempt=forged)" "$(wf_reason_code hard_floor_deny)"
 
   # Consume under the shared contract lock (same domain as the minter).
-  contract_lock_acquire "$SESSION_DIR" 30 || deny "could not acquire contract lock for confirmation" "$(wf_reason_code audit_failure)"
   prev=$(tail -n 1 "$ledger" 2>/dev/null | jq -r '.hash // empty' 2>/dev/null) || prev=""
   cbody=$(jq -cn --arg tid "$WF_C_TOKEN_ID" --arg target "$canon" --arg agent "$AGENT" \
     --arg status "consumed" --arg prev "$prev" \
@@ -125,6 +128,7 @@ confirm_lane_allows() {
   mv -f "$tmp" "$ledger" || {
     rm -f "$tmp"; contract_lock_release; deny "could not commit consumption ledger" "$(wf_reason_code audit_failure)"; }
   contract_lock_release
+  trap - EXIT
 
   # Chained, single-action audit for the exact protected write.
   audit "$OP" scoped_off "code=WF_POLICY_SCOPED_OFF target=$target policy=$policy token_id=$WF_C_TOKEN_ID" || \
