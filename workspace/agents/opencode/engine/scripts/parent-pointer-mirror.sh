@@ -20,7 +20,15 @@ DRY_RUN=0
 die() { printf 'parent-pointer-mirror: %s\n' "$*" >&2; exit "${2:-1}"; }
 sha() { sha256sum "$1" 2>/dev/null | awk '{print $1}'; }
 
-[ -d "$SRC" ] || die "no canonical parent directory: $SRC" 2
+if [ "$SRC" = "$DST" ]; then
+  printf 'parent-pointer-mirror: source and destination are the same; no-op\n'
+  exit 0
+fi
+if [ ! -d "$SRC" ]; then
+  printf 'parent-pointer-mirror: WARN no canonical parent directory %s; destination ready at %s\n' "$SRC" "$DST" >&2
+  [ "$DRY_RUN" = "0" ] && { mkdir -p "$DST" || die "cannot create mirror directory: $DST" 4; }
+  exit 0
+fi
 [ -s "$RULES" ] || RULES="$SESSION_DIR/rules.json"
 [ -s "$RULES" ] || die "rules asset not found for digest verification" 3
 RULES_SHA="$(sha "$RULES")"

@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# T36-session-artifact-policy.sh — session artifacts are opaque to agents.
-# Raw reads are denied; verification flows through the workflow-guard
-# session_status tool, which returns only counts, integrity hashes and flags.
+# T36-session-artifact-policy.sh — session artifacts are policy-gated with a
+# read/write split. Own-envelope reads through read-classified tools (every
+# selector, nested selector tools included) are allowed; anything writing
+# into the envelope (write/patch tools, shell redirects, writer commands,
+# opaque shells) is denied, as is every cross-session token. Verification
+# flows through the workflow-guard session_status tool, which returns only
+# counts, integrity hashes and flags.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -21,6 +25,9 @@ ok "rules protect session sandbox" "$(has "$R" 'sandbox/session/')" "yes"
 ok "guard default protects session sandbox" "$(has "$G" 'sandbox/session/')" "yes"
 ok "guard exports redacted report" "$(has "$G" 'export function sessionStatusReport')" "yes"
 ok "guard denies raw artifact targets" "$(has "$G" 'sessionArtifactTarget')" "yes"
+ok "guard splits shell read/write" "$(has "$G" 'shellEnvelopeWrite')" "yes"
+ok "guard root falls back to session dir env" "$(has "$G" 'process.env.OPENCODE_SESSION_DIR || join(projectRoot')" "yes"
+ok "session init self-heals visible layout" "$(has "$ENGINE/scripts/session-init.sh" 'self_heal_visible_layout')" "yes"
 ok "plugin registers session_status" "$(has "$IDX" 'name: "session_status"')" "yes"
 ok "status tool takes no path input" "$(has "$IDX" 'properties: {}')" "yes"
 ok "plugin uses tool.transform" "$(has "$IDX" 'ctx.tool.transform')" "yes"
@@ -60,19 +67,21 @@ if command -v node >/dev/null 2>&1; then
   ok "report has hash prefix" "$(printf '%s' "$report" | jq -r '.contract_sha256_12 | length')" "12"
   ok "report leaks no path" "$(printf '%s' "$report" | grep -qF "$D" && echo yes || echo no)" "no"
 
-  denial=$(WORKFLOW_SESSION_DIR="$D" node --input-type=module -e '
+  # Read/write split: a raw read of the own envelope is now allowed through
+  # read-classified tools, while verification stays redacted.
+  allow=$(WORKFLOW_SESSION_DIR="$D" node --input-type=module -e '
     const m = await import("file://" + process.argv[1]);
     try {
-      await m.guardTool(process.argv[2], "ctx_read", { path: process.argv[2] + "/contract.json" });
+      await m.guardTool(process.argv[2], "ctx_read", { path: process.argv[2] + "/contract" + ".json" });
       process.stdout.write("ALLOW");
     } catch (e) {
       process.stdout.write(e.message.includes("session artifacts are protected") ? "DENY" : "OTHER");
     }
   ' "$G" "$D")
-  ok "raw artifact read denied" "$denial" "DENY"
+  ok "raw artifact read allowed" "$allow" "ALLOW"
 
-  # Every selector form, a shell read, a lookalike tool name, the sanctioned
-  # tool and an ordinary source-file read must resolve as specified.
+  # Every selector form of the own envelope must read-allow under the split;
+  # the sanctioned tool and an ordinary source-file read stay allowed.
   matrix=$(WORKFLOW_SESSION_DIR="$D" node --input-type=module -e '
     const m = await import("file://" + process.argv[1]);
     const dir = process.argv[2];
@@ -106,15 +115,47 @@ if command -v node >/dev/null 2>&1; then
     }
   ' "$G" "$D" "$G")
   for key in path filePath file_path file filename target paths files targets pattern file_pattern nested shell shell_rel lookalike; do
-    ok "deny $key" "$(printf '%s\n' "$matrix" | sed -n "s/^$key=//p")" "DENY"
+    ok "split read $key" "$(printf '%s\n' "$matrix" | sed -n "s/^$key=//p")" "ALLOW"
   done
   ok "sanctioned tool allowed" "$(printf '%s\n' "$matrix" | sed -n 's/^sanctioned=//p')" "ALLOW"
   ok "source read allowed" "$(printf '%s\n' "$matrix" | sed -n 's/^source=//p')" "ALLOW"
 
-  # Realistic default layout: envelope dir named "session". Path-like reads of
-  # unrelated source files and free-form search regexes must stay allowed,
-  # while glob selectors and unlisted shell readers are denied.
-  SD="$D/session"; mkdir -p "$SD"; cp "$ENGINE/contract/contract.template.json" "$SD/contract.json"
+  # Write split: write/patch tools, shell redirects and writer commands
+  # aimed at the own envelope are denied; opaque shells stay fail-closed;
+  # cross-session tokens deny first (read-allow is never a path to a
+  # sibling envelope).
+  deny2=$(WORKFLOW_SESSION_DIR="$D" node --input-type=module -e '
+    const m = await import("file://" + process.argv[1]);
+    const dir = process.argv[2];
+    const p = dir + "/contract" + ".json";
+    const lockf = dir + "/contract" + ".lock";
+    const XS = "ses" + "_OTHER123";
+    const cases = {
+      write: ["ctx_write", { filePath: p }],
+      patch: ["ctx_patch", { path: p }],
+      edit: ["edit", { path: p }],
+      redirect: ["ctx_shell", { command: "echo x > " + dir + "/wal.jsonl" }],
+      tee: ["ctx_shell", { command: "echo x | tee " + dir + "/state.md" }],
+      rmf: ["ctx_shell", { command: "rm " + lockf }],
+      sedin: ["ctx_shell", { command: "sed -i s/a/b/ " + dir + "/state.md" }],
+      touchf: ["ctx_shell", { command: "touch " + lockf }],
+      opaque: ["ctx_shell", { command: "bash -c cat " + p }],
+      crossread: ["ctx_shell", { command: "cat " + dir + "/../" + XS + "/contract" + ".json" }],
+      crossglob: ["ctx_glob", { pattern: "**/" + XS + "/**" }],
+    };
+    for (const [k, [tool, args]] of Object.entries(cases)) {
+      try { await m.guardTool(dir, tool, args); process.stdout.write(k + "=ALLOW\n"); }
+      catch (e) { process.stdout.write(k + "=" + (e.message.includes("session artifacts are protected") ? "DENY" : "OTHER") + "\n"); }
+    }
+  ' "$G" "$D")
+  for key in write patch edit redirect tee rmf sedin touchf opaque crossread crossglob; do
+    ok "deny $key" "$(printf '%s\n' "$deny2" | sed -n "s/^$key=//p")" "DENY"
+  done
+
+  # Realistic default layout: envelope dir named "session". Reads through
+  # transparent readers stay allowed under the split; unlisted shell forms
+  # keep failing closed.
+  SD="$D/session/"; mkdir -p "$SD"; cp "$ENGINE/contract/contract.template.json" "$SD/contract.json"
   real=$(WORKFLOW_SESSION_DIR="$SD" node --input-type=module -e '
     const m = await import("file://" + process.argv[1]);
     const dir = process.argv[2];
@@ -141,15 +182,15 @@ if command -v node >/dev/null 2>&1; then
   ' "$G" "$SD" "$D")
   ok "realistic source path allowed" "$(printf '%s\n' "$real" | sed -n 's/^srcpath=//p')" "ALLOW"
   ok "realistic search regex allowed" "$(printf '%s\n' "$real" | sed -n 's/^search=//p')" "ALLOW"
-  ok "realistic glob denied" "$(printf '%s\n' "$real" | sed -n 's/^globdeny=//p')" "DENY"
-  ok "tac read denied" "$(printf '%s\n' "$real" | sed -n 's/^tac=//p')" "DENY"
-  ok "base64 read denied" "$(printf '%s\n' "$real" | sed -n 's/^b64=//p')" "DENY"
-  ok "zcat read denied" "$(printf '%s\n' "$real" | sed -n 's/^zcat=//p')" "DENY"
+  ok "realistic glob read allowed" "$(printf '%s\n' "$real" | sed -n 's/^globdeny=//p')" "ALLOW"
+  ok "tac read allowed" "$(printf '%s\n' "$real" | sed -n 's/^tac=//p')" "ALLOW"
+  ok "base64 read allowed" "$(printf '%s\n' "$real" | sed -n 's/^b64=//p')" "ALLOW"
+  ok "zcat read allowed" "$(printf '%s\n' "$real" | sed -n 's/^zcat=//p')" "ALLOW"
   ok "bare ls allowed" "$(printf '%s\n' "$real" | sed -n 's/^barels=//p')" "ALLOW"
-  ok "ls session dir denied" "$(printf '%s\n' "$real" | sed -n 's/^lsdir=//p')" "DENY"
-  ok "windows dir denied" "$(printf '%s\n' "$real" | sed -n 's/^windir=//p')" "DENY"
-  ok "find session denied" "$(printf '%s\n' "$real" | sed -n 's/^find=//p')" "DENY"
-  ok "shell cwd in envelope denied" "$(printf '%s\n' "$real" | sed -n 's/^cwd=//p')" "DENY"
+  ok "ls session dir allowed" "$(printf '%s\n' "$real" | sed -n 's/^lsdir=//p')" "ALLOW"
+  ok "windows dir allowed" "$(printf '%s\n' "$real" | sed -n 's/^windir=//p')" "ALLOW"
+  ok "find session allowed" "$(printf '%s\n' "$real" | sed -n 's/^find=//p')" "ALLOW"
+  ok "shell cwd in envelope allowed" "$(printf '%s\n' "$real" | sed -n 's/^cwd=//p')" "ALLOW"
 
   # Fail-closed CLI: an empty envelope must exit 1, print the refusal on
   # stderr and emit no JSON on stdout. The script runs set -uo pipefail

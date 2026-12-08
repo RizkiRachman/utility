@@ -15,6 +15,12 @@ LOCK_DIR="$D/custom/contract.json.lockdir"
 mkdir "$LOCK_DIR"
 pass=0
 fail=0
+LOCKLIB="$ENGINE/scripts/lib/contract-lock.sh"
+has() { grep -qF "$2" "$1" && echo yes || echo no; }
+count() { grep -oF "$2" "$1" | wc -l | tr -d ' '; }
+ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
+ok "lock lib uses visible contract.lock" "$(has "$LOCKLIB" 'CONTRACT_LOCK_PATH:-${dir}/contract.lock')" "yes"
+ok "lock lib has no hidden .contract.lock" "$(count "$LOCKLIB" '.contract.lock')" "0"
 
 source "$COMMON"
 acquire_file_lock "$D/serialized-contract" || {

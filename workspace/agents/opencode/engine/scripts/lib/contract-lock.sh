@@ -15,7 +15,7 @@ _CONTRACT_LOCK_PATH=""
 
 contract_lock_acquire() {
   local dir="${1:-$(pwd)}" timeout="${2:-30}"
-  _CONTRACT_LOCK_PATH="${dir}/.contract.lock"
+  _CONTRACT_LOCK_PATH="${CONTRACT_LOCK_PATH:-${dir}/contract.lock}"
   mkdir -p "$dir" 2>/dev/null || return 1
   exec 198<>"$_CONTRACT_LOCK_PATH" || return 1
   if command -v flock >/dev/null 2>&1; then

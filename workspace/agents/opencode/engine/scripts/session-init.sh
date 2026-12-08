@@ -64,7 +64,7 @@ source "$SCRIPT_DIR/lib/resolve-session.sh"
 
 usage() {
     cat <<EOF
-Usage: session-init.sh [--slug SLUG] [--sandbox DIR] [--activate-only] [--recover]
+Usage: session-init.sh [--slug SLUG] [--sandbox DIR] [--activate-only] [--recover] [--self-heal]
 
 Initialize the parent-scoped workflow envelope (v0.9.0) and maintain the
 active-session.json compatibility hint.
@@ -81,13 +81,14 @@ EOF
 
 die() { local code="$1"; shift; log_fail "$*"; exit "$code"; }
 
-SLUG_FLAG="" SANDBOX_FLAG="" ACTIVATE_ONLY=0 RECOVER=0
+SLUG_FLAG="" SANDBOX_FLAG="" ACTIVATE_ONLY=0 RECOVER=0 SELF_HEAL_ONLY=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --slug) [[ $# -ge 2 && -n "${2:-}" ]] || { echo "--slug requires a value" >&2; exit 2; } ; SLUG_FLAG="$2"; shift 2 ;;
         --sandbox) [[ $# -ge 2 && -n "${2:-}" ]] || { echo "--sandbox requires a value" >&2; exit 2; } ; SANDBOX_FLAG="$2"; shift 2 ;;
         --activate-only) ACTIVATE_ONLY=1; shift ;;
         --recover) RECOVER=1; shift ;;
+        --self-heal) SELF_HEAL_ONLY=1; shift ;;
         --help|-h) usage ;;
         *) echo "session-init.sh: unknown arg $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -121,6 +122,10 @@ layout_vars() {
     ROOT="$(wf_workflow_root)"
     ROOT="$(realpath -m "$ROOT" 2>/dev/null || printf '%s' "$ROOT")"
     SESSION_DIR="$ROOT/sessions/$SLUG"
+    VISIBLE_ROOT=""
+    if [[ -n "${OPENCODE_SESSION_DIR:-}" ]]; then
+        VISIBLE_ROOT="$(realpath -m "$OPENCODE_SESSION_DIR" 2>/dev/null || printf '%s' "$OPENCODE_SESSION_DIR")"
+    fi
     WAL="$SESSION_DIR/wal.jsonl"
     CONTRACT="$SESSION_DIR/contract.json"
     POINTER_DIR="$ROOT/sessions/parents"
@@ -303,6 +308,65 @@ ensure_parent_pointer() {
     atomic_write "$PARENT_POINTER" "$json" \
         || die 1 "session-init.sh: parent pointer write failed: $PARENT_POINTER"
     log_info "parent pointer written (source of truth, write-once): $PARENT_POINTER"
+}
+
+
+# ─── Visible sandbox self-heal — create only what is missing ────────────────
+self_heal_visible_layout() {
+    local ptrdir target ptr cpath recorded oldpath stale ts json tmp src f
+    if [[ -z "${VISIBLE_ROOT:-}" || ! -d "$VISIBLE_ROOT" ]]; then
+        log_warn "session-init.sh: sandbox root absent; visible self-heal skipped: ${VISIBLE_ROOT:-<unset>}"
+        return 0
+    fi
+    ptrdir="$VISIBLE_ROOT/parents"
+    target="$VISIBLE_ROOT/$SLUG"
+    mkdir -p "$ptrdir" "$target" || { log_warn "session-init.sh: cannot create visible layout under $VISIBLE_ROOT"; return 0; }
+
+    if [[ ! -s "$target/contract.json" ]]; then
+        for src in "$CONTRACT" "$LEGACY_CONTRACT" "$(dirname "$SCRIPT_DIR")/contract/contract.template.json"; do
+            [[ -s "$src" ]] || continue
+            validate_contract "$src" || continue
+            tmp="$target/.contract.$$.$RANDOM"
+            cat "$src" > "$tmp" && mv -f "$tmp" "$target/contract.json" && break
+            rm -f "$tmp"
+        done
+    fi
+    if [[ ! -e "$target/state.md" ]]; then
+        cp "$(dirname "$SCRIPT_DIR")/contract/state.template.md" "$target/state.md" 2>/dev/null || : > "$target/state.md"
+    fi
+    for f in wal.jsonl scores.jsonl audit.jsonl contract.lock; do
+        [[ -e "$target/$f" ]] || : > "$target/$f"
+    done
+
+    ptr="$ptrdir/parent_ses_${SLUG#ses_}.json"
+    cpath="${target#"$VISIBLE_ROOT"/}/contract.json"
+    if [[ -f "$ptr" ]] && jq -e . "$ptr" >/dev/null 2>&1; then
+        recorded="$(jq -r '.rules_sha256 // empty' "$ptr" 2>/dev/null || true)"
+        if [[ "$recorded" != "$RULES_SHA" ]]; then
+            oldpath="$(jq -r '.contract_path // empty' "$ptr" 2>/dev/null || true)"
+            if [[ -z "$oldpath" || ( ! -e "$VISIBLE_ROOT/$oldpath" && ! -e "$oldpath" ) ]]; then
+                stale="${ptr}.stale-${recorded:0:8}"
+                mv -f "$ptr" "$stale" || { log_warn "cannot rename stale pointer: $ptr"; return 0; }
+                log_info "stale visible pointer renamed: $stale"
+            else
+                die 2 "session-init.sh: visible pointer hash conflict with live contract: $ptr"
+            fi
+        fi
+    elif [[ -f "$ptr" ]]; then
+        # Corrupt (unparseable) pointer: quarantine with a content hash
+        # suffix and write a fresh one below. Never delete.
+        stale="${ptr}.stale-$(sha256sum "$ptr" 2>/dev/null | cut -c1-8)"
+        mv -f "$ptr" "$stale" || { log_warn "cannot rename corrupt pointer: $ptr"; return 0; }
+        log_info "corrupt visible pointer renamed: $stale"
+    fi
+    if [[ ! -f "$ptr" ]]; then
+        ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        json="$(jq -n --arg sid "$SLUG" --arg path "$cpath" --arg sha "$RULES_SHA" --arg ts "$ts" \
+            '{session_id: $sid, contract_path: $path, rules_sha256: $sha, created_at: $ts, updated_at: $ts}')" \
+            || { log_warn "visible pointer build failed"; return 0; }
+        atomic_write "$ptr" "$json" || { log_warn "visible pointer write failed: $ptr"; return 0; }
+        log_info "visible parent pointer written: $ptr"
+    fi
 }
 
 # ─── WAL bootstrap ───────────────────────────────────────────────────────────
@@ -708,6 +772,15 @@ if [[ "$ACTIVATE_ONLY" == 1 ]]; then
     echo "SUMMARY status=activated ses_id=$SLUG contract=$active_target"
     exit 0
 fi
+
+if [[ "$SELF_HEAL_ONLY" == 1 ]]; then
+    self_heal_visible_layout
+    echo "SUMMARY status=self-heal slug=$SLUG visible_root=${VISIBLE_ROOT:-<unset>}"
+    exit 0
+fi
+# Enforcement: self-heal the user-defined sandbox on every init. Never
+# recreates the sandbox root; only missing pieces inside it are created.
+self_heal_visible_layout
 
 # Ensure mode — legacy shadow tier first: keep existing behavior for
 # layouts that predate parent-scoped persistence.
