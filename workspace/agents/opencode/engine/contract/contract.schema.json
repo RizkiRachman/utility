@@ -94,6 +94,15 @@
           ],
           "pattern": "^[A-Za-z0-9_-]*$"
         },
+        "session_type": {
+          "description": "Session role in parent-scoped persistence: parent orchestrates children, child nests under a parent envelope, standalone has no parent linkage.",
+          "enum": [
+            "parent",
+            "child",
+            "standalone"
+          ],
+          "type": "string"
+        },
         "children": {
           "description": "Child session ids spawned under this session (G0 session isolation).",
           "type": "array",
@@ -1231,6 +1240,147 @@
             "RETRY",
             "BLOCKED"
           ]
+        }
+      }
+    },
+    "walEntry": {
+      "description": "One append-only write-ahead log entry. The contract is a derived view of the WAL plus template defaults, never a template copy.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "ts",
+        "phase",
+        "op",
+        "session_id",
+        "revision",
+        "agent",
+        "evidence",
+        "payload_sha256"
+      ],
+      "properties": {
+        "seq": {
+          "description": "Monotonically increasing sequence number within the WAL.",
+          "type": "integer"
+        },
+        "ts": {
+          "description": "ISO 8601 timestamp of the entry.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "phase": {
+          "description": "Lifecycle phase of the entry.",
+          "type": "string",
+          "enum": [
+            "intent",
+            "commit"
+          ]
+        },
+        "op": {
+          "description": "Operation applied by this entry.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "Owning session identifier.",
+          "type": "string"
+        },
+        "revision": {
+          "description": "Contract revision this entry applies to.",
+          "type": "integer"
+        },
+        "agent": {
+          "description": "Agent identity that produced the entry.",
+          "type": "string"
+        },
+        "evidence": {
+          "description": "Evidence identifier referenced by this entry, or null.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "payload_sha256": {
+          "description": "SHA-256 digest of the entry payload (64 lowercase hex characters).",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "payload": {
+          "description": "Optional inline op payload folded into the derived contract; payload_sha256 = sha256(jq -cS '.payload').",
+          "type": "object"
+        }
+      }
+    },
+    "childPointer": {
+      "description": "Pointer to a child session registered under a parent envelope (parent-scoped persistence).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "child_id",
+        "parent_id",
+        "registered_at",
+        "status"
+      ],
+      "properties": {
+        "child_id": {
+          "description": "Child session identifier.",
+          "type": "string"
+        },
+        "parent_id": {
+          "description": "Parent session identifier.",
+          "type": "string"
+        },
+        "registered_at": {
+          "description": "ISO 8601 timestamp of registration.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "description": "Registration status.",
+          "type": "string"
+        }
+      }
+    },
+    "parentPointer": {
+      "description": "Registered parent pointer file under sessions/parents/ (e.g. parent_ses_<id>.json): the parent envelope's write-once self-registration carrying the rules asset digest verified by state-derive.sh. Distinct concept from childPointer, which describes one child registration record.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "contract_path",
+        "rules_sha256",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "session_id": {
+          "description": "Parent session identifier.",
+          "type": "string"
+        },
+        "contract_path": {
+          "description": "Repository-relative path of the parent's contract file.",
+          "type": "string"
+        },
+        "rules_sha256": {
+          "description": "SHA-256 digest of the rules asset (64 lowercase hex characters).",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "created_at": {
+          "description": "ISO 8601 creation timestamp.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "description": "ISO 8601 last-update timestamp.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "children": {
+          "description": "Reverse index of registered child session ids (optional; extended by child-start.sh).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     }

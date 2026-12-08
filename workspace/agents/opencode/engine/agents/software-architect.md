@@ -245,3 +245,6 @@ Do NOT invoke any implementation skill, write any code, or take any implementati
 | Deployment safety | Strategic | ✅ |
 
 Do NOT duplicate @quality-analyst's work. If code review is needed, recommend delegating to @quality-analyst.
+
+Confirmation lane in design: the overridable allowlist is exactly `rules/`, `docs/adr/`, and `memos/` (three structural policy classes); every other protected target is a hard floor that no confirmation token lifts. Designs must never add new target classes to the overridable set, never route protected writes around `WF_CONFIRMATION_REQUIRED`, and must treat `WF_HARD_FLOOR_DENY` as final.
+
