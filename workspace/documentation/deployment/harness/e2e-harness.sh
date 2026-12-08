@@ -60,6 +60,12 @@ printf 'garbage' > "$WORK/eng/.opencode/workflow/rules/rules.json"
 ENGINE_ROOT="$WORK/eng" OPENCODE_WORKFLOW_ROOT="$WORK/eng/.opencode/workflow" bash "$WORK/eng/scripts/workflow-layout-init.sh" >/dev/null 2>&1
 ok "scaffold refuses divergence" "$?" 3
 
+# Synthetic pointer validation against the schema constraint set.
+printf '%s\n' '{"session_id":"ses_test","contract_path":"/tmp/contract.json","rules_sha256":"90b926a5bc12da46b46e9bad1a55a997ebe0762e902a89591782c66e0b50f89b","created_at":"2026-12-08T00:00:00Z","updated_at":"2026-12-08T00:00:00Z"}' > "$WORK/pointer.json"
+ok "synthetic pointer valid" "$(jq -e '(.session_id|type=="string") and (.rules_sha256|test("^[0-9a-f]{64}$")) and (.created_at|type=="string") and (.updated_at|type=="string")' "$WORK/pointer.json" >/dev/null 2>&1 && echo y || echo n)" y
+printf '%s\n' '{"session_id":"ses_test","rules_sha256":"not-a-hash"}' > "$WORK/pointer-bad.json"
+ok "synthetic pointer rejected" "$(jq -e 'has("rules_sha256") and (.rules_sha256|test("^[0-9a-f]{64}$"))' "$WORK/pointer-bad.json" >/dev/null 2>&1 && echo y || echo n)" n
+
 # Live pointer integrity when a pointer exists.
 PTR="$(find "$ROOT/.opencode/workflow/sessions/parents" -name 'parent_*.json' -type f 2>/dev/null | head -1)"
 if [ -n "$PTR" ]; then
