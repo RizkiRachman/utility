@@ -430,6 +430,29 @@ write_compat_hint() {
 }
 
 # push_pointer SLUG — lightweight lean-ctx pointer block (best effort).
+# mirror_parent_pointers - refresh the derived, sha-verified cache of parent
+# pointers inside the agent-visible session dir. The engine-root pointer is
+# the source of truth; the mirror is never authoritative. Best effort: a
+# missing/unreadable source never blocks session initialization.
+# ensure_layout - realize the planned static-asset layout in the workflow
+# root. The scaffold is idempotent and content-hash gated; a divergent live
+# asset is never overwritten. Best effort so init never blocks on layout.
+ensure_layout() {
+    local script="$SCRIPT_DIR/workflow-layout-init.sh"
+    [ -f "$script" ] || return 0
+    bash "$script" >/dev/null 2>&1 || \
+        log_warn "workflow layout scaffold skipped or failed; run scripts/workflow-layout-init.sh manually"
+}
+
+mirror_parent_pointers() {
+    local script="$SCRIPT_DIR/parent-pointer-mirror.sh"
+    [ -f "$script" ] || return 0
+    if ! OPENCODE_SESSION_DIR="${OPENCODE_SESSION_DIR:-$(dirname "$CONTRACT")}" \
+        bash "$script" >/dev/null 2>&1; then
+        log_warn "parent pointer mirror unavailable; engine-root pointers remain canonical"
+    fi
+}
+
 push_pointer() {
     local slug="$1" state rev contract_path
     state="$(jq -r '.state // empty' "$2" 2>/dev/null || true)"
@@ -719,6 +742,8 @@ if [[ -f "$CONTRACT" ]]; then
         log_info "parent contract is COMPLETE (terminal); continue-session.sh owns COMPLETE -> INIT"
     fi
     ensure_parent_pointer "$CONTRACT"
+    ensure_layout
+    mirror_parent_pointers
     write_compat_hint "$SLUG" "$CONTRACT"
     push_pointer "$SLUG" "$CONTRACT"
     echo "SUMMARY status=reused ses_id=$SLUG contract=$CONTRACT wal=$WAL pointer=$PARENT_POINTER"
@@ -730,6 +755,8 @@ if contract_terminal "$CONTRACT"; then
     log_info "derived contract is COMPLETE (terminal); continue-session.sh owns COMPLETE -> INIT"
 fi
 ensure_parent_pointer "$CONTRACT"
+ensure_layout
+mirror_parent_pointers
 write_compat_hint "$SLUG" "$CONTRACT"
 push_pointer "$SLUG" "$CONTRACT"
 echo "SUMMARY status=initialized ses_id=$SLUG contract=$CONTRACT wal=$WAL pointer=$PARENT_POINTER"

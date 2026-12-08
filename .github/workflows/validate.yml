@@ -290,3 +290,18 @@ jobs:
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
           bash .github/validate-pr-body.sh "$RUNNER_TEMP/pr-body.md"
 
+  v0-9-gaps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install workflow schema validator
+        run: python -m pip install 'jsonschema>=4,<5'
+
+      - name: Confirm lane and durable-artifact regression harness
+        run: bash workspace/documentation/deployment/harness/e2e-harness.sh
+

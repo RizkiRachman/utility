@@ -5,6 +5,24 @@
     "sanctioned_alternative": "No action needed; the code travels on audit records for ranking and trending.",
     "severity": "low"
   },
+  "confirmation_required": {
+    "rule": "enforcement.scoped_structural_override",
+    "description": "A structural protected write needs a host-minted confirmation token because WORKFLOW_CONFIRM_FEATURE=1 is enabled on this host.",
+    "sanctioned_alternative": "Ask the user with question, then have them run scripts/user-confirm.sh with the exact target and policy and paste the minted WFC1 token back; retry the identical write with --arg-token.",
+    "severity": "medium"
+  },
+  "policy_scoped_off": {
+    "rule": "enforcement.scoped_structural_override",
+    "description": "A valid host-minted token scoped exactly one structural policy off for one write; the event is chained in workflow-audit.jsonl.",
+    "sanctioned_alternative": "No action needed; the single-action scope and hard-floor checks are recorded on the audit event.",
+    "severity": "medium"
+  },
+  "hard_floor_deny": {
+    "rule": "enforcement.scoped_structural_override",
+    "description": "A confirmation attempt targeted a hard-floor artifact or used a forged, reused, stale or agent-mismatched token; no token can override the floor.",
+    "sanctioned_alternative": "Do not retry the same token; request a fresh host-minted token for a structural-only target, or use the sanctioned lane for floor artifacts.",
+    "severity": "high"
+  },
   "agent_denied": {
     "rule": "state_machine.agent_permissions",
     "description": "The agent is not permitted in the current contract state.",
