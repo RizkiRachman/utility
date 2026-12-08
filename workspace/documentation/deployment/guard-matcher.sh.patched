@@ -1,0 +1,441 @@
+#!/usr/bin/env bash
+# guard-matcher.sh — canonical path and shell matcher for the workflow guard.
+#
+# Single source of truth for the matching semantics shared by the controller
+# (scripts/workflow-controller.sh) and the plugin (guard.js mirrors these
+# functions in TypeScript-free JavaScript; T29-guard-hardening.sh pins parity).
+#
+# PURE FUNCTIONS ONLY: no writes, no network, no side effects, no globals
+# mutated. Every function takes its inputs as arguments and prints results or
+# returns a status. Callers own I/O and policy decisions.
+#
+# Matching semantics (F-03):
+#   - Commands are split into segments on ; && || | honouring quotes, and every
+#     segment is checked independently.
+#   - Redirect targets of >, >>, >|, &> are checked against the protected
+#     patterns. File-descriptor duplication (N>&M) and /dev/null are ignored.
+#   - Writer commands (mv, cp, tee, rm, chmod, chown, ln, dd, truncate,
+#     install, rsync, touch, shred) with any protected argument are denied.
+#     Writer flags are command-scoped so readers keep working: -i for
+#     sed/perl/awk, -sf for ln, of= for dd, -o/-O for curl and wget.
+#   - Protected paths are matched by canonical path component after
+#     realpath -m, never by substring, so .env does not match .env.example.
+#     Glob patterns (contract.json*) match path components with bash globbing.
+#   - Opaque forms (bash -c, sh -c, eval, inline interpreter code) keep the
+#     conservative substring fallback because shell parsing can never be
+#     complete.
+#
+# Reason codes (I-05): every denial carries a stable code from wf_reason_code.
+
+GUARD_MATCHER_VERSION="1.0.0"
+
+# Unconditional writer commands (writer + protected argument = deny).
+GUARD_WRITERS=" mv cp tee rm chmod chown ln dd truncate install rsync touch shred "
+# Outcome vocabulary for the file-based foundation (doc/workflow/11).
+# Documentation of the vocabulary only: nothing branches on these constants
+# in this revision, and no deny behavior changes.
+#   ALLOWED          operation permitted by policy
+#   DENIED           operation denied by policy
+#   STALE_REVISION   optimistic concurrency: --expect-revision mismatch
+#   ALREADY_APPLIED  idempotency: the key already has a committed journal line
+#   LOCK_TIMEOUT     the shared lock could not be acquired within its timeout
+#   CONTROLLER_ERROR controller validation failed or was unavailable
+#   SHADOW_DENY      would-be denial recorded in shadow mode, not enforced
+WF_OUTCOME_ALLOWED="ALLOWED"
+WF_OUTCOME_DENIED="DENIED"
+WF_OUTCOME_STALE_REVISION="STALE_REVISION"
+WF_OUTCOME_ALREADY_APPLIED="ALREADY_APPLIED"
+WF_OUTCOME_LOCK_TIMEOUT="LOCK_TIMEOUT"
+WF_OUTCOME_CONTROLLER_ERROR="CONTROLLER_ERROR"
+WF_OUTCOME_SHADOW_DENY="SHADOW_DENY"
+
+# Canonical reason-code registry.
+wf_reason_code() {
+  case "$1" in
+    shell_write)         echo "WF_SHELL_WRITE" ;;
+    redirect_protected)  echo "WF_REDIRECT_PROTECTED" ;;
+    protected_target)    echo "WF_PROTECTED_TARGET" ;;
+    opaque_shell)        echo "WF_OPAQUE_SHELL" ;;
+    mutating_state)      echo "WF_MUTATING_STATE" ;;
+    unclassified_state)  echo "WF_UNCLASSIFIED_STATE" ;;
+    missing_arg)         echo "WF_MISSING_ARG" ;;
+    contract_unparsed)   echo "WF_CONTRACT_UNPARSEABLE" ;;
+    invalid_state)       echo "WF_INVALID_STATE" ;;
+    contract_missing)    echo "WF_CONTRACT_MISSING" ;;
+    illegal_transition)  echo "WF_ILLEGAL_TRANSITION" ;;
+    agent_denied)        echo "WF_AGENT_NOT_PERMITTED" ;;
+    evidence_denied)     echo "WF_EVIDENCE_INVALID" ;;
+    heartbeat_missing)   echo "WF_HEARTBEAT_MISSING" ;;
+    loop_repeat)         echo "WF_LOOP_REPEAT" ;;
+    loop_limit)          echo "WF_LOOP_LIMIT" ;;
+    loop_unavailable)    echo "WF_LOOP_UNAVAILABLE" ;;
+    maintenance_lane)    echo "WF_MAINTENANCE_DENIED" ;;
+    breakglass_required) echo "WF_BREAKGLASS_REQUIRED" ;;
+    policy_tamper)       echo "WF_POLICY_TAMPER" ;;
+    session_bootstrap_missing) echo "WF_SESSION_BOOTSTRAP_MISSING" ;;
+    session_bootstrap_mismatch) echo "WF_SESSION_BOOTSTRAP_MISMATCH" ;;
+    audit_failure)       echo "WF_AUDIT_FAILURE" ;;
+    repair_exhausted)    echo "WF_REPAIR_EXHAUSTED" ;;
+    contract_unrecoverable) echo "WF_CONTRACT_UNRECOVERABLE" ;;
+    validator_unavailable) echo "WF_VALIDATOR_UNAVAILABLE" ;;
+    allow)               echo "WF_ALLOW" ;;
+    *)                   echo "WF_UNKNOWN" ;;
+  esac
+}
+
+# reason_code_doc CODE
+# Data-only companion of wf_reason_code (WP3): prints the
+# sanctioned_alternative for a reason code from rules/reason-codes.json.
+# Vocabulary and documentation only - no deny path reads it. Unknown codes
+# print an empty string. jq is the only dependency.
+reason_code_doc() {
+  local doc="${REASON_CODES_FILE:-${ENGINE_ROOT:-.}/rules/reason-codes.json}"
+  [[ -f "$doc" ]] || { printf ''; return 0; }
+  jq -r --arg c "$1" '.[$c].sanctioned_alternative // ""' "$doc" 2>/dev/null || printf ''
+}
+
+# Trim leading and trailing whitespace (pure bash, no subprocesses).
+guard_trim() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "$s"
+}
+
+# guard_split_segments CMD
+# Split a command into segments on ; && || and |, honouring single and double
+# quotes. Prints one non-empty trimmed segment per line.
+guard_split_segments() {
+  local cmd="$1" seg="" q="" i len c nxt
+  len=${#cmd}
+  for ((i = 0; i < len; i++)); do
+    c="${cmd:$i:1}"
+    if [[ -n "$q" ]]; then
+      seg+="$c"
+      [[ "$c" == "$q" ]] && q=""
+      continue
+    fi
+    case "$c" in
+      "'" | '"')
+        q="$c"
+        seg+="$c"
+        ;;
+      ';')
+        seg=$(guard_trim "$seg")
+        [[ -n "$seg" ]] && printf '%s\n' "$seg"
+        seg=""
+        ;;
+      '|')
+        # A pipe only separates when it is not part of the >| no-clobber
+        # redirect operator (previous char is >).
+        if [[ "${cmd:$((i - 1)):1}" == ">" ]]; then
+          seg+="$c"
+        else
+          seg=$(guard_trim "$seg")
+          [[ -n "$seg" ]] && printf '%s\n' "$seg"
+          seg=""
+        fi
+        ;;
+      '&')
+        nxt="${cmd:$((i + 1)):1}"
+        if [[ "$nxt" == "&" ]]; then
+          seg=$(guard_trim "$seg")
+          [[ -n "$seg" ]] && printf '%s\n' "$seg"
+          seg=""
+          ((i += 1))
+        else
+          seg+="$c"
+        fi
+        ;;
+      *)
+        seg+="$c"
+        ;;
+    esac
+  done
+  seg=$(guard_trim "$seg")
+  [[ -n "$seg" ]] && printf '%s\n' "$seg"
+  return 0
+}
+
+# guard_redirect_targets SEGMENT
+# Print the target word of every redirect operator (>, >>, >|, &>) in the
+# segment, one per line. Skips file-descriptor duplication (N>&M, >&N) and
+# /dev/null targets. Quoted spans never contain redirects.
+guard_redirect_targets() {
+  local seg="$1" q="" i len c nxt op target
+  len=${#seg}
+  for ((i = 0; i < len; i++)); do
+    c="${seg:$i:1}"
+    if [[ -n "$q" ]]; then
+      [[ "$c" == "$q" ]] && q=""
+      continue
+    fi
+    case "$c" in
+      "'" | '"')
+        q="$c"
+        ;;
+      '>')
+        op=">"
+        nxt="${seg:$((i + 1)):1}"
+        if [[ "$nxt" == ">" || "$nxt" == "|" ]]; then
+          op=">$nxt"
+          ((i += 1))
+        elif [[ "$nxt" == "&" ]]; then
+          # N>&M duplication: skip. >&2 and 2>&1 are never writes.
+          if [[ "${seg:$((i + 2)):1}" =~ [0-9-] ]]; then
+            ((i += 2))
+            continue
+          fi
+          ((i += 1))
+        fi
+        # Collect the target word: skip spaces, honour one quoting level.
+        target=""
+        ((i += 1))
+        while ((i < len)); do
+          c="${seg:$i:1}"
+          if [[ -z "$target" && "$c" == [[:space:]] ]]; then
+            ((i += 1))
+            continue
+          fi
+          if [[ -z "$q" && ("$c" == "'" || "$c" == '"') ]]; then
+            q="$c"
+            ((i += 1))
+            continue
+          fi
+          if [[ -n "$q" ]]; then
+            [[ "$c" == "$q" ]] && q=""
+            ((i += 1))
+            continue
+          fi
+          [[ "$c" == [[:space:]] ]] && break
+          target+="$c"
+          ((i += 1))
+        done
+        ((i -= 1))
+        [[ -n "$target" ]] && printf '%s\n' "$target"
+        ;;
+      '&')
+        # &>file and &>>file
+        nxt="${seg:$((i + 1)):1}"
+        if [[ "$nxt" == ">" ]]; then
+          op="&>"
+          ((i += 1))
+          target=""
+          ((i += 1))
+          while ((i < len)); do
+            c="${seg:$i:1}"
+            if [[ -z "$target" && "$c" == [[:space:]] ]]; then
+              ((i += 1))
+              continue
+            fi
+            if [[ -z "$q" && ("$c" == "'" || "$c" == '"') ]]; then
+              q="$c"
+              ((i += 1))
+              continue
+            fi
+            if [[ -n "$q" ]]; then
+              [[ "$c" == "$q" ]] && q=""
+              ((i += 1))
+              continue
+            fi
+            [[ "$c" == [[:space:]] ]] && break
+            target+="$c"
+            ((i += 1))
+          done
+          ((i -= 1))
+          [[ -n "$target" ]] && printf '%s\n' "$target"
+        else
+          q=""
+        fi
+        ;;
+    esac
+  done
+  return 0
+}
+
+# guard_is_opaque CMD
+# True for shell indirection the parser cannot see through. These keep the
+# conservative substring fallback against the protected patterns.
+guard_is_opaque() {
+  local cmd="$1"
+  [[ "$cmd" =~ (^|[[:space:]])(bash|sh|zsh|ksh|dash)[[:space:]]+-c([[:space:]]|$) ]] && return 0
+  [[ "$cmd" =~ (^|[[:space:]])eval([[:space:]]|$) ]] && return 0
+  [[ "$cmd" =~ (^|[[:space:]])(python|python3|perl|ruby)[[:space:]]+(-c|--eval)([[:space:]]|$) ]] && return 0
+  [[ "$cmd" =~ (^|[[:space:]])node[[:space:]]+(-e|--eval)([[:space:]]|$) ]] && return 0
+  return 1
+}
+
+# guard_writer_cmd SEGMENT
+# True when the segment carries a writer command, or a command-scoped
+# mutating flag (-i for sed/perl/awk, -sf for ln, of= for dd, -o/-O for
+# curl/wget). Reader invocations of the same tools stay unflagged.
+guard_writer_cmd() {
+  local seg="$1" first
+  read -r first _ <<< "$(guard_trim "$seg")"
+  first="${first##*/}"
+  [[ -z "$first" ]] && return 1
+  [[ "$GUARD_WRITERS" == *" $first "* ]] && return 0
+  case "$first" in
+    sed | perl | awk)
+      [[ "$seg" =~ (^|[[:space:]])(-i(|\.[^[:space:]]*)|-inplace)([[:space:]]|$) ]] && return 0
+      ;;
+    ln)
+      [[ "$seg" =~ (^|[[:space:]])-sf([[:space:]]|$) ]] && return 0
+      ;;
+    dd)
+      [[ "$seg" == *"of="* ]] && return 0
+      ;;
+    ast-grep)
+      [[ "$seg" =~ (^|[[:space:]])(-U|--update-all)([[:space:]]|$) ]] && return 0
+      ;;
+    curl)
+      [[ "$seg" =~ (^|[[:space:]])(-o|-O|--output)([[:space:]]|=|$) ]] && return 0
+      ;;
+    wget)
+      [[ "$seg" =~ (^|[[:space:]])(-o|-O)([[:space:]]|=|$) ]] && return 0
+      ;;
+  esac
+  return 1
+}
+
+# guard_is_protected_path PATH PATTERNS...
+# Canonical component matching against the protected patterns:
+#   - trailing-slash patterns match a contiguous sequence of path components
+#     (session/, rules/, docs/adr/, plugins/opencode-workflow-guard/)
+#   - glob patterns (contract.json*) match any path component via bash glob
+#   - bare patterns match a component exactly (.env never matches .env.example)
+# Unresolvable paths fail closed (treated as protected).
+guard_is_protected_path() {
+  local path="$1"
+  shift
+  local -a patterns=("$@")
+  local resolved comp p
+  [[ -n "$path" ]] || return 0
+  if command -v realpath >/dev/null 2>&1; then
+    resolved=$(realpath -m -- "$path" 2>/dev/null) || return 0
+  else
+    resolved=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$path" 2>/dev/null) || return 0
+  fi
+  [[ -n "$resolved" ]] || return 0
+  local -a comps=()
+  IFS='/' read -r -a comps <<< "$resolved"
+  for p in "${patterns[@]}"; do
+    [[ -n "$p" ]] || continue
+    # A leading ! negates the entry: a matching path is explicitly allowed.
+    # Entries are evaluated in order; the first decisive match wins.
+    local neg=0
+    [[ "$p" == !* ]] && { neg=1; p="${p#!}"; }
+    if [[ "$p" == */ ]]; then
+      local -a pc=()
+      IFS='/' read -r -a pc <<< "${p%/}"
+      local n=${#pc[@]} i j ok
+      (( n > 0 )) || continue
+      for ((i = 0; i <= ${#comps[@]} - n; i++)); do
+        ok=1
+        for ((j = 0; j < n; j++)); do
+          [[ "${comps[$((i + j))]}" == "${pc[$j]}" ]] || { ok=0; break; }
+        done
+        if [[ "$ok" == 1 ]]; then [[ "$neg" == 1 ]] && return 1 || return 0; fi
+      done
+    elif [[ "$p" == *[\*\?]* ]]; then
+      for comp in "${comps[@]}"; do
+        # shellcheck disable=SC2053
+        if [[ "$comp" == $p ]]; then [[ "$neg" == 1 ]] && return 1 || return 0; fi
+      done
+    else
+      for comp in "${comps[@]}"; do
+        if [[ "$comp" == "$p" ]]; then [[ "$neg" == 1 ]] && return 1 || return 0; fi
+      done
+    fi
+  done
+  return 1
+}
+
+# guard_shell_verdict CMD PATTERNS...
+# Full shell verdict: prints the reason code for a denial, or WF_ALLOW, and
+# returns 0 when the command must be denied, 1 when it is allowed.
+# This is the single decision point shared by the controller and mirrored by
+# guard.js (T29 pins identical verdicts on a parity corpus).
+guard_shell_verdict() {
+  local cmd="$1"
+  shift
+  local -a patterns=("$@")
+  [[ -n "$cmd" ]] || { echo "WF_MISSING_ARG"; return 0; }
+  if guard_is_opaque "$cmd"; then
+    local p base
+    for p in "${patterns[@]}"; do
+      # Glob metacharacters are stripped for the substring probe: the opaque
+      # fallback cannot glob, and "contract.json*" must still match text.
+      base="${p//\*/}"
+      base="${base//\?/}"
+      [[ -n "$base" && "$cmd" == *"$base"* ]] && { echo "WF_OPAQUE_SHELL"; return 0; }
+    done
+    echo "WF_ALLOW"
+    return 1
+  fi
+  local seg tgt tok stripped
+  while IFS= read -r seg; do
+    [[ -n "$seg" ]] || continue
+    while IFS= read -r tgt; do
+      [[ -n "$tgt" ]] || continue
+      [[ "$tgt" == "/dev/null" || "$tgt" == */dev/null ]] && continue
+      if guard_is_protected_path "$tgt" "${patterns[@]}"; then
+        echo "WF_REDIRECT_PROTECTED"
+        return 0
+      fi
+    done < <(guard_redirect_targets "$seg")
+    if guard_writer_cmd "$seg"; then
+      local -a toks=()
+      read -r -a toks <<< "$seg"
+      local k
+      for ((k = 1; k < ${#toks[@]}; k++)); do
+        tok="${toks[$k]}"
+        stripped="$tok"
+        case "$stripped" in
+          of=*) stripped="${stripped#of=}" ;;
+          -o=*) stripped="${stripped#-o=}" ;;
+          --output=*) stripped="${stripped#--output=}" ;;
+        esac
+        [[ "$stripped" == -* || "$stripped" == *=* ]] && continue
+        # Strip one level of surrounding quotes from the candidate path.
+        if [[ "$stripped" == \"*\" || "$stripped" == \'*\' ]]; then
+          stripped="${stripped:1:${#stripped}-2}"
+        fi
+        [[ -n "$stripped" ]] || continue
+        if guard_is_protected_path "$stripped" "${patterns[@]}"; then
+          echo "WF_SHELL_WRITE"
+          return 0
+        fi
+      done
+    fi
+  done < <(guard_split_segments "$cmd")
+  echo "WF_ALLOW"
+  return 1
+}
+
+# guard_is_sanctioned_lane SCRIPT_PATH LANE...
+# True when the invoking script's basename is in the sanctioned lane list.
+# When a runtime policy manifest exists (GUARD_POLICY_MANIFEST), the script's
+# computed sha256 must also match the manifest entry; a mismatch denies.
+guard_is_sanctioned_lane() {
+  local script_path="$1"
+  shift
+  local -a lanes=("$@")
+  local base want manifest recorded actual
+  base=$(basename "$script_path")
+  local found=0
+  for want in "${lanes[@]}"; do
+    [[ "$base" == "$want" ]] && { found=1; break; }
+  done
+  [[ "$found" == 1 ]] || return 1
+  manifest="${GUARD_POLICY_MANIFEST:-}"
+  [[ -n "$manifest" && -f "$manifest" ]] || return 0
+  if command -v sha256sum >/dev/null 2>&1; then
+    actual=$(sha256sum "$script_path" 2>/dev/null | cut -d' ' -f1)
+  else
+    actual=$(shasum -a 256 "$script_path" 2>/dev/null | cut -d' ' -f1)
+  fi
+  [[ -n "$actual" ]] || return 1
+  recorded=$(jq -r --arg f "$base" '.scripts[$f] // empty' "$manifest" 2>/dev/null) || return 1
+  [[ -n "$recorded" && "$recorded" == "$actual" ]]
+}
