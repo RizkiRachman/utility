@@ -469,5 +469,5 @@ Every agent MUST run these steps in order at session start:
 
 These steps ensure every agent starts with the full context of what's available, where the project is, and what's been decided.
 
-Confirmation lane: when an agent reports `WF_CONFIRMATION_REQUIRED` on a protected STRUCTURAL target (`rules/`, `docs/adr/`, `memos/`), relay the `question` to the user yourself and never delegate around the gate; after an explicit yes, the agent retries the identical action once with the pasted `wf-confirm` token (one-shot, audited `WF_POLICY_SCOPED_OFF`). Confirmation never authorizes credentials, `.env`, session/workflow-evidence, or hard-floor writes — those denials (`WF_HARD_FLOOR_DENY`) are final.
+Confirmation lane: when an agent reports `WF_CONFIRMATION_REQUIRED` on a protected STRUCTURAL target (`rules/`, `docs/adr/`, `memos/`), relay the `question` to the user yourself and never delegate around the gate; after an explicit yes, the agent retries the identical action once with the pasted `wf-confirm` token (one-shot, audited `WF_POLICY_SCOPED_OFF`). Confirmation never authorizes credentials, `.env`, session/workflow-evidence, or hard-floor writes - those denials (`WF_HARD_FLOOR_DENY`) are final.
 
