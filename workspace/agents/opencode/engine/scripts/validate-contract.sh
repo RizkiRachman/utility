@@ -29,6 +29,7 @@ PROJECT_DIR="$(resolve_project_root "${SCRIPT_DIR}/..")"
 SCHEMA_FILE="${SCHEMA_FILE:-$SCRIPT_DIR/../contract/contract.schema.json}"
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
+source "${SCRIPT_DIR}/lib/score-threshold.sh"  # shared resolver
 CONTRACT_FILE=""
 RULES_FILE="$SCRIPT_DIR/../rules/rules.json"  # engine asset: ships with engine copy (N1/N12)
 PREV_STATE=""
@@ -42,7 +43,7 @@ MAX_SCORE=100
 BC_UNAVAILABLE=false
 BLOCK_ON_VIOLATION=false
 
-# Effective service score threshold: service_type_rules.<service_type>.score_threshold
+# Effective service score threshold: resolved by lib/score-threshold.sh
 # from rules.json (default 70). The schema allOf score gates and content
 # check #5 hardcode 70; the effective value is substituted at validation time
 # so per-service floors (e.g. Core=75) are enforced without editing the
@@ -110,19 +111,9 @@ detect_contract_file() {
 # CONTRACT_THRESHOLD for the python checks and used by the exit gates.
 resolve_service_threshold() {
     local st threshold
-    SERVICE_THRESHOLD=70
-    if [[ ! -f "$RULES_FILE" || ! -f "$CONTRACT_FILE" ]]; then
-        export CONTRACT_THRESHOLD="$SERVICE_THRESHOLD"
-        return 0
-    fi
-    st="$(jq -r '.service_type // empty' "$CONTRACT_FILE" 2>/dev/null || true)"
-    if [[ -n "$st" ]]; then
-        threshold="$(jq -r --arg st "$st" '.service_type_rules[$st].score_threshold // empty' "$RULES_FILE" 2>/dev/null || true)"
-        # Sanity bounds: a corrupt rules file must not widen the gate.
-        if [[ "$threshold" =~ ^[0-9]+$ ]] && [[ "$threshold" -ge 50 ]] && [[ "$threshold" -le 100 ]]; then
-            SERVICE_THRESHOLD="$threshold"
-        fi
-    fi
+    # Canonical precedence: service threshold > rules default > 70.
+    resolve_score_thresholds "$CONTRACT_FILE" "$RULES_FILE"
+    SERVICE_THRESHOLD="$EFFECTIVE_PASS_THRESHOLD"
     export CONTRACT_THRESHOLD="$SERVICE_THRESHOLD"
     # Effective retry budget comes from the contract itself (retry-step writes
     # it); used to keep the BLOCKED escalation gate schema-valid when a

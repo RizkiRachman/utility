@@ -362,6 +362,18 @@ If health_score >= 90 with declining trend: flag the top 3 risk areas
 If health_score >= 90 with stable/improving trend: confirm health, suggest 1 optimization
 ```
 
+## Session-boundary survival
+
+`session/` and `sandbox/` are runtime state. A session clear removes both,
+including `learning-records.jsonl` and any clone made under `sandbox/`. A
+lesson that only exists there is lost exactly when the next session starts.
+
+Durable fixes therefore live in the repository: an invariant belongs in code
+plus a regression test, and its rationale belongs in a committed doc. The
+learning record is still written for the current session, but it is a
+convenience for that run, not the source of truth. After a session clear,
+re-clone from `main` rather than assuming a previous scratch path survived.
+
 ---
 
 [workflow-shield]: https://img.shields.io/badge/Workflow-Orchestration-blue?style=for-the-badge
