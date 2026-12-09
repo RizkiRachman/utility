@@ -626,7 +626,7 @@
           "maximum": 100
         },
         "verdict": {
-          "description": "Combined verdict. INIT for unscored, PASS (≥70), RETRY (50-69), BLOCKED (<50 or max retries).",
+          "description": "Combined verdict. INIT for unscored. PASS at or above the configured pass threshold. RETRY at or above the configured escalation threshold but below the pass threshold. BLOCKED below the configured escalation threshold or when retries are exhausted. Effective thresholds resolve per service type via scripts/lib/score-threshold.sh.",
           "type": "string",
           "enum": [
             "INIT",
@@ -974,7 +974,7 @@
   },
   "allOf": [
     {
-      "description": "PLAN_SCORED score gate — requires score.combined ≥ 70 to proceed to EXECUTE.",
+      "description": "PLAN_SCORED score gate — requires score.combined at or above the configured pass threshold to proceed to EXECUTE.",
       "if": {
         "properties": {
           "state": {
@@ -998,7 +998,7 @@
       }
     },
     {
-      "description": "EXECUTE_SCORED score gate — requires score.combined ≥ 70 to proceed to REVIEW.",
+      "description": "EXECUTE_SCORED score gate — requires score.combined at or above the configured pass threshold to proceed to REVIEW.",
       "if": {
         "properties": {
           "state": {
@@ -1022,7 +1022,7 @@
       }
     },
     {
-      "description": "REVIEW_SCORED score gate — requires score.combined ≥ 70 to proceed to COMPLETE.",
+      "description": "REVIEW_SCORED score gate — requires score.combined at or above the configured pass threshold to proceed to COMPLETE.",
       "if": {
         "properties": {
           "state": {
@@ -1046,7 +1046,7 @@
       }
     },
     {
-      "description": "BLOCKED escalation check — requires retry.attempt ≥ 3 OR score.combined < 50.",
+      "description": "BLOCKED escalation check — requires retry.attempt ≥ 3 OR score.combined below the configured escalation threshold.",
       "if": {
         "properties": {
           "state": {
