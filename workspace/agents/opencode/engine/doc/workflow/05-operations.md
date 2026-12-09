@@ -374,6 +374,126 @@ learning record is still written for the current session, but it is a
 convenience for that run, not the source of truth. After a session clear,
 re-clone from `main` rather than assuming a previous scratch path survived.
 
+## E8. Operator Recovery Runbook
+
+When a gate denies work or an envelope is damaged, pick the smallest recovery
+tool that matches the situation. The three scripts below are the sanctioned
+writers for their scenarios; run them from the repository root.
+
+### Decision guide
+
+| Situation | Tool |
+| --- | --- |
+| A scored phase failed (verdict RETRY) and the envelope is healthy | `scripts/retry-step.sh` |
+| Envelope is unparseable or schema-invalid, so every gate fails closed | `scripts/contract-restart.sh` |
+| Restart cap reached, no valid snapshot, or the guard is fully fail-closed | `scripts/contract-recover.sh` |
+| Envelope parses and reads BLOCKED | neither script - BLOCKED never rewinds; leaving it needs a manual user override |
+
+### scripts/retry-step.sh - bounded one-state rollback
+
+Rolls a failed scored phase back exactly one state (PLAN_SCORED → PLAN,
+EXECUTE_SCORED → EXECUTE, REVIEW_SCORED → REVIEW), records the issue in
+retry.phase_issues, bumps retry.attempt, refreshes contract.mirror.json, and
+lets scripts/failure-loop.sh pick the strategy. The attempt hash (state +
+score + reason) must change between attempts: an identical hash exits 2 with
+no write.
+
+```bash
+bash scripts/retry-step.sh --reason "integration tests failed: ..." --type test
+bash scripts/retry-step.sh --reason "lint regression" --validate-only   # preview, no write
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--reason TEXT` | required - what failed in the current phase |
+| `--contract PATH` | envelope (default: `$CONTRACT_FILE`, then `$WORKFLOW_SESSION_DIR/contract.json`, then `session/contract.json`) |
+| `--agent NAME` | identity recorded on the transition (default: orchestrator) |
+| `--type CLASS` | failure class: compile, convention, malformed, model-drift, security, test, review, gate, timeout, flaky (default: review) |
+| `--rules PATH` | rules.json used by the post-rollback validation run |
+| `--validate-only` | check rollback-ability and print the decision without writing |
+
+Exit codes: 0 rollback applied; 1 environment or validation error after a
+state change; 2 identical attempt hash (change approach); 3 escalation
+required; 4 retries exhausted and the envelope moved to BLOCKED; 5 usage
+error or nothing to retry.
+
+### scripts/contract-restart.sh - bounded envelope recovery
+
+For an envelope that no longer parses or fails schema validation. Restores
+the newest snapshot that parses, carries a known state, and validates against
+the schema with the effective service score threshold (candidates:
+`contract.json.prev`, `contract.mirror.json`, archive snapshots), otherwise
+restarts from `contract/contract.template.json` at INIT while preserving
+`session.task_id`, `session_bootstrap.ses_id`, and `service_type`. A
+parseable BLOCKED envelope is never rewound (exit 3).
+
+```bash
+bash scripts/contract-restart.sh --check                        # preview the decision
+bash scripts/contract-restart.sh --agent guard --reason "torn envelope after crash"
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--contract PATH` | envelope to recover (default: `$CONTRACT_FILE`, then `$WORKFLOW_SESSION_DIR/contract.json`, then `./session/contract.json`) |
+| `--agent NAME` | audit identity (default: guard) |
+| `--reason TEXT` | why recovery is running (default: envelope-restart) |
+| `--restart-limit N` | cap before refusing (default: `$WORKFLOW_RESTART_LIMIT`, else 3) |
+| `--check` | report the recovery decision without writing |
+
+Exit codes: 0 recovery applied or envelope already healthy; 1 write error;
+2 no recovery source; 3 parseable BLOCKED refused; 4 restart cap reached;
+5 usage error.
+
+**WORKFLOW_RESTART_LIMIT and restart-counter.json** - every applied recovery
+bumps `restart-counter.json` in the envelope directory (count, last_at,
+last_source, last_action). When count reaches the cap
+(`WORKFLOW_RESTART_LIMIT`, default 3, overridable with `--restart-limit`),
+the script refuses with exit 4 and reason code `WF_RESTART_LIMIT` and leaves
+the envelope untouched. After fixing the root cause, clear the counter by
+removing or zeroing `restart-counter.json` before relying on bounded
+recovery again.
+
+### scripts/contract-recover.sh - manual break-glass
+
+Last resort when bounded recovery cannot run. Requires explicit `--agent` and
+`--reason`, restores only from a validated snapshot (or the template),
+records both SHA-256 hashes on the audit line, and never auto-repairs. A
+parseable envelope short-circuits with no repair needed (exit 0); a parseable
+BLOCKED envelope is refused (exit 3). It is the single sanctioned exit from a
+fail-closed guard with no parseable contract, and it is not bounded by the
+restart counter - treat it as break-glass, not routine.
+
+```bash
+bash scripts/contract-recover.sh --agent orchestrator --reason "envelope torn and restart cap spent" --contract session/contract.json
+```
+
+Exit codes: 0 restored or envelope already parses; 2 missing argument,
+invalid agent id, no validated snapshot, lock timeout, or restore failure;
+3 parseable BLOCKED refused.
+
+### WF_ reason codes
+
+Denial and recovery events carry a stable reason code. The authoritative list
+with severities lives in `rules/reason-codes.json`; the codes an operator
+meets most often:
+
+| Code | Meaning | Sanctioned alternative |
+| --- | --- | --- |
+| `WF_CONTRACT_MISSING` | live session has no contract.json | restore from the latest snapshot or re-scaffold from the template |
+| `WF_CONTRACT_UNPARSED` | contract failed schema validation or could not be parsed | repair through the sanctioned persist path until it validates |
+| `WF_CONTRACT_RESTART` | envelope recovered by restore or template restart | no action; bounded by the restart cap and audited; retry the denied operation once the gate re-evaluates |
+| `WF_CONTRACT_UNRECOVERABLE` | auto-repair found no valid candidate | run the manual break-glass `scripts/contract-recover.sh`, or restore from the archive |
+| `WF_RESTART_LIMIT` | restart cap (default 3) reached, envelope untouched | recover manually with `scripts/contract-recover.sh`, fix the root cause, then reset `restart-counter.json` |
+| `WF_REPAIR_EXHAUSTED` | auto-repair budget spent within the attempt window | break-glass recovery, then raise max_attempts or clear the repair ledger |
+| `WF_VALIDATOR_UNAVAILABLE` | python3-jsonschema unreachable; repair fails closed | bake python3-jsonschema into the image and confirm the boot validator probe, then retry |
+| `WF_ILLEGAL_TRANSITION` | requested transition is not a declared edge | use a declared edge; terminal states need a new session |
+| `WF_EVIDENCE_DENIED` | transition evidence missing or wrong kind for the edge | pass evidence that resolves: `file:`, `phase:`, `ledger:PASS`, or `manual:` for BLOCKED exits |
+| `WF_LOOP_LIMIT` | delegation loop budget exhausted | change strategy or escalate to the user |
+| `WF_PROTECTED_TARGET` | write-class tool targeted a protected artifact | use `transition.sh` for contract.json or the sanctioned policy and maintenance lanes |
+| `WF_REDIRECT_PROTECTED` | shell redirect targeted a protected artifact | redirect to a non-protected path; policy artifacts are written only by sanctioned scripts |
+| `WF_OPAQUE_SHELL` | opaque indirection (eval, interpreter wrappers) touched a protected artifact | run the command directly and use apply-patch.py specs for edits |
+| `WF_CONFIRMATION_REQUIRED` | structural write needs a host-minted confirmation token | ask the user, have them run `scripts/user-confirm.sh`, then retry the identical write with the pasted token |
+
 ---
 
 [workflow-shield]: https://img.shields.io/badge/Workflow-Orchestration-blue?style=for-the-badge
