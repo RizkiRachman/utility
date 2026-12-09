@@ -38,6 +38,10 @@ from the `auto-score.sh` JSONL ledger).
 | T25-auto-persist-cli.sh | Missing values and unknown options fail with consistent CLI errors | `auto-persist.sh` |
 | T26-auto-persist-audit-concurrency.sh | Contract audit detection and updates serialize with persistence | `auto-persist.sh` |
 | T1-validate-contract.sh | Template contract passes the full validator incl. deadlock-config consistency | `validate-contract.sh` |
+| T43-contract-recovery.sh | Unparseable envelope recovery, restart cap, BLOCKED no-rewind | `contract-recover.sh` |
+| T44-self-heal-layout.sh | Self-heal layout and session root isolation | `validate-contract.sh` |
+| T45-contract-restart.sh | Snapshot restore, template restart, identity preservation, cap | `contract-restart.sh` |
+| T46-score-persist-recovery.sh | Atomic score persistence and schema-valid snapshot selection | `auto-score.sh` + `contract-restart.sh` |
 
 ## Usage
 
