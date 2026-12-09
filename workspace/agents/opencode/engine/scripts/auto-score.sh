@@ -42,6 +42,7 @@ SCORE_PHASE=""
 TIER_FILTER="all"  # all, 1, 2
 SCORE_ONLY=false
 JUDGE_FILE=""
+PERSIST_SCORE=false
 VERBOSE=false
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -90,6 +91,10 @@ OPTIONS
                       ({score, rationale, missing_items, model}); supplies a
                       real Tier 2 score instead of the bash fallback. Score
                       is required; optional fields must match their types.
+    --persist-score   Atomically write the computed score.* block into the
+                      contract under the same lock as the ledger append.
+                      Requires --phase. Prevents score.combined=0 at a
+                      *_SCORED state from making the envelope schema-invalid.
     --dry-run         Show each check without scoring or modifying anything
     --verbose         Detailed output per check
     --help            Show this help message and exit
@@ -682,6 +687,7 @@ main() {
             --rules)    require_option_value "$@"; RULES_FILE="$2"; shift 2 ;;
             --tier)     require_option_value "$@"; TIER_FILTER="$2"; shift 2 ;;
             --judge-file) require_option_value "$@"; JUDGE_FILE="$2"; shift 2 ;;
+            --persist-score) PERSIST_SCORE=true; shift ;;
             --score-only) SCORE_ONLY=true; shift ;;
             --dry-run)  DRY_RUN=true; shift ;;
             --verbose)  VERBOSE=true; shift ;;
@@ -733,6 +739,14 @@ main() {
         exit 2
     fi
     validate_score_phase || exit 2
+    if [[ "$PERSIST_SCORE" == true && -z "$SCORE_PHASE" ]]; then
+        echo "ERROR: --persist-score requires --phase" >&2
+        exit 2
+    fi
+    if [[ "$PERSIST_SCORE" == true && "$TIER_FILTER" == "2" ]]; then
+        echo "ERROR: --persist-score requires the default/all tiers" >&2
+        exit 2
+    fi
 
     # R3-05: optional external judge artifact (real Tier 2 evidence)
     local judge_usable=false
@@ -881,6 +895,9 @@ main() {
         exit 0
     fi
 
+    local judge_rationale_escaped
+    judge_rationale_escaped=$(printf '%s' "$judge_rationale" | jq -Rs .)
+
     local score_output
     if [[ "$SCORE_ONLY" == true ]]; then
         score_output="$combined_score"
@@ -891,10 +908,6 @@ main() {
         rules_fail=$FAIL_COUNT
         rules_deduct=$DEDUCTION
         rules_subtotal=$tier1_subtotal
-
-        # Escape judge items for JSON
-        local judge_rationale_escaped
-        judge_rationale_escaped=$(printf '%s' "$judge_rationale" | jq -Rs .)
 
         score_output=$(jq -n \
             --argjson rp "$rules_pass" \
@@ -991,6 +1004,39 @@ main() {
     if ! jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg phase "${SCORE_PHASE:-}" --argjson combined "$combined_score" --argjson tier1 "$tier1_subtotal" --arg verdict "$verdict" --argjson tier1_only "$tier1_only" --arg task_id "$ledger_task_id" --arg agent "$ledger_agent" --arg model "$ledger_model" --arg commit "$ledger_commit" 'if $phase == "" then {timestamp: $ts, phase: null, combined: $combined, tier1: $tier1, verdict: $verdict, tier1_only: $tier1_only, task_id: $task_id, agent: $agent, model: $model, commit: $commit} else {timestamp: $ts, phase: $phase, combined: $combined, tier1: $tier1, verdict: $verdict, tier1_only: $tier1_only, task_id: $task_id, agent: $agent, model: $model, commit: $commit} end' >> "$scores_file" 2>/dev/null; then
         echo "ERROR: failed to append scores ledger: $scores_file; score was not emitted" >&2
         exit 2
+    fi
+    # Gap 1: optionally persist the computed score into the envelope under
+    # the same lock the ledger append used. Without this, auto-score only
+    # writes scores.jsonl while the contract keeps score.combined=0; entering
+    # a *_SCORED state then makes the envelope schema-invalid and routes to
+    # recovery. Persisting here makes scoring and envelope state atomic.
+    if [[ "$PERSIST_SCORE" == true ]]; then
+        local persist_tmp
+        persist_tmp="$(contract_lock_tmp "$CONTRACT_FILE")" || {
+            echo "ERROR: --persist-score: mktemp failed" >&2
+            if [[ "$score_locked" == true ]]; then contract_lock_release; fi
+            exit 2
+        }
+        if ! jq --argjson cs "$combined_score" --arg v "$verdict" \
+                --argjson rp "$PASS_COUNT" --argjson rf "$FAIL_COUNT" \
+                --argjson rd "$DEDUCTION" --argjson rs "$tier1_subtotal" \
+                --argjson js "$judge_score" --arg jrt "$judge_rationale_escaped" \
+                --argjson jm "$judge_missing" --arg jmod "$judge_model" \
+                --argjson t1 "$tier1_only" '
+            .score.combined = $cs
+            | .score.verdict = $v
+            | .score.rules = {pass:$rp, fail:$rf, deduction:$rd, subtotal:$rs}
+            | .score.judge = {score:$js, rationale:($jrt | fromjson), missing_items:$jm, model:$jmod}
+            | .score.tier1_only = $t1
+        ' "$CONTRACT_FILE" > "$persist_tmp" 2>/dev/null \
+           || ! jq -e . "$persist_tmp" >/dev/null 2>&1 \
+           || ! mv "$persist_tmp" "$CONTRACT_FILE"; then
+            rm -f "$persist_tmp" 2>/dev/null || true
+            echo "ERROR: --persist-score failed to write $CONTRACT_FILE" >&2
+            if [[ "$score_locked" == true ]]; then contract_lock_release; fi
+            exit 2
+        fi
+        echo "persisted score.combined=$combined_score verdict=$verdict into $CONTRACT_FILE" >&2
     fi
     if [[ "$CANONICAL_CONTRACT" == true ]]; then
         wal_commit="$(jq -cn --arg phase "${SCORE_PHASE:-}" --argjson rev "$score_rev_observed" --arg key "$score_idem" --arg verdict "$verdict" '{op:"commit",kind:"score",phase:(if $phase == "" then null else $phase end),revision:$rev,verdict:$verdict,idempotency_key:$key}' 2>/dev/null || true)"

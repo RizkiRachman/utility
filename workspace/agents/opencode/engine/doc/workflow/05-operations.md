@@ -159,6 +159,12 @@ bash scripts/auto-score.sh --file contract.json --rules rules.json --score-only 
 bash scripts/auto-score.sh --file session/contract.json --rules rules/rules.json --judge-file session/judge-result.json
 ```
 
+`--persist-score` writes the computed `score` block (combined, verdict, rules, judge, tier1_only) into the envelope under the same lock as the ledger append. It requires `--phase` and is rejected with `--tier 2`. Use it before entering a `*_SCORED` state so `score.combined` is never left at 0 while the state says the phase is scored:
+
+```bash
+bash scripts/auto-score.sh --file session/contract.json --rules rules/rules.json --phase PLAN --judge-file session/judge-result.json --persist-score
+```
+
 ### Guard & Recovery Scripts
 
 **`scripts/state-guard.sh`** - Agent state access verification. Checks if an agent is allowed to operate in the current contract state by reading `rules.json agent_states`. Prevents agents from being called in states they don't have access to.
@@ -181,6 +187,20 @@ bash scripts/self-repair.sh --force                      # Restore without promp
 ```bash
 bash scripts/drift-detect.sh                             # Auto-detect session
 bash scripts/drift-detect.sh --verbose                   # Show all field values
+```
+
+### Contract Retry & Restart
+
+`scripts/retry-step.sh` rolls a schema-invalid scored envelope back by exactly one state, increments `retry.attempt`, records the issue, and requires a changed evidence hash on the next run. It is bounded by `service_type_rules.<type>.retry_max_attempts` (Core defaults to 3); exhausting the cap transitions to BLOCKED.
+
+`scripts/contract-restart.sh` is the last-line recovery for an envelope `transition.sh` cannot operate on. It never rewinds a parseable BLOCKED envelope. It first restores the newest snapshot that parses, carries a known state, and satisfies the schema with the effective service score threshold; snapshots that parse but carry a failing score at a scored state are skipped so recovery cannot loop on the same defect. With no usable snapshot it restarts from `contract.template.json` at INIT, preserving `session.task_id` and the session identity. `WORKFLOW_RESTART_LIMIT` (default 3) caps restarts.
+
+`scripts/contract-recover.sh` is the no-rewind break-glass path used by the guard. `scripts/validate-contract.sh` is the Python jsonschema validator; it substitutes the service-specific score threshold from `rules.json` because the shared schema hardcodes 70 as a floor.
+
+```bash
+bash scripts/contract-restart.sh --contract session/contract.json --check   # decision only
+bash scripts/contract-restart.sh --contract session/contract.json --agent guard --reason envelope-restart
+bash scripts/retry-step.sh --contract session/contract.json --phase PLAN_SCORED
 ```
 
 ### Prototype Mode & Uncertainty Routing

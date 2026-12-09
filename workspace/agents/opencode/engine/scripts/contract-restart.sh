@@ -10,9 +10,12 @@
 #      action=none).
 #   3. Restart cap (restart-counter.json count >= WORKFLOW_RESTART_LIMIT,
 #      default 3): envelope left untouched (exit 4, code restart_limit).
-#   4. Snapshot-first restore: the newest parseable snapshot carrying a known
-#      state is restored — contract.json.prev, contract.mirror.json,
-#      archive/*/contract.json, .session/*/tasks/*/contract.json.
+#   4. Snapshot-first restore: the newest snapshot that parses, carries a known
+#      state, AND satisfies the contract schema (with the effective service
+#      score threshold) is restored — contract.json.prev, contract.mirror.json,
+#      archive/*/contract.json, .session/*/tasks/*/contract.json. A merely
+#      parseable but schema-invalid snapshot (e.g. score.combined=0 at a
+#      *_SCORED state) is skipped so recovery cannot loop on the same defect.
 #   5. Template restart: no valid snapshot — restart from
 #      contract/contract.template.json at INIT, preserving session.task_id,
 #      session_bootstrap.ses_id, and service_type extracted from the torn
@@ -87,6 +90,8 @@ SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
 COUNTER="$SESSION_DIR/restart-counter.json"
 TEMPLATE="$SCRIPT_DIR/../contract/contract.template.json"
+SCHEMA="$SCRIPT_DIR/../contract/contract.schema.json"
+RULES="$SCRIPT_DIR/../rules/rules.json"
 
 directive() {
     jq -cn --arg action "$1" --arg code "$2" --arg source "$3" --arg detail "$4" \
@@ -107,6 +112,46 @@ state_of() {
     s=$(jq -r '.state // "INVALID"' "$1" 2>/dev/null) || s="INVALID"
     [[ "$STATES" == *" $s "* ]] || s="INVALID"
     printf '%s' "$s"
+}
+
+# schema_valid FILE — true when FILE satisfies the contract schema using the
+# effective per-service score threshold from rules.json (the schema hardcodes
+# 70 as a floor). Degrades to true when Python/jsonschema is unavailable so
+# recovery stays best-effort rather than refusing every snapshot. Legacy and
+# minimal fixtures without a score block are accepted unchanged: the defect
+# this guard targets is an explicit score that fails its state's score gate.
+schema_valid() {
+    local f="$1"
+    jq -e 'has("score")' "$f" >/dev/null 2>&1 || return 0
+    command -v python3 >/dev/null 2>&1 || return 0
+    python3 -c 'import jsonschema' >/dev/null 2>&1 || return 0
+    if python3 - "$f" "$SCHEMA" "$RULES" >/dev/null 2>&1 <<'PY'
+import json, sys
+from jsonschema import Draft202012Validator, FormatChecker
+try:
+    contract = json.load(open(sys.argv[1]))
+    schema = json.load(open(sys.argv[2]))
+    try:
+        rules = json.load(open(sys.argv[3]))
+        st = contract.get('service_type')
+        thr = rules.get('service_type_rules', {}).get(st, {}).get('score_threshold', 70)
+        if not isinstance(thr, int) or isinstance(thr, bool) or thr < 0 or thr > 100:
+            thr = 70
+        for clause in schema.get('allOf', []):
+            gate = clause.get('then', {}).get('properties', {}).get('score', {}).get('properties', {}).get('combined', {})
+            if 'minimum' in gate:
+                gate['minimum'] = thr
+    except Exception:
+        pass
+    errors = list(Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(contract))
+    sys.exit(0 if not errors else 1)
+except Exception:
+    sys.exit(1)
+PY
+    then
+        return 0
+    fi
+    return 1
 }
 
 CUR_STATE=$(state_of "$CONTRACT")
@@ -157,6 +202,7 @@ consider() {
     jq -e . "$f" >/dev/null 2>&1 || return 0
     s=$(state_of "$f")
     [[ "$s" != "INVALID" ]] || return 0
+    schema_valid "$f" || return 0
     if [[ -n "$HINT_SES" ]]; then
         sid=$(jq -r '.session_bootstrap.ses_id // empty' "$f" 2>/dev/null || echo "")
         [[ -z "$sid" || "$sid" == "$HINT_SES" ]] || return 0
