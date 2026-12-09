@@ -41,6 +41,8 @@ const AUTO_REPAIR_SCRIPT = process.env.ENVELOPE_AUTO_REPAIR_SCRIPT
   || join(dirname(CONTROLLER), "envelope-auto-repair.sh");
 const CONTRACT_RESTART_SCRIPT = process.env.CONTRACT_RESTART_SCRIPT
   || join(dirname(CONTROLLER), "contract-restart.sh");
+const CONTRACT_RECOVER_SCRIPT = process.env.CONTRACT_RECOVER_SCRIPT
+  || join(dirname(CONTROLLER), "contract-recover.sh");
 const ENGINE_ROOT = dirname(dirname(BOOTSTRAP_SCRIPT));
 const ENSURED = new Set();
 const fileHash = (p) => {
@@ -653,6 +655,13 @@ function auditLine(layout, entry) {
   try { appendFileSync(layout.audit, JSON.stringify(entry) + "\n"); } catch { /* best effort */ }
 }
 
+/** Deadlock lesson (D47): a contract failure denial must always carry the
+ *  exact break-glass command; otherwise agents wedge until a human clears
+ *  the session. Mirrors recovery_hint() in workflow-controller.sh. */
+function recoveryHint(code) {
+  return ` Recovery: bash ${CONTRACT_RECOVER_SCRIPT} --agent guard --reason ${code} then retry this operation.`;
+}
+
 /** Last-line recovery: snapshot restore or bounded template restart. */
 function tryContractRestart(layout, reason) {
   if (!existsSync(CONTRACT_RESTART_SCRIPT)) return false;
@@ -676,7 +685,7 @@ function fallbackGate(layout, tool, target) {
   const entry = { ts: new Date().toISOString(), tool, state, target: target || null };
   auditLine(layout, entry);
   if (state === "BLOCKED") throw new PolicyError(`Workflow guard: contract state is BLOCKED; ${tool} disabled until user intervention.`);
-  if (state === "UNKNOWN") throw new PolicyError(`Workflow guard: contract unparseable; ${tool} blocked.`);
+  if (state === "UNKNOWN") throw new PolicyError(`Workflow guard: contract unparseable; ${tool} blocked.${recoveryHint("contract_unparsed")}`);
   if ((isGuardedTool(tool) || classifyTool(tool) !== "read") && target && isProtectedPath(target)) {
     throw new PolicyError("Workflow guard: direct write to a protected workflow artifact blocked");
   }
