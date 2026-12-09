@@ -21,9 +21,10 @@
 #   - Protected paths are matched by canonical path component after
 #     realpath -m, never by substring, so .env does not match .env.example.
 #     Glob patterns (contract.json*) match path components with bash globbing.
-#   - Opaque forms (bash -c, sh -c, eval, inline interpreter code) keep the
-#     conservative substring fallback because shell parsing can never be
-#     complete.
+#   - Opaque forms (bash -c, sh -c, eval, inline interpreter code) keep a
+#     conservative text fallback because shell parsing can never be complete:
+#     slash-style patterns match at path-segment boundaries only (mysession/
+#     is not session/), bare filename patterns stay substring probes.
 #
 # Reason codes (I-05): every denial carries a stable code from wf_reason_code.
 
@@ -270,6 +271,36 @@ guard_is_opaque() {
   return 1
 }
 
+# guard_slash_pattern_at_boundary TEXT PATTERN
+# True when PATTERN (a slash-style entry such as session/ or docs/adr/)
+# occurs in TEXT at a path-segment boundary: at the start of the text, or
+# preceded by a character that cannot continue a path component ('/', space,
+# quote, redirect or separator characters). A match preceded by a path
+# character ([A-Za-z0-9._-]) is a sibling name - mysession/ is not session/
+# - and does not match. Pure text probe for the opaque fallback: an opaque
+# command cannot be parsed into arguments, but segment boundaries are still
+# knowable. Bare filename patterns keep the conservative substring probe.
+guard_slash_pattern_at_boundary() {
+  local text="$1" pat="$2"
+  [[ -n "$text" && -n "$pat" ]] || return 1
+  local off=0 tail prev
+  while (( off <= ${#text} )); do
+    tail="${text:off}"
+    case "$tail" in
+      "$pat"*)
+        if (( off == 0 )); then return 0; fi
+        prev="${text:off-1:1}"
+        case "$prev" in
+          [A-Za-z0-9._-]) ;;   # mid-component: mysession/ is not session/
+          *) return 0 ;;       # boundary: /, space, quote, =, separator
+        esac
+        ;;
+    esac
+    off=$((off + 1))
+  done
+  return 1
+}
+
 # guard_writer_cmd SEGMENT
 # True when the segment carries a writer command, or a command-scoped
 # mutating flag (-i for sed/perl/awk, -sf for ln, of= for dd, -o/-O for
@@ -422,11 +453,22 @@ guard_shell_verdict() {
   if guard_is_opaque "$cmd"; then
     local p base
     for p in "${patterns[@]}"; do
-      # Glob metacharacters are stripped for the substring probe: the opaque
+      # Glob metacharacters are stripped for the text probe: the opaque
       # fallback cannot glob, and "contract.json*" must still match text.
       base="${p//\*/}"
       base="${base//\?/}"
-      [[ -n "$base" && "$cmd" == *"$base"* ]] && { echo "WF_OPAQUE_SHELL"; return 0; }
+      [[ -n "$base" ]] || continue
+      # Slash-style patterns match at path-segment boundaries only, so
+      # mysession/notes.md no longer trips the session/ entry while
+      # sandbox/session/x still does. Bare filename patterns keep the
+      # conservative substring probe: an opaque command cannot be parsed
+      # into arguments (T29 corpus pins open-contract.json-write as denied).
+      if [[ "$base" == */* ]]; then
+        guard_slash_pattern_at_boundary "$cmd" "$base" && { echo "WF_OPAQUE_SHELL"; return 0; }
+      elif [[ "$cmd" == *"$base"* ]]; then
+        echo "WF_OPAQUE_SHELL"
+        return 0
+      fi
     done
     echo "WF_ALLOW"
     return 1

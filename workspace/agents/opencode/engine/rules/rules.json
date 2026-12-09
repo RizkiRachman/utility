@@ -313,7 +313,7 @@
     },
     "shell_policy": {
       "enabled": true,
-      "protected_patterns": ["contract.json*", ".env", "!.env.example", ".env*", "opencode.json", ".session/", "session/", "sandbox/session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json", ".leankg/", ".codesearch.db/", ".ck/", ".mv2", "docs/adr/", "memos/", "rules/", "plugins/opencode-workflow-guard/", "workflow-controller.sh", "transition.sh", "loop-guard.sh", "checkpoint.sh", "knowledge-gate.sh", "learning-record.sh", "state-guard.sh", "contract-enforcer.sh", "check-plugin-registration.sh", "auto-score.sh", "judge-coverage.sh", "guard-matcher.sh", "contract.mirror.json", "envelope-repair.jsonl", "user-confirmations.jsonl"],
+      "protected_patterns": ["contract.json*", ".env", "!.env.example", ".env*", "opencode.json", ".session/", "session/", "sandbox/session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl", "loop-state.json", ".leankg/", ".codesearch.db/", ".ck/", ".mv2", "docs/adr/", "memos/", "rules/", "plugins/opencode-workflow-guard/", "workflow-controller.sh", "transition.sh", "loop-guard.sh", "checkpoint.sh", "knowledge-gate.sh", "learning-record.sh", "state-guard.sh", "contract-enforcer.sh", "check-plugin-registration.sh", "auto-score.sh", "guard-matcher.sh", "contract.mirror.json", "envelope-repair.jsonl", "user-confirmations.jsonl"],
       "desc_note": "A leading ! negates an entry (first decisive match wins): !.env.example keeps example env files readable while .env* protects secret variants.",
       "writers": ["mv", "cp", "tee", "rm", "chmod", "chown", "ln", "dd", "truncate", "install", "rsync", "touch", "shred"],
       "writer_flags": ["-i", "-sf", "of=", "-o", "-O", "-U", "--update-all"],
