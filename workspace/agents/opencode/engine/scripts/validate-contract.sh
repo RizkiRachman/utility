@@ -15,8 +15,8 @@
 #   ./scripts/validate-contract.sh --score    # output numeric score for CI
 #
 # Exit codes:
-#   0 = PASS (score ≥ 70)
-#   1 = RETRY (score 50-69)
+#   0 = PASS (score ≥ effective service threshold, default 70)
+#   1 = RETRY (score 50 to threshold-1)
 #   2 = BLOCKED (score < 50 or critical errors)
 # =============================================================================
 
@@ -41,6 +41,13 @@ DEDUCTION=0
 MAX_SCORE=100
 BC_UNAVAILABLE=false
 BLOCK_ON_VIOLATION=false
+
+# Effective service score threshold: service_type_rules.<service_type>.score_threshold
+# from rules.json (default 70). The schema allOf score gates and content
+# check #5 hardcode 70; the effective value is substituted at validation time
+# so per-service floors (e.g. Core=75) are enforced without editing the
+# shared schema. Resolved in main() once CONTRACT_FILE is known.
+SERVICE_THRESHOLD=70
 
 # Check for optional dependencies
 command -v bc >/dev/null 2>&1 || { echo "[WARN] bc not available, score gates disabled" >&2; BC_UNAVAILABLE=true; }
@@ -97,6 +104,28 @@ detect_contract_file() {
     exit 1
 }
 
+# --- Effective service score threshold --------------------------------------
+# service_type_rules.<service_type>.score_threshold from rules.json; default
+# 70 when the service type is unknown or carries no threshold. Exported as
+# CONTRACT_THRESHOLD for the python checks and used by the exit gates.
+resolve_service_threshold() {
+    local st threshold
+    SERVICE_THRESHOLD=70
+    if [[ ! -f "$RULES_FILE" || ! -f "$CONTRACT_FILE" ]]; then
+        export CONTRACT_THRESHOLD="$SERVICE_THRESHOLD"
+        return 0
+    fi
+    st="$(jq -r '.service_type // empty' "$CONTRACT_FILE" 2>/dev/null || true)"
+    if [[ -n "$st" ]]; then
+        threshold="$(jq -r --arg st "$st" '.service_type_rules[$st].score_threshold // empty' "$RULES_FILE" 2>/dev/null || true)"
+        # Sanity bounds: a corrupt rules file must not widen the gate.
+        if [[ "$threshold" =~ ^[0-9]+$ ]] && [[ "$threshold" -ge 50 ]] && [[ "$threshold" -le 100 ]]; then
+            SERVICE_THRESHOLD="$threshold"
+        fi
+    fi
+    export CONTRACT_THRESHOLD="$SERVICE_THRESHOLD"
+}
+
 # --- Step 0: JSON Schema validation (requires python3-jsonschema) -----------
 check_jsonschema() {
     local file="$1"
@@ -110,17 +139,37 @@ check_jsonschema() {
         return 1
     fi
     if python3 -c "
-import json, sys
-from jsonschema import validators
+import json, os, sys
+from jsonschema import validators, FormatChecker
 with open('$schema') as f:
     schema = json.load(f)
 with open('$file') as f:
     data = json.load(f)
+# Service-aware score gate: the schema allOf gates hardcode combined >= 70.
+# Substitute the effective service threshold
+# (service_type_rules.<type>.score_threshold, default 70) so per-service
+# floors are enforced without editing the shared schema — external ajv-based
+# validators keep seeing the plain schema unchanged.
+threshold = int(os.environ.get('CONTRACT_THRESHOLD', '70'))
+if threshold != 70:
+    for sub in schema.get('allOf', []):
+        if not isinstance(sub, dict):
+            continue
+        try:
+            combined = sub['then']['properties']['score']['properties']['combined']
+        except (KeyError, TypeError):
+            continue
+        if isinstance(combined, dict) and combined.get('minimum') == 70:
+            combined['minimum'] = threshold
 cls = validators.validator_for(schema)
 cls.check_schema(schema)
-errors = sorted(cls(schema).iter_errors(data), key=lambda e: list(e.path))
+errors = sorted(
+    cls(schema, format_checker=FormatChecker()).iter_errors(data),
+    key=lambda e: list(e.path),
+)
 if errors:
-    for e in errors[:10]:
+    # Report ALL schema errors, not only the first 10.
+    for e in errors:
         print('  [SCHEMA] ' + '/'.join(str(p) for p in e.path) + ': ' + e.message[:160])
     sys.exit(1)
 sys.exit(0)
@@ -331,7 +380,7 @@ check_content_quality() {
     local file="$1"
 
     if python3 -c "
-import json, sys
+import json, os, sys
 
 with open('$file') as f:
     data = json.load(f)
@@ -351,12 +400,15 @@ try:
 except ValueError:
     si = 0
 
-# 1. If state beyond INIT, score should not be all zeros/INIT
-if si >= 1:
-    combined = score.get('combined', 0)
-    verdict = score.get('verdict', 'INIT')
-    if combined == 0 and verdict == 'INIT':
-        fails.append('State %s but score still 0/INIT' % state)
+combined = score.get('combined', 0)
+verdict = score.get('verdict', 'INIT')
+# 1. If state beyond INIT, score should not be all zeros/INIT; *_SCORED
+#    states require a passing score at the effective service threshold.
+if si >= 1 and combined == 0 and verdict == 'INIT':
+    fails.append('State %s but score still 0/INIT' % state)
+threshold = int(os.environ.get('CONTRACT_THRESHOLD', '70'))
+if state in ('PLAN_SCORED', 'EXECUTE_SCORED', 'REVIEW_SCORED') and (combined < threshold or verdict != 'PASS'):
+    fails.append('State %s requires a passing score: combined=%s, verdict=%s, threshold=%d' % (state, combined, verdict, threshold))
 
 # 2. If PLAN_SCORED+, outputs.plan should not be null
 if si >= 2:
@@ -376,13 +428,16 @@ if si >= 4:
     if len(changes) == 0:
         fails.append('State %s but outputs.code_changes empty' % state)
 
-# 5. If verdict is PASS, combined score should be >= 70
-if score.get('verdict') == 'PASS' and score.get('combined', 0) < 70:
-    fails.append('score.verdict PASS but combined=%d < 70' % score.get('combined', 0))
+# 5. If verdict is PASS, combined score should be >= the effective service
+#    threshold (service_type_rules.<type>.score_threshold, default 70)
+if score.get('verdict') == 'PASS' and score.get('combined', 0) < threshold:
+    fails.append('score.verdict PASS but combined=%d < %d' % (score.get('combined', 0), threshold))
 
-# 6. If state beyond INIT, audit_log should not be empty
+# 6. If state beyond INIT, audit_log should not be empty.
+#    Softened to informational: fresh envelopes can transition before the
+#    first audit entry lands, so an empty audit_log warns but never fails.
 if si >= 1 and len(audit) == 0:
-    fails.append('State %s but audit_log empty' % state)
+    print('  [CONTENT-INFO] State %s but audit_log empty (informational)' % state)
 
 # 6a. Audit log trim: flag if >100 entries or >10KB content
 if len(audit) > 100:
@@ -886,6 +941,9 @@ main() {
         exit 2
     fi
 
+    # Resolve the effective service threshold before any check runs
+    resolve_service_threshold
+
     if [[ ! -f "$SCHEMA_FILE" ]]; then
         echo "ERROR: contract schema not found at $SCHEMA_FILE; refusing to skip schema validation" >&2
         exit 2
@@ -1110,7 +1168,7 @@ main() {
         exit 1
     fi
 
-    if [[ "$BLOCK_ON_VIOLATION" == true && $score -ge 70 ]]; then
+    if [[ "$BLOCK_ON_VIOLATION" == true && $score -ge $SERVICE_THRESHOLD ]]; then
         if [[ "$SCORE_MODE" == false ]]; then
             echo -e "${YELLOW}VERDICT: FAIL — validation.block_on threshold exceeded${NC}"
         fi
@@ -1118,7 +1176,7 @@ main() {
     fi
 
     # Exit code
-    if [[ $score -ge 70 ]]; then
+    if [[ $score -ge $SERVICE_THRESHOLD ]]; then
         if [[ "$SCORE_MODE" == false ]]; then
             echo -e "${GREEN}VERDICT: PASS${NC}"
         fi
