@@ -29,6 +29,7 @@ source "$SCRIPT_DIR/lib/contract-lock.sh"
 # N1: session state lives with the PROJECT, not the engine copy
 source "${SCRIPT_DIR}/lib/paths.sh"
 source "${SCRIPT_DIR}/lib/common.sh"
+source "${SCRIPT_DIR}/lib/score-threshold.sh"  # canonical thresholds
 PROJECT_DIR="$(resolve_project_root "${SCRIPT_DIR}/..")"
 CONTRACT_FILE="${PROJECT_DIR}/session/contract.json"
 SCORE=""
@@ -126,12 +127,15 @@ if [[ -n "$SCORE" ]]; then
     if [[ "$VERBOSE" == true ]]; then
         echo -e "${YELLOW}[INFO]${NC} Injecting score: $SCORE"
     fi
-    if ! python3 - "$SOURCE_FILE" "$TEMP_FILE" "$SCORE" <<'PY'
+    resolve_score_thresholds "$SOURCE_FILE" "${PERSIST_RULES_FILE:-$SCRIPT_DIR/../rules/rules.json}"
+    if ! python3 - "$SOURCE_FILE" "$TEMP_FILE" "$SCORE" "$EFFECTIVE_PASS_THRESHOLD" "$EFFECTIVE_ESCALATION_THRESHOLD" <<'PY'
 import json
 import math
 import sys
 
-source, target, raw_score = sys.argv[1:]
+source, target, raw_score = sys.argv[1:4]
+pass_threshold = int(sys.argv[4])
+escalation_threshold = int(sys.argv[5])
 score = json.loads(raw_score)
 if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score):
     raise ValueError("score must be a finite JSON number")
@@ -139,7 +143,9 @@ with open(source) as stream:
     data = json.load(stream)
 data["score"] = data.get("score") or {}
 data["score"]["combined"] = score
-data["score"]["verdict"] = "PASS" if score >= 70 else ("RETRY" if score >= 50 else "BLOCKED")
+data["score"]["verdict"] = ("PASS" if pass_threshold <= score
+                                else "RETRY" if escalation_threshold <= score
+                                else "BLOCKED")
 with open(target, "w") as stream:
     json.dump(data, stream, indent=2)
     stream.write("\n")

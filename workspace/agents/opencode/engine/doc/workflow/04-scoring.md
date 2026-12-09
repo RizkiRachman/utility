@@ -82,6 +82,23 @@ Governance rules all agents must follow:
 
 Agents source their governance rules from agent.md §6 and rules.json at session start. The orchestrator enforces governance compliance during Tier 2 scoring (0-30 points). When adding a new agent, add governance rules to the agent's instruction file.
 
+## Single source of truth for thresholds
+
+`scripts/lib/score-threshold.sh` resolves both gates before any verdict is
+stamped or validated. Precedence: `service_type_rules.<service_type>.score_threshold`
+wins when the envelope declares a service type; otherwise
+`scoring.thresholds.pass` is used; otherwise the hard fallback is 70. The
+escalation floor comes from `scoring.thresholds.escalation`, else 50. Corrupt
+or out-of-range values are ignored so a damaged rules file cannot widen a gate.
+
+`validate-contract.sh` and `persist-contract.sh` both source this resolver, so
+a score that passes persistence also passes validation. `persist-contract.sh`
+honours `PERSIST_RULES_FILE` to resolve verdicts against an alternate rules
+file (used by `T48-score-threshold-single-source.sh`). T48 also proves the
+regression this replaced: a Core envelope with `score.combined=70` used to be
+stamped PASS from a hardcoded literal while validation required 75; it is now
+stamped RETRY consistently.
+
 ---
 
 [workflow-shield]: https://img.shields.io/badge/Workflow-Orchestration-blue?style=for-the-badge
