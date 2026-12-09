@@ -59,6 +59,12 @@
     "sanctioned_alternative": "Restore contract.json from the latest session snapshot or re-scaffold it from the template.",
     "severity": "high"
   },
+  "contract_restart": {
+    "rule": "enforcement.envelope_recovery",
+    "description": "An unparseable or schema-invalid envelope was recovered: the newest valid snapshot was restored, or the envelope restarted from the template at INIT with session identity preserved.",
+    "sanctioned_alternative": "No action needed; the restart is bounded by the restart cap and audited. Re-run the denied operation once the gate re-evaluates against the recovered envelope.",
+    "severity": "medium"
+  },
   "contract_unparsed": {
     "rule": "contract.schema_validation",
     "description": "The contract failed schema validation or could not be parsed.",
@@ -166,6 +172,12 @@
     "description": "The bounded envelope auto-repair budget (max_attempts within attempt_window_minutes) is exhausted.",
     "sanctioned_alternative": "Restore the envelope with the manual break-glass contract-recover.sh, then raise max_attempts or clear the repair ledger before relying on auto-repair again.",
     "severity": "medium"
+  },
+  "restart_limit": {
+    "rule": "enforcement.envelope_recovery.restart_limit",
+    "description": "The bounded restart cap (WORKFLOW_RESTART_LIMIT, default 3) was reached; the envelope was left untouched to stop a restart loop.",
+    "sanctioned_alternative": "Recover manually with the break-glass contract-recover.sh from archive snapshots, fix the root cause, then reset restart-counter.json.",
+    "severity": "high"
   },
   "contract_unrecoverable": {
     "rule": "enforcement.envelope_recovery",

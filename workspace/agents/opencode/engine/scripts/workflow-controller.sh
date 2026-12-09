@@ -559,7 +559,7 @@ validator_available() {
 }
 
 auto_repair_or_deny() {
-  local code="$1" enabled out rc final dcode
+  local code="$1" enabled out rc final dcode rout rrc
   enabled=$(jq -r '.enforcement.envelope_recovery.enabled // false' "$RULES" 2>/dev/null) || enabled=false
   [[ "$enabled" == "true" ]] || return 1
   if ! validator_available; then
@@ -579,7 +579,18 @@ auto_repair_or_deny() {
     repair_exhausted|validator_unavailable) dcode="$final" ;;
     *) dcode="contract_unrecoverable" ;;
   esac
-  deny "envelope auto-repair did not restore $CONTRACT ($out)" "$(wf_reason_code "$dcode")"
+  # Last-line recovery before failing every tool: contract-restart.sh
+  # restores the newest valid snapshot or restarts the envelope from the
+  # template at INIT (bounded by its own restart cap; a parseable BLOCKED
+  # envelope is never rewound). On success the controller re-execs and the
+  # gate re-evaluates against the recovered envelope.
+  rout=$(bash "$SCRIPT_DIR/contract-restart.sh" --contract "$CONTRACT" --agent "${AGENT:-controller}" --reason "$code" 2>&1); rrc=$?
+  if [[ $rrc -eq 0 ]]; then
+    audit envelope_repair_reload allow "contract-restart applied ($rout); re-exec with the recovered envelope" 2>/dev/null || true
+    exec env CONTRACT_FILE="$CONTRACT" AUDIT_FILE="$AUDIT" bash "$0" "${ORIGINAL_ARGV[@]}"
+  fi
+  if [[ $rrc -eq 4 ]]; then dcode="restart_limit"; fi
+  deny "envelope auto-repair did not restore $CONTRACT; restart refused rc=$rrc ($rout)" "$(wf_reason_code "$dcode")"
 }
 
 case "$OP" in
