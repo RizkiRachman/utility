@@ -39,6 +39,8 @@ const BOOTSTRAP_SCRIPT = process.env.SESSION_BOOTSTRAP_SCRIPT
   || join(dirname(CONTROLLER), "session-isolation-guard.sh");
 const AUTO_REPAIR_SCRIPT = process.env.ENVELOPE_AUTO_REPAIR_SCRIPT
   || join(dirname(CONTROLLER), "envelope-auto-repair.sh");
+const CONTRACT_RESTART_SCRIPT = process.env.CONTRACT_RESTART_SCRIPT
+  || join(dirname(CONTROLLER), "contract-restart.sh");
 const ENGINE_ROOT = dirname(dirname(BOOTSTRAP_SCRIPT));
 const ENSURED = new Set();
 const fileHash = (p) => {
@@ -651,9 +653,26 @@ function auditLine(layout, entry) {
   try { appendFileSync(layout.audit, JSON.stringify(entry) + "\n"); } catch { /* best effort */ }
 }
 
+/** Last-line recovery: snapshot restore or bounded template restart. */
+function tryContractRestart(layout, reason) {
+  if (!existsSync(CONTRACT_RESTART_SCRIPT)) return false;
+  const r = spawnSync("bash", [CONTRACT_RESTART_SCRIPT,
+    "--contract", layout.contract, "--agent", "guard", "--reason", reason],
+    { env: process.env, encoding: "utf8", timeout: 45000 });
+  const ok = r.status === 0;
+  auditLine(layout, { ts: new Date().toISOString(), op: "contract_restart_attempt",
+    status: ok ? "ok" : "refused", exit: r.status });
+  return ok;
+}
+
 /** Safety net when the deployed controller is absent (source checkout). */
 function fallbackGate(layout, tool, target) {
-  const state = fallbackState(layout);
+  let state = fallbackState(layout);
+  // Contract unparseable: attempt bounded recovery once, then re-read before
+  // deciding. Still unparseable -> fail closed below.
+  if (state === "UNKNOWN" && tryContractRestart(layout, "fallback_unknown_state")) {
+    state = fallbackState(layout);
+  }
   const entry = { ts: new Date().toISOString(), tool, state, target: target || null };
   auditLine(layout, entry);
   if (state === "BLOCKED") throw new PolicyError(`Workflow guard: contract state is BLOCKED; ${tool} disabled until user intervention.`);
@@ -670,12 +689,16 @@ function gateShell(layout, tool, args) {
   if (r.kind === "denied") policyThrow(r);
   if (r.kind === "absent") {
     // Deployed controller missing (source checkout): plugin fallback keeps the gate.
+    // Last-line recovery first: an unparseable envelope must not wedge the
+    // shell gate when a bounded restart can still recover it.
+    if (fallbackState(layout) === "UNKNOWN") tryContractRestart(layout, "shell_unknown_state");
     if (fallbackShellWrite(cmd)) {
       throw new PolicyError("WorkflowPolicy: shell write to a protected artifact is blocked; use transition.sh");
     }
     return;
   }
   // Controller errored: mutating shell paths fail closed.
+  if (fallbackState(layout) === "UNKNOWN") tryContractRestart(layout, "shell_unknown_state");
   if (fallbackShellWrite(cmd)) {
     throw new PolicyError("WorkflowPolicy: shell write to a protected artifact is blocked; use transition.sh");
   }

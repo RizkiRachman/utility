@@ -77,6 +77,8 @@ wf_reason_code() {
     audit_failure)       echo "WF_AUDIT_FAILURE" ;;
     repair_exhausted)    echo "WF_REPAIR_EXHAUSTED" ;;
     contract_unrecoverable) echo "WF_CONTRACT_UNRECOVERABLE" ;;
+    contract_restart)    echo "WF_CONTRACT_RESTART" ;;
+    restart_limit)       echo "WF_RESTART_LIMIT" ;;
     validator_unavailable) echo "WF_VALIDATOR_UNAVAILABLE" ;;
     confirmation_required) echo "WF_CONFIRMATION_REQUIRED" ;;
     policy_scoped_off)   echo "WF_POLICY_SCOPED_OFF" ;;

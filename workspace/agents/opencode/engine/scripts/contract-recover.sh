@@ -41,6 +41,13 @@ SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
 if [[ -f "$CONTRACT" ]]; then
   if jq -e . "$CONTRACT" >/dev/null 2>&1; then
+    # No-rewind guard: a parseable BLOCKED envelope is healthy state, not a
+    # torn write. Restoring an older snapshot here would silently rewind
+    # BLOCKED; only a manual user override may leave that state.
+    if [[ "$(jq -r '.state // ""' "$CONTRACT" 2>/dev/null)" == "BLOCKED" ]]; then
+      echo "contract-recover: envelope is BLOCKED and parseable; refusing to rewind (manual override required)" >&2
+      exit 3
+    fi
     echo "contract-recover: envelope already parses; no repair needed" >&2
     exit 0
   fi
