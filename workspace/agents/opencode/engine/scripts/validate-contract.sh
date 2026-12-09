@@ -124,6 +124,13 @@ resolve_service_threshold() {
         fi
     fi
     export CONTRACT_THRESHOLD="$SERVICE_THRESHOLD"
+    # Effective retry budget comes from the contract itself (retry-step writes
+    # it); used to keep the BLOCKED escalation gate schema-valid when a
+    # per-service cap differs from the schema's hardcoded 3.
+    local rmax
+    rmax="$(jq -r '.retry.max_attempts // 3' "$CONTRACT_FILE" 2>/dev/null || echo 3)"
+    [[ "$rmax" =~ ^[0-9]+$ ]] && [[ "$rmax" -ge 1 ]] && [[ "$rmax" -le 100 ]] || rmax=3
+    export CONTRACT_RETRY_MAX="$rmax"
 }
 
 # --- Step 0: JSON Schema validation (requires python3-jsonschema) -----------
@@ -161,6 +168,21 @@ if threshold != 70:
             continue
         if isinstance(combined, dict) and combined.get('minimum') == 70:
             combined['minimum'] = threshold
+# Service-aware BLOCKED escalation gate: the schema hardcodes
+# retry.attempt >= 3; substitute the effective retry budget
+# (service_type_rules.<type>.retry_max_attempts, default 3) so an envelope
+# blocked at a smaller per-service cap stays schema-valid and recoverable.
+retry_max = int(os.environ.get('CONTRACT_RETRY_MAX', '3'))
+if retry_max != 3:
+    for sub in schema.get('allOf', []):
+        if not isinstance(sub, dict):
+            continue
+        try:
+            attempt = sub['then']['anyOf'][0]['properties']['retry']['properties']['attempt']
+        except (KeyError, TypeError, IndexError):
+            continue
+        if isinstance(attempt, dict) and attempt.get('minimum') == 3:
+            attempt['minimum'] = retry_max
 cls = validators.validator_for(schema)
 cls.check_schema(schema)
 errors = sorted(
