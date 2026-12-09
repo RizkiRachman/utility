@@ -134,3 +134,21 @@ The writer set is command-scoped and flag-aware: writer verbs (`rm`, `cp`, `mv`,
 - Process substitution `>(...)` can redirect into a writer without matching the redirect grammar; the command text bypasses the redirect-target extraction. Complexity budget: accepted residual risk, monitored.
 - Opaque command bodies are matched by substring, not by parsing; a sufficiently indirect indirection can still evade classification.
 - `check-plugin-registration.sh` cannot prove a live OpenCode process loaded the guard hook; it verifies registration, path presence and file integrity.
+
+## 13. No-bare-deny invariant (D47)
+
+A contract failure is never a terminal dead end. A denial whose reason code is
+`WF_CONTRACT_UNPARSEABLE`, `WF_CONTRACT_MISSING`, `WF_CONTRACT_UNRECOVERABLE`, or
+`WF_RESTART_LIMIT` must carry the exact break-glass command:
+
+`bash <engine>/scripts/contract-recover.sh --agent <agent> --reason <code>`
+
+This applies to the controller (`recovery_hint()`) and to the guard fallback
+(`recoveryHint()` in `guard.js`). The command is allowlisted by `pre_shell` even
+while the envelope is unparseable, so an agent can always self-recover without a
+human clearing the session. `T47-no-deadlock-denials.sh` checks both the static
+invariant and the dynamic gate responses; a future deny site that omits the hint
+fails that test.
+
+`BLOCKED` is different: it is a valid state requiring user intervention, not
+automatic recovery. Its denial says so explicitly and carries no recovery hint.
