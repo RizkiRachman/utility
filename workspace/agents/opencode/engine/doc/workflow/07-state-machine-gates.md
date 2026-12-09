@@ -64,3 +64,9 @@ Confidence is scored 1 to 5 at each decision point. Minimum 3 to proceed, escala
 | `BLOCKED` | scrum-master |
 
 A delegation to the wrong agent for the current state is a `BLOCKED` violation.
+
+## 6. Sanctioned evidence setter
+
+The `pre_completion` gate requires `governance.memory_bootstrap.at` and a `governance.judge_coverage.judge_backed` count of one or more, but `transition.sh` only resets `judge_coverage` on the audited `COMPLETE` to `INIT` continuation. Nothing sanctioned wrote the fields, so `COMPLETE` was unreachable without hand-editing the envelope. The sanctioned write path is `scripts/record-evidence.sh`: it resolves the contract through `lib/paths.sh` when no explicit file is given, validates arguments and JSON, runs the read-transform-rename sequence under the shared contract lock, and appends a hash-chained record to the workflow audit log so `audit_chain_ok` keeps holding. It works in `COMPLETE` state - the learner lane stamps the receipt after the transition without touching `contract.state`.
+
+Never stamp these fields with a hand-rolled jq-plus-move pipeline. `session/` writes are controller-protected for agents, a bare pipeline bypasses the shared lock, can tear the envelope, and leaves no audit record. The same discipline as `contract.state` applies: every mutation flows through one sanctioned script.
