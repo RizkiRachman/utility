@@ -38,3 +38,9 @@ Subagent depth 1 maximum, 20 delegations per session. Sandbox folders use the se
 ## 5. Resilience
 
 `mcp-retry.sh` supports exponential, linear and fibonacci backoff, 5 attempts maximum, retrying on timeout, rate limit, connection refused and API error.
+
+## 6. Shell matching boundaries and the judge-coverage lane
+
+Protected-path matching is anchored, never a raw substring. The canonical matcher (`scripts/lib/guard-matcher.sh`, mirrored by `guard.js`) compares canonical path components after `realpath -m`, so `mysession/notes.md` does not match the `session/` entry while `session/contract.json`, `session/scores.jsonl`, `session/workflow-audit.jsonl`, `session/tool-audit.jsonl`, `session/loop-state.json`, `session/learning-records.jsonl`, `sandbox/session/` and `.session/` stay protected. The conservative text fallback for opaque commands (`bash -c`, `eval`, inline interpreter code) applies the same boundary rule to slash-style patterns: a match counts only at the start of the text or after a character that cannot continue a path component. Bare filename patterns keep the substring probe there because an opaque command cannot be parsed into arguments. `T50-guard-path-allowlist.sh` pins these verdicts next to the `T29` parity corpus.
+
+`scripts/judge-coverage.sh` is a read-only reporting tool and is intentionally absent from `shell_policy.protected_patterns`: agents invoke it against the scores ledger in any state, and a name entry there denied every opaque-wrapped invocation through the substring fallback. Its integrity stays enforced: the file remains in `policy_manifest.files` (hash-verified at every transition) and on the matcher hard-floor list, while enforcement-path scripts (`transition.sh`, `state-guard.sh`, `auto-score.sh`, `guard-matcher.sh` and the rest) keep both their name protection and their manifest pins.
