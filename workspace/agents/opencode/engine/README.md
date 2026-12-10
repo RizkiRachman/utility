@@ -10,7 +10,7 @@ Inventory is pinned: 47 skills are the `SKILL.md` manifests under `engine/skills
   <img alt="states: 8 + BLOCKED" src="https://img.shields.io/badge/states-8%20%2B%20BLOCKED-0969DA">
   <img alt="agents: 17" src="https://img.shields.io/badge/agents-17-8250DF">
   <img alt="skills: 47" src="https://img.shields.io/badge/skills-47-1F883D">
-  <img alt="gate: score 70" src="https://img.shields.io/badge/gate-score%2070-BF8700">
+  <img alt="gate: configured threshold" src="https://img.shields.io/badge/gate-configured%20threshold-BF8700">
 </p>
 
 Agent work is easy to run and hard to trust: outputs drift, decisions vanish, and a confident answer ships unchecked. The engine routes every request through a contract state machine with hard gates, keeps reasoning persistent in one task-namespaced session envelope plus a knowledge store, and stays efficient through a lean baked surface with explicit token budgets.
@@ -24,7 +24,7 @@ Storage and workflow are separate concerns. Git stores source, but the workflow 
 - **Predictable.** Same inputs produce the same transitions; gates fail loudly instead of degrading silently.
 - **Persistent reasoning.** One task-namespaced envelope key carries decisions across sessions; a single-writer finalizer keeps it consistent.
 - **Efficient.** Baked and offline-first, with budget visibility instead of hidden retries.
-- **Forge-agnostic.** Runs with or without GitLab or GitHub; the optional push-mirror recipe lives in [`docs/git-mirrors.md`](../docs/git-mirrors.md).
+- **Forge-agnostic.** Runs with GitLab, GitHub, another forge, or none; with Git or without it.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -62,14 +62,14 @@ This is a reusable orchestration toolkit for AI coding agents. The state machine
 
 | Resource | Content |
 |---|---|
-| [`doc/workflow.md`](doc/workflow.md) + [`doc/workflow/`](doc/workflow/README.md) | Canonical state machine, gates, validation rules (5 parts) |
-| [`doc/health-check.md`](doc/health-check.md) | Health check dimensions and wiring |
-| [`doc/project.md`](doc/project.md) | Project vision, scope, constraints |
-| [`doc/service-rules-thresholds.md`](doc/service-rules-thresholds.md) | Service rules and thresholds |
-| [`doc/skill-conventions.md`](doc/skill-conventions.md) | Skill packaging conventions |
-| [`contract/README.md`](contract/README.md) | Envelope schema reference |
-| [`usage/lean-ctx.md`](usage/lean-ctx.md), [`usage/context7.md`](usage/context7.md), [`usage/opencode.md`](usage/opencode.md) | Tool usage guides |
-| [`rules/rules.json`](rules/rules.json) | State machine transitions, scoring thresholds, cross-model review |
+| [`/opt/engine/doc/workflow.md`](/opt/engine/doc/workflow.md) + [`doc/workflow/`](/opt/engine/doc/workflow/README.md) | Canonical state machine, gates, validation rules (5 parts) |
+| [`/opt/engine/doc/health-check.md`](/opt/engine/doc/health-check.md) | Health check dimensions and wiring |
+| [`/opt/engine/doc/project.md`](/opt/engine/doc/project.md) | Project vision, scope, constraints |
+| [`/opt/engine/doc/service-rules-thresholds.md`](/opt/engine/doc/service-rules-thresholds.md) | Service rules and thresholds |
+| [`/opt/engine/doc/skill-conventions.md`](/opt/engine/doc/skill-conventions.md) | Skill packaging conventions |
+| [`/opt/engine/contract/README.md`](/opt/engine/contract/README.md) | Envelope schema reference |
+| [`/opt/engine/usage/lean-ctx.md`](/opt/engine/usage/lean-ctx.md), [`/opt/engine/usage/context7.md`](/opt/engine/usage/context7.md), [`/opt/engine/usage/opencode.md`](/opt/engine/usage/opencode.md) | Tool usage guides |
+| [`/opt/engine/rules/rules.json`](/opt/engine/rules/rules.json) | State machine transitions, scoring thresholds, cross-model review |
 
 ### Built With
 
@@ -181,18 +181,18 @@ stateDiagram-v2
     BLOCKED --> [*]
 ```
 
-Any state can escalate to `BLOCKED` when a combined score lands below 50 or retries are exhausted (max 3). `BLOCKED` exits to user intervention, then retries with guidance.
+Any state can escalate to `BLOCKED` when a combined score lands below the configured escalation threshold or retries are exhausted (max configured attempts). `BLOCKED` exits to user intervention, then retries with guidance. Effective thresholds resolve per service type via `scripts/lib/score-threshold.sh`: contract-declared service rule, else `rules.json` `scoring.thresholds`, else the 70/50 fallbacks.
 
 | Transition | Gate | Condition |
 |-----------|------|-----------|
 | INIT → PLAN | Session created | Always |
 | PLAN → PLAN_SCORED | Plan produced | Always |
-| PLAN_SCORED → EXECUTE | Plan accepted | Score ≥ 70 |
+| PLAN_SCORED → EXECUTE | Plan accepted | Score ≥ configured pass threshold |
 | EXECUTE → EXECUTE_SCORED | Implementation done | Always |
-| EXECUTE_SCORED → REVIEW | Code review | Score ≥ 70 |
+| EXECUTE_SCORED → REVIEW | Code review | Score ≥ configured pass threshold |
 | REVIEW → REVIEW_SCORED | Review done | Always |
-| REVIEW_SCORED → COMPLETE | All gates pass | Score ≥ 70 |
-| Any → BLOCKED | Escalation | Score < 50 or retry ≥ 3 |
+| REVIEW_SCORED → COMPLETE | All gates pass | Score ≥ configured pass threshold |
+| Any → BLOCKED | Escalation | Score < escalation threshold or retry ≥ max attempts |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -204,90 +204,101 @@ Three-tier scoring runs after every delegation:
 |------|--------|-------------------|
 | 1 | Rule-based checks (start 100) | Schema -15, permissions -40, blast radius -40, writing order -15, required fields -15, loop gate -15 |
 | 2 | LLM-as-judge | Requirements 0-40, governance 0-30, completeness 0-20, edge cases 0-10 |
-| 3 | **Combined verdict** | **≥ 70 PASS** · 50-69 RETRY (max 3) · < 50 BLOCKED |
+| 3 | **Combined verdict** | **score ≥ pass threshold: PASS** · below pass: RETRY (max configured attempts) · below escalation threshold: BLOCKED |
+
+Scores are computed **before** the corresponding `*_SCORED` state is entered: the phase's ledger row must be PASS and meet the configured threshold for the `PLAN_SCORED`, `EXECUTE_SCORED`, and `REVIEW_SCORED` transitions. `scripts/lib/score-threshold.sh` is the single resolver for the effective values.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Agents
 
-17 instruction files under [`agents/`](agents/orchestrator.md). The build tier plans and writes code on `glm-5.3-flash` (sumopod/glm-5.3-flash); quality and security reviews run on the light tier (`sumopod/hy4-flash`), a different model than the executor; explorer and librarian also run the light tier; everything else runs the primary (`glm-5.3-flash`). No agent audits its own output.
+17 instruction files under [`agents/`](/opt/engine/agents/orchestrator.md). The build tier plans and writes code on the executor tier (`sumopod/glm-5.3-flash`); quality and security reviews run on the light tier (`sumopod/hy4-flash`), a different model than the executor; explorer and librarian also run the light tier; everything else runs the default tier (`sumopod/glm-5.3-flash`). Model IDs are pinned in [`models.json`](models.json). No agent audits its own output.
 
 | Agent | Role | Model | Access |
 |---|---|---|---|
-| [`orchestrator`](agents/orchestrator.md) | Scrum lead: delegates, scores, drives the state machine | glm-5.3-flash | read/write |
-| [`build`](agents/build.md) | Restricted bootstrap entrypoint: no tools, hands every request to the orchestrator | glm-5.3-flash | none (delegates) |
-| [`design-orchestrator`](agents/design-orchestrator.md) | UI/UX specialist orchestrator, 4-layer design pipeline | glm-5.3-flash | read/write |
-| [`product-manager`](agents/product-manager.md) | Requirements + GWT acceptance criteria | glm-5.3-flash | read-only |
-| [`system-analyst`](agents/system-analyst.md) | Impact analysis, specs, implementation plans | glm-5.3-flash | read-only |
-| [`software-architect`](agents/software-architect.md) | Architecture trade-offs, tech-debt assessment | sumopod/hy4-flash | read-only |
-| [`developer`](agents/developer.md) | Implements the plan, writes tests alongside code | glm-5.3-flash | read/write |
-| [`devops-engineer`](agents/devops-engineer.md) | CI/CD, containerization, deploy, migrations, observability | glm-5.3-flash | read/write |
-| [`fixer`](agents/fixer.md) | Bounded, scoped fixes for well-defined tasks | glm-5.3-flash | read/write |
-| [`quality-analyst`](agents/quality-analyst.md) | Independent 5-axis quality review | sumopod/hy4-flash | read-only |
-| [`security-engineer`](agents/security-engineer.md) | Security review: threat model, vulns, secrets | sumopod/hy4-flash | read-only |
-| [`scrum-master`](agents/scrum-master.md) | Process owner: guards contract and state machine, unblocks BLOCKED | glm-5.3-flash | read-only |
-| [`learner`](agents/learner.md) | Post-execution retro: extract and persist lessons | glm-5.3-flash | read-only |
-| [`explorer`](agents/explorer.md) | Fast codebase search and unknown discovery | hy4-flash | read-only |
-| [`librarian`](agents/librarian.md) | External docs and library research | hy4-flash | read-only |
-| [`council`](agents/council.md) | Multi-model consensus and cross-model arbitration | multi | read-only |
-| [`observer`](agents/observer.md) | Visual analysis: images, PDFs, diagrams | glm-5.3-flash | read-only |
+| [`orchestrator`](/opt/engine/agents/orchestrator.md) | Scrum lead: delegates, scores, drives the state machine | sumopod/glm-5.3-flash | read/write |
+| [`build`](/opt/engine/agents/build.md) | Restricted bootstrap entrypoint: no tools, hands every request to the orchestrator | sumopod/glm-5.3-flash | none (delegates) |
+| [`design-orchestrator`](/opt/engine/agents/design-orchestrator.md) | UI/UX specialist orchestrator, 4-layer design pipeline | sumopod/glm-5.3-flash | read/write |
+| [`product-manager`](/opt/engine/agents/product-manager.md) | Requirements + GWT acceptance criteria | sumopod/glm-5.3-flash | read-only |
+| [`system-analyst`](/opt/engine/agents/system-analyst.md) | Impact analysis, specs, implementation plans | sumopod/glm-5.3-flash | read-only |
+| [`software-architect`](/opt/engine/agents/software-architect.md) | Architecture trade-offs, tech-debt assessment | sumopod/hy4-flash | read-only |
+| [`developer`](/opt/engine/agents/developer.md) | Implements the plan, writes tests alongside code | sumopod/glm-5.3-flash | read/write |
+| [`devops-engineer`](/opt/engine/agents/devops-engineer.md) | CI/CD, containerization, deploy, migrations, observability | sumopod/glm-5.3-flash | read/write |
+| [`fixer`](/opt/engine/agents/fixer.md) | Bounded, scoped fixes for well-defined tasks | sumopod/glm-5.3-flash | read/write |
+| [`quality-analyst`](/opt/engine/agents/quality-analyst.md) | Independent 5-axis quality review | sumopod/hy4-flash | read-only |
+| [`security-engineer`](/opt/engine/agents/security-engineer.md) | Security review: threat model, vulns, secrets | sumopod/hy4-flash | read-only |
+| [`scrum-master`](/opt/engine/agents/scrum-master.md) | Process owner: guards contract and state machine, unblocks BLOCKED | sumopod/glm-5.3-flash | read-only |
+| [`learner`](/opt/engine/agents/learner.md) | Post-execution retro: extract and persist lessons | sumopod/glm-5.3-flash | read-only |
+| [`explorer`](/opt/engine/agents/explorer.md) | Fast codebase search and unknown discovery | sumopod/hy4-flash | read-only |
+| [`librarian`](/opt/engine/agents/librarian.md) | External docs and library research | sumopod/hy4-flash | read-only |
+| [`council`](/opt/engine/agents/council.md) | Multi-model consensus and cross-model arbitration | sumopod/glm-5.3-flash (multi-model dispatch) | read-only |
+| [`observer`](/opt/engine/agents/observer.md) | Visual analysis: images, PDFs, diagrams | sumopod/glm-5.3-flash | read-only |
 **Cross-model review**: the build tier (`build`, @system-analyst, @developer, @fixer on `sumopod/glm-5.3-flash`) never shares a model with its reviewers (@quality-analyst, @security-engineer on `sumopod/hy4-flash`). Conflicting verdicts escalate to `BLOCKED`, arbitrated by @council. If a reviewer falls back onto the executor model, set `governance.cross_model_degraded` and cap the verdict at RETRY (`rules.json → enforcement.cross_model_review.degraded_mode`).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Scripts
 
-Automation and validation under [`scripts/`](scripts/health-check.sh), grouped by purpose:
+Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by purpose:
 
 | Group | Script | Purpose |
 |---|---|---|
-| Contract and session | `scripts/snapshot-contract.sh` | Envelope snapshot and archival |
-| Contract and session | `scripts/persist-contract.sh` | Atomic envelope persistence |
-| Contract and session | `scripts/auto-persist.sh` | Automated contract persistence |
-| Contract and session | `scripts/contract-migrate.sh` | Schema version migration |
-| Contract and session | `scripts/self-repair.sh` | Self-repair for corrupt contracts |
-| Contract and session | `scripts/contract-enforcer.sh` | Contract rule enforcement |
-| Contract and session | `scripts/state-guard.sh` | Agent state guard verification |
-| Contract and session | `scripts/session-lock.sh` | Session locking |
-| Contract and session | `scripts/archive-sessions.sh` | Days-based session cleanup (dry-run/restore) |
-| Scoring and metrics | `scripts/validate-contract.sh` | Contract JSON validation (+ `--score`) |
-| Scoring and metrics | `scripts/auto-score.sh` | Automated 3-tier scoring |
-| Scoring and metrics | `scripts/metrics-aggregator.sh` | Score and cost metrics aggregation |
-| Scoring and metrics | `scripts/trend-analyzer.sh` | Score trend analysis |
-| Scoring and metrics | `scripts/post-mortem.sh` | Post-mortem reports |
-| Scoring and metrics | `scripts/decision-journal.sh` | Decision log |
-| Quality gates | `scripts/health-check.sh` | 6-dimension health verification |
-| Quality gates | `scripts/validate-toolkit.sh` | Full toolkit integrity check |
-| Quality gates | `scripts/check-cross-references.sh` | 8-check link/ID integrity linter |
-| Quality gates | `scripts/check-doc-style.sh` | Doc style gate (em/en dashes, AI vocabulary, placeholders) |
-| Quality gates | `scripts/check-conventions.sh` | Architecture convention checking |
-| Quality gates | `scripts/check-plugins.sh` | V2 plugin-path rule (rejects `file://`-to-file) |
-| Quality gates | `scripts/check-mcp.sh` | MCP server verification |
-| Quality gates | `scripts/check-writing-order.sh` | Writing order enforcement |
-| Quality gates | `scripts/check-architecture-drift.sh` | Architecture drift detection |
-| Quality gates | `scripts/detect-architecture-patterns.sh` | Architecture pattern detection |
-| Quality gates | `scripts/sdd-gate.sh` | SDD spec gate enforcement |
-| Quality gates | `scripts/loop-validate.sh` | In-loop executor done-gate: JSON parse + `bash -n` sweep + cross-refs; mirrors CI locally before REVIEW |
-| Workflow guard | `scripts/workflow-controller.sh` | Central WorkflowPolicy boundary: protected artifacts, state gates, lanes, break-glass, hash-chained audit |
-| Workflow guard | `scripts/lib/guard-matcher.sh` | Canonical shell and path matcher; mirrored by `plugins/opencode-workflow-guard/guard.js` |
-| Workflow guard | `scripts/eval-tasks/T29-guard-hardening.sh` | Guard regression gate: bash/JS parity corpus, controller, scoring, lane and resilience checks |
-| Boot and runtime | `scripts/boot/engine-check.sh` | Boot-time engine validation |
-| Boot and runtime | `scripts/boot/mcp-check.sh` | Boot-time MCP readiness probe |
-| Boot and runtime | `scripts/mcp-health.sh` | MCP health probes |
-| Boot and runtime | `scripts/mcp-retry.sh` | MCP retry logic |
-| Boot and runtime | `scripts/timeout-watchdog.sh` | Timeout watchdog |
-| Boot and runtime | `scripts/self-healing-retry.sh` | Self-healing retry loop |
-| Boot and runtime | `scripts/uncertainty-router.sh` | Uncertainty routing |
-| Boot and runtime | `scripts/prototype-mode.sh` | Prototype mode |
-| Boot and runtime | `scripts/scheduled-runner.sh` | Scheduled tasks (drift-detect daily) |
+| Contract and session | `/opt/engine/scripts/snapshot-contract.sh` | Envelope snapshot and archival |
+| Contract and session | `/opt/engine/scripts/persist-contract.sh` | Atomic envelope persistence |
+| Contract and session | `/opt/engine/scripts/auto-persist.sh` | Automated contract persistence |
+| Contract and session | `/opt/engine/scripts/contract-migrate.sh` | Schema version migration |
+| Contract and session | `/opt/engine/scripts/contract-recover.sh` | Break-glass restore of an unparseable envelope from a verified snapshot; never auto-repairs |
+| Contract and session | `/opt/engine/scripts/contract-restart.sh` | Last-line recovery for a schema-invalid envelope: snapshot restore or template restart under a restart limit |
+| Contract and session | `/opt/engine/scripts/envelope-auto-repair.sh` | Automatic, bounded, audited envelope repair |
+| Contract and session | `/opt/engine/scripts/retry-step.sh` | Bounded one-state rollback for a failed scored phase |
+| Contract and session | `/opt/engine/scripts/self-repair.sh` | Self-repair for corrupt contracts |
+| Contract and session | `/opt/engine/scripts/contract-enforcer.sh` | Contract rule enforcement |
+| Contract and session | `/opt/engine/scripts/state-guard.sh` | Agent state guard verification |
+| Contract and session | `/opt/engine/scripts/session-lock.sh` | Session locking |
+| Contract and session | `/opt/engine/scripts/archive-sessions.sh` | Days-based session cleanup (dry-run/restore) |
+| Scoring and metrics | `/opt/engine/scripts/validate-contract.sh` | Contract JSON validation (+ `--score`) |
+| Scoring and metrics | `/opt/engine/scripts/auto-score.sh` | Automated 3-tier scoring |
+| Scoring and metrics | `/opt/engine/scripts/judge-coverage.sh` | Independent-judge coverage from the scores ledger; malformed rows are never judge-backed |
+| Scoring and metrics | `/opt/engine/scripts/failure-loop.sh` | Typed failure-loop strategy selection (RETRY_WITH_GUIDANCE, CHANGE_APPROACH, ESCALATE, BLOCKED) |
+| Scoring and metrics | `/opt/engine/scripts/metrics-aggregator.sh` | Score and cost metrics aggregation |
+| Scoring and metrics | `/opt/engine/scripts/trend-analyzer.sh` | Score trend analysis |
+| Scoring and metrics | `/opt/engine/scripts/post-mortem.sh` | Post-mortem reports |
+| Scoring and metrics | `/opt/engine/scripts/decision-journal.sh` | Decision log |
+| Quality gates | `/opt/engine/scripts/health-check.sh` | 6-dimension health verification |
+| Quality gates | `/opt/engine/scripts/validate-toolkit.sh` | Full toolkit integrity check |
+| Quality gates | `/opt/engine/scripts/check-cross-references.sh` | 8-check link/ID integrity linter |
+| Quality gates | `/opt/engine/scripts/check-doc-style.sh` | Doc style gate (em/en dashes, AI vocabulary, placeholders) |
+| Quality gates | `/opt/engine/scripts/check-conventions.sh` | Architecture convention checking |
+| Quality gates | `/opt/engine/scripts/check-plugins.sh` | V2 plugin-path rule (rejects `file://`-to-file) |
+| Quality gates | `/opt/engine/scripts/check-mcp.sh` | MCP server verification |
+| Quality gates | `/opt/engine/scripts/check-writing-order.sh` | Writing order enforcement |
+| Quality gates | `/opt/engine/scripts/check-architecture-drift.sh` | Architecture drift detection |
+| Quality gates | `/opt/engine/scripts/detect-architecture-patterns.sh` | Architecture pattern detection |
+| Quality gates | `/opt/engine/scripts/sdd-gate.sh` | SDD spec gate enforcement |
+| Quality gates | `/opt/engine/scripts/loop-validate.sh` | In-loop executor done-gate: JSON parse + `bash -n` sweep + cross-refs; mirrors CI locally before REVIEW |
+| Workflow guard | `/opt/engine/scripts/transition.sh` | The only sanctioned way to mutate `contract.state`: lock, validate edge and evidence, atomic write, audit |
+| Workflow guard | `/opt/engine/scripts/checkpoint.sh` | C4 checkpoint protocol: emits a directive before each delegation |
+| Workflow guard | `/opt/engine/scripts/record-evidence.sh` | Sanctioned setter for completion-evidence fields (atomic, lock-held, audit-chained) |
+| Workflow guard | `/opt/engine/scripts/workflow-controller.sh` | Central WorkflowPolicy boundary: protected artifacts, state gates, lanes, break-glass, hash-chained audit |
+| Workflow guard | `/opt/engine/scripts/lib/guard-matcher.sh` | Canonical shell and path matcher; mirrored by `plugins/opencode-workflow-guard/guard.js` |
+| Workflow guard | `/opt/engine/scripts/eval-tasks/T29-guard-hardening.sh` | Guard regression gate: bash/JS parity corpus, controller, scoring, lane and resilience checks |
+| Boot and runtime | `/opt/engine/scripts/boot/engine-check.sh` | Boot-time engine validation |
+| Boot and runtime | `/opt/engine/scripts/boot/mcp-check.sh` | Boot-time MCP readiness probe |
+| Boot and runtime | `/opt/engine/scripts/mcp-health.sh` | MCP health probes |
+| Boot and runtime | `/opt/engine/scripts/mcp-retry.sh` | MCP retry logic |
+| Boot and runtime | `/opt/engine/scripts/timeout-watchdog.sh` | Timeout watchdog |
+| Boot and runtime | `/opt/engine/scripts/self-healing-retry.sh` | Self-healing retry loop |
+| Boot and runtime | `/opt/engine/scripts/uncertainty-router.sh` | Uncertainty routing |
+| Boot and runtime | `/opt/engine/scripts/prototype-mode.sh` | Prototype mode |
+| Boot and runtime | `/opt/engine/scripts/scheduled-runner.sh` | Scheduled tasks (drift-detect daily) |
 | Boot and runtime | `setup.sh` | Bootstrap: config symlinks, MCP + plugin checks |
-| Drift and coordination | `scripts/drift-detect.sh` | Knowledge vs file drift detection |
-| Drift and coordination | `scripts/detect-parallel-conflicts.sh` | Parallel shard conflict detection |
-| Drift and coordination | `scripts/verify-knowledge.sh` | Knowledge persistence verification |
-| Support | `scripts/gen-skills-manifest.sh` | Bakes the skills manifest at image build (name, description, path per skill) |
-| Support | `scripts/state-machine.ts` | TypeScript reference implementation of the state machine |
-| Support | `scripts/normalize-doc-paths.py` | Normalizes deployed doc paths |
-| Support | `scripts/lib/` | Shared shell libraries (`paths.sh`, `common.sh`) |
+| Drift and coordination | `/opt/engine/scripts/drift-detect.sh` | Knowledge vs file drift detection |
+| Drift and coordination | `/opt/engine/scripts/detect-parallel-conflicts.sh` | Parallel shard conflict detection |
+| Drift and coordination | `/opt/engine/scripts/verify-knowledge.sh` | Knowledge persistence verification |
+| Support | `/opt/engine/scripts/gen-skills-manifest.sh` | Bakes the skills manifest at image build (name, description, path per skill) |
+| Support | `/opt/engine/scripts/state-machine.ts` | TypeScript reference implementation of the state machine |
+| Support | `/opt/engine/scripts/normalize-doc-paths.py` | Normalizes deployed doc paths |
+| Support | `scripts/lib/` | Shared shell libraries (`paths.sh`, `common.sh`, `score-threshold.sh`: single-source threshold resolver) |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -300,7 +311,7 @@ engine/
 ├── agent.md               ← Orchestrator instructions (instructions[0])
 ├── agents/                ← 17 agent instruction files
 ├── skills/                ← 47 engine-owned skill directories (SKILL.md + optional package.json); plugin-bundled CLI skills register at runtime and are not counted
-├── skills.json            ← build artifact: shipped-skills manifest, generated by scripts/gen-skills-manifest.sh
+├── skills.json            ← build artifact: shipped-skills manifest, generated by /opt/engine/scripts/gen-skills-manifest.sh
 ├── commands/              ← Slash commands (impeccable)
 ├── contract/              ← Contract templates & schema (contract.template.json, contract.schema.json, meta-contract.template.json, state.template.md)
 ├── rules/                 ← rules.json + rules.schema.json (state machine, scoring, cross-model review)
@@ -335,14 +346,14 @@ Every task follows this sequence:
 | **Verify** | Quality gates | Validated JSON, conventions check |
 | **Ship** | Orchestrator (+ @learner) | Post-flight protocol, lessons captured |
 
-The definition of done for each phase is enforced by the gates in the table above and by the scoring thresholds in `rules/rules.json`; the full rules are documented in [`doc/workflow.md`](doc/workflow.md). Retrieval is advisory across these phases: agents may consult the codebase-memory-mcp graph for domain context, project conventions, and pre-implementation discovery, verifying hits against the source before relying on them; it is deliberately not a scoring gate.
+The definition of done for each phase is enforced by the gates in the table above and by the scoring thresholds in `/opt/engine/rules/rules.json`; the full rules are documented in [`/opt/engine/doc/workflow.md`](/opt/engine/doc/workflow.md). Retrieval is advisory across these phases: agents may consult the codebase-memory-mcp graph for domain context, project conventions, and pre-implementation discovery, verifying hits against the source before relying on them; it is deliberately not a scoring gate.
 
 ```mermaid
 flowchart TD
     O["orchestrator<br/>delegates, scores, owns state"]
     PL["plan: @product-manager, @system-analyst<br/>GWT criteria, impact, spec gate"]
     DEV["execute: @developer, @fixer, @devops-engineer<br/>tests + loop-validate done-gate"]
-    RV{"review: @quality-analyst + @security-engineer<br/>independent model, score >= 70?"}
+    RV{"review: @quality-analyst + @security-engineer<br/>independent model, score >= pass threshold?"}
     CO["@council<br/>verdict arbitration"]
     LR["ship: @learner lessons<br/>verify-knowledge gate"]
     BL["BLOCKED<br/>user intervention"]
@@ -350,7 +361,7 @@ flowchart TD
     RV -->|"pass"| LR
     RV -->|"conflict"| CO
     CO -->|"arbitrated"| RV
-    RV -->|"score < 50<br/>or retries exhausted"| BL
+    RV -->|"below escalation threshold<br/>or retries exhausted"| BL
 ```
 
 ### Frugality Ladder
@@ -376,7 +387,7 @@ lean-ctx ctx_session load
 # Persist decisions
 lean-ctx ctx_knowledge remember key <key> value <value>
 
-# Check blast radius before editing (see usage/lean-ctx.md)
+# Check blast radius before editing (see /opt/engine/usage/lean-ctx.md)
 ```
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -385,7 +396,7 @@ lean-ctx ctx_knowledge remember key <key> value <value>
 
 The engine itself is stateless. Live runtime state lives in the **project-root** `session/` directory. Compose mounts the project at `/home/node/workspace`, so that folder *is* the container's global session:
 
-- `session/contract.json`: live orchestration envelope, seeded from [`contract/contract.template.json`](contract/contract.template.json)
+- `session/contract.json`: live orchestration envelope, seeded from [`/opt/engine/contract/contract.template.json`](/opt/engine/contract/contract.template.json)
 - `session/state.md`: append-only state log; `state.example.md` is the tracked example
 - `session/archive/`: timestamped snapshots
 
@@ -405,7 +416,7 @@ Scratch work from any session lives in the **project-root** `sandbox/` directory
 
 - Only `README.md`, `.gitignore`, and `.gitkeep` are tracked; everything else is gitignored on the `certs/` pattern, so a session folder never reaches the repository.
 - Writes are limited to your own session folder, other folders are read-only, and nothing is written at `sandbox/` root.
-- Policy: [`sandbox/README.md`](../../../sandbox/README.md); machine-readable: `rules/rules.json → enforcement.sandbox` (200 MB and 7-day TTL, ports 4100-4999 on `127.0.0.1`).
+- Policy: project-root `sandbox/README.md`; machine-readable: `/opt/engine/rules/rules.json → enforcement.sandbox` (200 MB and 7-day TTL, ports 4100-4999 on `127.0.0.1`).
 - Promote anything durable to its project folder before COMPLETE.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -415,7 +426,7 @@ Scratch work from any session lives in the **project-root** `sandbox/` directory
 - [x] Core state machine (8 forward-flow states + BLOCKED)
 - [x] Three-tier scoring pipeline
 - [x] 17 specialized agent instructions (scrum team)
-- [x] Skill packaging (45 engine-owned SKILL.md directories; `package.json` where a skill needs deps; plugin-bundled CLI skills register at runtime and are not counted)
+- [x] Skill packaging (47 engine-owned SKILL.md directories; `package.json` where a skill needs deps; plugin-bundled CLI skills register at runtime and are not counted)
 - [x] Cross-reference linting (scripts/check-cross-references.sh: 8-check link/ID integrity + context-standards + access-policy checks, wired into health-check lens-4, validate-toolkit.sh, pre-commit hook, CI)
 - [x] Doc style gate (scripts/check-doc-style.sh: mechanical em/en dash, AI vocabulary, and placeholder checks on shipped docs, wired into health-check --check docs, validate-toolkit.sh, pre-commit hook, CI)
 - [x] Project-context standards layer (skills/context-standards: load target-project context/*.md rules before edits, wired into agent.md Execute step, developer.md, quality-analyst.md, cross-reference check 7)
@@ -437,7 +448,7 @@ Scratch work from any session lives in the **project-root** `sandbox/` directory
 - [x] Knowledge vs file drift detection (scripts/drift-detect.sh)
 - [x] SDD spec gate enforcement (scripts/sdd-gate.sh)
 - [x] Knowledge persistence verification (scripts/verify-knowledge.sh)
-- [x] Cross-session learning feedback loop (agents/orchestrator.md, agents/learner.md)
+- [x] Cross-session learning feedback loop (agents/orchestrator.md, /opt/engine/agents/learner.md)
 - [x] Code graph MCP server (codebase-memory-mcp baked binary; stdio; SQLite graph; usage guide at config/cbmcp-usage.md)
 - [x] Atomic file-lock release and RACE_TOLERANCE_PCT contention tolerance (scripts/lib/common.sh, eval T5/T23)
 - [x] Session-scoped sandbox (project-root `sandbox/`, one folder per session, gitignored contents, `enforcement.sandbox` policy)
@@ -451,10 +462,10 @@ Scratch work from any session lives in the **project-root** `sandbox/` directory
 Compose publishes host `127.0.0.1:4096` → container 4096, so the UI never exposes beyond loopback. Inside the container OpenCode always binds 4096.
 
 **Why were the custom plugins removed?**
-They target the V1 plugin API, and V2 rejects their `file://<file>` entries (`configured plugin path must be a directory`); they never loaded. They are dropped until ported to the `@opencode/plugin` V2 API; `scripts/check-plugins.sh` now enforces the no-`file`-to-`file` rule at setup, toolkit validation, and engine boot.
+They target the V1 plugin API, and V2 rejects their `file://<file>` entries (`configured plugin path must be a directory`); they never loaded. They are dropped until ported to the `@opencode/plugin` V2 API; `/opt/engine/scripts/check-plugins.sh` now enforces the no-`file`-to-`file` rule at setup, toolkit validation, and engine boot.
 
 **How do I add a skill?**
-Create a directory under `engine/skills/` containing a `SKILL.md` with frontmatter (`name`, `description`) and rebuild the image; `skills/` is symlinked into the OpenCode config directory and the skill is picked up automatically. Add a `package.json` only if the skill needs dependency metadata (28 of the current 47 have one). Conventions: [`doc/skill-conventions.md`](doc/skill-conventions.md).
+Create a directory under `engine/skills/` containing a `SKILL.md` with frontmatter (`name`, `description`) and rebuild the image; `skills/` is symlinked into the OpenCode config directory and the skill is picked up automatically. Add a `package.json` only if the skill needs dependency metadata (28 of the current 47 have one). Conventions: [`/opt/engine/doc/skill-conventions.md`](/opt/engine/doc/skill-conventions.md).
 
 **Where do project pattern standards live?**
 In the target project, not here. A `context/` directory at the project root with `*.md` files is discovered and loaded via `/skill context-standards` before edits, and review verifies the files were applied. The engine itself ships no style defaults.
@@ -466,10 +477,10 @@ As an advisory discovery layer over indexed repositories, wired via the baked co
 Different tools. `fetch` is a keyless, single-page HTTP GET with no index; Firecrawl adds an indexed primary-source search (`firecrawl_developer_search`, also keyless) plus keyed scrape/crawl/map/alexandria through the vendored plugin and `firecrawl-cli`. `fetch` stays as the zero-dependency fallback for one-off pages.
 
 **Why does `session/` live inside the project?**
-Compose mounts the project at `/home/node/workspace`, making project-root `session/` the container's global session directory. `session/contract.json` is seeded from [`contract/contract.template.json`](contract/contract.template.json). See [Where State Lives](#where-state-lives).
+Compose mounts the project at `/home/node/workspace`, making project-root `session/` the container's global session directory. `session/contract.json` is seeded from [`/opt/engine/contract/contract.template.json`](/opt/engine/contract/contract.template.json). See [Where State Lives](#where-state-lives).
 
 **Where do I put scratch files?**
-`sandbox/<session-slug>/` at the project root, never `/tmp` and never a repo path. The folder is tracked so the convention is visible, its contents are gitignored, and the rules live in [`sandbox/README.md`](../../../sandbox/README.md). See [Sandbox (Playground)](#sandbox-playground).
+`sandbox/<session-slug>/` at the project root, never `/tmp` and never a repo path. The folder is tracked so the convention is visible, its contents are gitignored, and the rules live in the project-root `sandbox/README.md`. See [Sandbox (Playground)](#sandbox-playground).
 
 **What breaks without `pre-install/`?**
 The Dockerfile installs apt/pip/npm/git packages from the store mounted as the `preinstall` build context. With an empty or missing store, installs fall back to the network, which fails in offline/air-gapped environments. Run the preinstall compose service first.
@@ -483,7 +494,7 @@ The Dockerfile installs apt/pip/npm/git packages from the store mounted as the `
 | Container crash-loops at boot | `OPENCODE_API_KEY` missing while `OPENCODE_AUTH_REQUIRED=true`; entrypoint exits 1 | Export a real key before `up`; or set `OPENCODE_AUTH_REQUIRED=false` for keyless testing |
 | `MCP FAIL <name>` (executable `<bin>` not found) at boot | The server's `command` in `config/opencode.json` points at a binary not installed in the image | Fix the command or add the package to the Dockerfile. All four built-in servers (lean-ctx, context7, fetch, codebase-memory-mcp) exit 1 by default (`MCP_CHECK_BUILTIN_STRICT=true`); non-built-in servers only warn unless `MCP_CHECK_STRICT=true` |
 | `workflow_session_status` missing from tools after an upgrade | The fallback MCP server was registered after the session started | Run `/reload` in the TUI (or restart the service); config changes otherwise apply live |
-| `skills manifest count N != M skill dirs` at boot | `engine/skills.json` was baked from a different skill set than the one shipped in `/opt/engine/skills` | Regenerate it with `scripts/gen-skills-manifest.sh` and rebuild; the image build runs the generator automatically |
+| `skills manifest count N != M skill dirs` at boot | `engine/skills.json` was baked from a different skill set than the one shipped in `/opt/engine/skills` | Regenerate it with `/opt/engine/scripts/gen-skills-manifest.sh` and rebuild; the image build runs the generator automatically |
 | Preinstall service finishes instantly, skips everything | Store already populated; repeat runs skip anything present | Expected behavior, not a bug |
 | Wrong-architecture build failures | `pre-install/` store tarballs match `OPENCODE_ARCH` (default `arm64`) | Override `OPENCODE_ARCH` (e.g. `x64`) and re-run the preinstall service for that arch |
 | `firecrawl_developer_search` refused on VPN, proxy, or cloud networks | Keyless developer search can be blocked on some networks | Set `FIRECRAWL_API_KEY` in the environment, or connect a key via `/connect` in the TUI |
@@ -493,7 +504,7 @@ The Dockerfile installs apt/pip/npm/git packages from the store mounted as the `
 
 ## Contributing
 
-The engine is developed in place in the [utility repository](https://github.com/RizkiRachman/utility); `engine/` changes deploy on image rebuild.
+The engine is developed in place in [The Agent Foundry](https://github.com/RizkiRachman/utility) repository; `engine/` changes deploy on image rebuild.
 
 Gates that apply to every change:
 

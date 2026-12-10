@@ -1,19 +1,32 @@
 # Eval Tasks
 
-Fixed, deterministic evaluation tasks for the workflow-state engine (R2-15).
-Each task is a thin wrapper around an existing quality gate so the same
-checks that ship code also measure it. Run the full set before a release
-and read the results next to the month-over-month trend in
-`session/eval-report.md` (produced by `metrics-aggregator.sh --mode monthly`
-from the `auto-score.sh` JSONL ledger).
+Fixed, deterministic evaluation tasks for the workflow-state engine (R2-15): 52 task scripts, T1 through T51, each a thin wrapper around an existing quality gate so the same checks that ship code also measure it.
+
+![eval tasks](https://img.shields.io/badge/tasks-T1--T51-0969DA)
+
+Run the full set before a release and read the results next to the month-over-month trend in `session/eval-report.md` (produced by `metrics-aggregator.sh --mode monthly` from the `auto-score.sh` JSONL ledger).
+
+## Table of Contents
+
+1. [Quick Start](#quick-start)
+2. [Tasks](#tasks)
+3. [FAQ](#faq)
+
+## Quick Start
+
+```bash
+for t in engine/scripts/eval-tasks/T*.sh; do bash "$t"; done
+```
+
+Exit 0 = pass, non-zero = fail. Tasks are read-only over the working tree and safe to run from CI or the maintenance scheduler.
 
 ## Tasks
 
 | Task | Verifies | Underlying gate |
 |---|---|---|
-| T1-validate-contract.sh | Contract template validates at threshold | `scripts/validate-contract.sh --score` |
-| T2-cross-refs.sh | All cross-references resolve | `scripts/check-cross-references.sh` |
-| T3-doc-style.sh | Docs pass the style gate | `scripts/check-doc-style.sh` |
+| T1-validate-contract.sh | Contract template validates at threshold | `/opt/engine/scripts/validate-contract.sh --score` |
+| T2-cross-refs.sh | All cross-references resolve | `/opt/engine/scripts/check-cross-references.sh` |
+| T3-doc-style.sh | Docs pass the style gate | `/opt/engine/scripts/check-doc-style.sh` |
 | T4-score-calibration.sh | Verdict boundaries, tier1_only cap, permission signal handling | `auto-score.sh` thresholds + score corpus and audit fixture |
 | T5-controller-integration.sh | Controller policy, request-bound delegation loops, evidence, completion, concurrency | `workflow-controller.sh` + `loop-guard.sh` + `transition.sh` |
 | T6-judge-coverage.sh | Malformed ledger rows never count as judge evidence | `judge-coverage.sh` |
@@ -37,17 +50,46 @@ from the `auto-score.sh` JSONL ledger).
 | T24-auto-persist-atomic.sh | Same-directory staging and failed-stage rollback | `auto-persist.sh` |
 | T25-auto-persist-cli.sh | Missing values and unknown options fail with consistent CLI errors | `auto-persist.sh` |
 | T26-auto-persist-audit-concurrency.sh | Contract audit detection and updates serialize with persistence | `auto-persist.sh` |
-| T1-validate-contract.sh | Template contract passes the full validator incl. deadlock-config consistency | `validate-contract.sh` |
+| T27-retrieval-kg-policy.sh | Mutating MCP tools, artifact protection, recovery | `workflow-controller.sh` + `lib/guard-matcher.sh` |
+| T28-digest-repin.sh | No digest enforcement remains in the installer (trust-on-first-use) | installer + populate scripts |
+| T29-guard-hardening.sh | Guard regression gate: bash/JS parity corpus, controller, scoring, lane and resilience checks | `workflow-controller.sh` + `plugins/opencode-workflow-guard/guard.js` |
+| T29-mcp-boot-degrade.sh | Builtin retry and restart-loop breaker in the boot MCP check | `boot/mcp-check.sh` |
+| T30-foundation.sh | File-based workflow-guard foundation: contract revision + CAS, transition journal, idempotency keys, rollout mode block, outcome vocabulary | transition/guard foundation |
+| T31-audit-head-reason-codes.sh | O(1) audit head file and reason-code data file; neither gates, verdicts stay identical | audit head + reason data |
+| T32-session-isolation.sh | G0 session-isolation guard: fresh init, idempotent rerun, nesting, orphan and unsanitized-id refusal | `session-isolation-guard.sh` |
+| T33-lean-ctx-allowlist.sh | Structural policy of the baked lean-ctx shell allowlist at both baked paths | `config/lean-ctx-config.toml` |
+| T34-controller-session-dir.sh | Hook/controller session-envelope resolution chain parity (G0) | `workflow-controller.sh` + guard hook |
+| T35-memory-write-path.sh | Agent shells cannot use lean-ctx CLI write verbs; docs direct MCP tools | lean-ctx subcommand gate |
+| T36-session-artifact-policy.sh | Session artifact read/write split; envelope writes denied | policy-gated tools + shell policy |
+| T37-get-session-id-tool.sh | An agent resolves its own session identity via ctx.tool.transform | workflow-guard plugin tool |
+| T38-session-layout-env.sh | Container session layout env; strict-deny of session-artifact listings | entrypoint env + guard |
+| T39-runtime-identity-isolation.sh | Runtime identity publication and sibling-tab isolation | guard identity adoption |
+| T40-envelope-autobootstrap.sh | Guard creates a missing envelope on the first tool event without replacing live contract state | guard autobootstrap |
+| T41-session-resolution-parity.sh | Hook/controller parity without a runtime id; G0 task-id stamping | session resolution chain |
+| T42-contract-write-lock.sh | Concurrent writers never tear the envelope | `lib/contract-lock.sh` |
 | T43-contract-recovery.sh | Unparseable envelope recovery, restart cap, BLOCKED no-rewind | `contract-recover.sh` |
 | T44-self-heal-layout.sh | Self-heal layout and session root isolation | `validate-contract.sh` |
 | T45-contract-restart.sh | Snapshot restore, template restart, identity preservation, cap | `contract-restart.sh` |
 | T46-score-persist-recovery.sh | Atomic score persistence and schema-valid snapshot selection | `auto-score.sh` + `contract-restart.sh` |
+| T47-no-deadlock-denials.sh | Every contract failure path exposes an executable recovery command (D47) | controller failure paths |
+| T48-score-threshold-single-source.sh | PASS/escalation thresholds have one resolver; verdicts are stamped from it, not a literal | `lib/score-threshold.sh` + `persist-contract.sh` |
+| T49-record-evidence.sh | Sanctioned completion-evidence lane: required fields, derived coverage, atomic write, audit chain intact | `record-evidence.sh` |
+| T50-guard-path-allowlist.sh | Slash-style protected patterns match at path segment boundaries; judge-coverage lane stays invocable | `lib/guard-matcher.sh` |
+| T51-threshold-wording.sh | Schema score descriptions stay literal-free; recovery runbook stays documented | `contract.schema.json` + `doc/workflow/05-operations.md` |
 
-## Usage
+> Number collision, kept: two `T29-*` files exist (`T29-guard-hardening.sh`, `T29-mcp-boot-degrade.sh`) and both run in the glob loop; they gate different hardening work.
 
-```bash
-for t in engine/scripts/eval-tasks/T*.sh; do bash "$t"; done
-```
+## FAQ
 
-Exit 0 = pass, non-zero = fail. Tasks are read-only over the working tree
-and safe to run from CI or the maintenance scheduler.
+**Do tasks mutate the working tree?**
+No. Tasks are read-only over the working tree; fixtures live under `fixtures/`.
+
+**Can I run a single task?**
+Yes: `bash engine/scripts/eval-tasks/T20-doc-hygiene.sh`. Exit 0 is pass.
+
+**Why does the table list two T29 rows?**
+A number collision kept deliberately: one gates workflow-guard hardening, the other gates MCP boot degrade behavior.
+
+**Where do results land?**
+Next to the monthly trend in `session/eval-report.md`, built by `metrics-aggregator.sh --mode monthly` over the `auto-score.sh` JSONL ledger.
+

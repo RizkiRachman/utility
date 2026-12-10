@@ -5,11 +5,21 @@ Sites of the Day, October 2026). It gives an agent an art direction instead of l
 the average landing page, holds it to a strict no-ornament house style, and makes it look at its own
 render before calling the work done.
 
+![skill](https://img.shields.io/badge/skill-design--taste--frontend-8250DF) ![runtime](https://img.shields.io/badge/runtime-Node%2022%2B-1F883D)
+
+## Table of Contents
+
+1. [How it works](#how-it-works)
+2. [Contents](#contents)
+3. [Requirements](#requirements)
+4. [Install](#install)
+5. [Notes](#notes)
+
 ## How it works
 
 1. **Inventory.** The agent lists what only this client has: the name and what it means, the street,
    the numbers, the one constraint, the materials, the hours.
-2. **Draw.** `scripts/draw.mjs` deals three of 20 directions (each an idea engine seen on the
+2. **Draw.** `/opt/engine/skills/design-taste-frontend/scripts/draw.mjs` deals three of 20 directions (each an idea engine seen on the
    strongest studied sites); the agent picks the one that can carry something from the inventory, and
    the script deals the rest: a hero composition, section compositions, a type system of real free
    fonts, a palette, photographs, a motion, studied references, and under every blueprint a list of
@@ -17,11 +27,11 @@ render before calling the work done.
 3. **Idea and live thing.** One sentence tying the client's own material to the direction's device,
    checked against the nearest competitor, and one thing the visitor can do on the page.
 4. **Build** from the sheet, words first, full content. When the project has no photographs of its
-   own, `scripts/assets.mjs` finds real pictures of the subject's world in open collections (its
+   own, `/opt/engine/skills/design-taste-frontend/scripts/assets.mjs` finds real pictures of the subject's world in open collections (its
    street in old postcards, old maps, its materials, engravings of its trade, museum objects of its
    kind), downloads them into the project and records their credits; the subject is drawn in code
    only where no honest picture exists.
-5. **Gate.** `scripts/lint.mjs` (source) and `scripts/inspect.mjs` (real browser, 1440 / 768 / 390)
+5. **Gate.** `/opt/engine/skills/design-taste-frontend/scripts/lint.mjs` (source) and `/opt/engine/skills/design-taste-frontend/scripts/inspect.mjs` (real browser, 1440 / 768 / 390)
    measure the house rules: headlines of two lines or fewer, no eyebrow labels, no monospace, no
    01/02/03, no thin rules, no gradients, no resting shadows, no cream-and-terracotta, no violet, and
    the faults blind jurors punished: no focal point, empty screens, text covered or cut, long pins,
@@ -37,12 +47,12 @@ Five rounds of blind tests against a no-skill baseline and another design skill 
 ```
 SKILL.md                 the run, the house rules, the laws
 references/              copy, type, colour, layout, imagery, motion, critique, tells, research
-scripts/draw.mjs         deal options / a direction / reprint / redraw; --alternatives, --photos, --site
-scripts/assets.mjs       search open image collections (Openverse, Wikimedia Commons, Art Institute of
+/opt/engine/skills/design-taste-frontend/scripts/draw.mjs         deal options / a direction / reprint / redraw; --alternatives, --photos, --site
+/opt/engine/skills/design-taste-frontend/scripts/assets.mjs       search open image collections (Openverse, Wikimedia Commons, Art Institute of
                          Chicago, the Met) and, with --video, real footage (Wikimedia Commons, Internet
                          Archive, NASA); --get downloads with the credit, --credits prints them
-scripts/lint.mjs         static scan for banned patterns and stock phrases
-scripts/inspect.mjs      render, measure, photograph
+/opt/engine/skills/design-taste-frontend/scripts/lint.mjs         static scan for banned patterns and stock phrases
+/opt/engine/skills/design-taste-frontend/scripts/inspect.mjs      render, measure, photograph
 scripts/lib/             zero-dependency Chrome DevTools client, the in-page probe, the rules
 library/                 directions (20), heroes, sections, type systems, palettes, photographs,
                          studied sites, motions
@@ -59,8 +69,9 @@ over the DevTools protocol with Node's built-in WebSocket; nothing is installed)
 
 ## Install
 
-Copy this folder to your skills directory, for example `~/.claude/skills/design-taste-frontend/`, or keep it in
-a repository under `.claude/skills/`.
+Bundled with the engine: the directory ships under `/opt/engine/skills/design-taste-frontend/` and is
+symlinked into `~/.config/opencode/skills/design-taste-frontend/` at container build. No copy step is
+needed inside the engine; rebuild the image to pick up changes.
 
 ## Notes
 
@@ -77,5 +88,5 @@ a repository under `.claude/skills/`.
 - The scores in `references/research.md` are model judgements from screenshots, not Awwwards scores.
 - The draw history lives in `~/.taste-skill/history.json` (set `TASTE_SKILL_HISTORY` to move it).
   Delete it to reset.
-- A build takes an agent roughly 30–45 minutes and a few hundred thousand tokens with the full
+- A build takes an agent roughly 30-45 minutes and a few hundred thousand tokens with the full
   look-and-fix loop; most of that is finding or drawing pictures when a project has no photographs.
