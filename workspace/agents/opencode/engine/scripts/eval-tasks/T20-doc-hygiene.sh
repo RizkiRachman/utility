@@ -69,7 +69,7 @@ ok "no generated svgs in doc" "$svgs" "0"
 
 # 4. Entry-point and score-gate markers stay findable.
 grep -q '^## Architecture' "$ENGINE/README.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL Architecture section"; }
-grep -q '50-69 RETRY' "$ENGINE/README.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL score-gate sentence"; }
+grep -q 'below pass: RETRY' "$ENGINE/README.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL score-gate sentence"; }
 if (( DEPLOYED )); then
   na "docs/git-mirrors.md"
 else
