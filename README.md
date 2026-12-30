@@ -5,7 +5,7 @@ Containerized AI coding agents that plan, build, and ship under a scored, gated 
 <p>
   <img alt="opencode: 2.x" src="https://img.shields.io/badge/opencode-2.x-111111">
   <img alt="lean-ctx: 3.12.x" src="https://img.shields.io/badge/lean--ctx-3.12.x-8B5CF6">
-  <img alt="MCP servers: 4" src="https://img.shields.io/badge/MCP%20servers-4-2d3142">
+  <img alt="MCP servers: 5" src="https://img.shields.io/badge/MCP%20servers-5-2d3142">
   <img alt="agents: 17, skills: 47" src="https://img.shields.io/badge/agents%2017%20%C2%B7%20skills%2047-1F883D">
   <img alt="docker compose: 5 services" src="https://img.shields.io/badge/docker%20compose-5%20services-2496ED?logo=docker&logoColor=white">
   <img alt="validate workflow" src="https://github.com/RizkiRachman/utility/actions/workflows/validate.yml/badge.svg">
@@ -27,7 +27,7 @@ Containerized AI coding agents that plan, build, and ship under a scored, gated 
 
 ## What this is
 
-A Docker Compose stack where AI coding agents do real work. The product is the OpenCode container under workspace/agents/opencode: it ships the Workflow State Engine (17 agents, 47 skills, contract-driven scoring), lean-ctx code intelligence, and four MCP servers, pre-populated for offline builds. Scratch work lives in workspace/sandbox, one folder per session.
+A Docker Compose stack where AI coding agents do real work. The product is the OpenCode container under workspace/agents/opencode: it ships the Workflow State Engine (17 agents, 47 skills, contract-driven scoring), lean-ctx code intelligence, and five MCP servers, pre-populated for offline builds. Scratch work lives in workspace/sandbox, one folder per session.
 
 The stack runs without network access after the first pull: rules, skills, MCP servers, plugins, and a package store travel inside the image. Versions resolve once at populate time and land in an audit manifest; the offline store is the lockfile.
 
@@ -47,13 +47,13 @@ flowchart LR
 
 | Service | Role |
 |---|---|
-| opencode | The product: OpenCode CLI, engine, four MCP servers, baked allowlist |
+| opencode | The product: OpenCode CLI, engine, five MCP servers, baked allowlist |
 | opencode-preinstall | Populates the offline package store (profile tools) |
 | opencode-scheduler / opencode-maintenance | Daily drift-detect, archive, heal tasks (profile scheduler) |
 
 ## Topology
 
-Inside the opencode container the engine talks to four MCP servers and three vendored plugins:
+Inside the opencode container the engine talks to five MCP servers and three vendored plugins:
 
 ```mermaid
 flowchart TB
@@ -63,10 +63,12 @@ flowchart TB
         SK["47 skills"]
         GATES["contract + scoring gates<br/>rules + judge, score >= 70"]
     end
-    subgraph MCP["4 registered MCP servers"]
+    subgraph MCP["5 registered MCP servers"]
         LC["lean-ctx<br/>code intelligence"]
         C7["context7<br/>library docs"]
         FE["fetch<br/>keyless HTTP GET"]
+        CB["codebase-memory-mcp<br/>code graph"]
+        WG["workflow-guard<br/>session status"]
     end
     PL["plugins<br/>firecrawl + workflow-guard + cbmcp"]
     SERVE --> ENG
