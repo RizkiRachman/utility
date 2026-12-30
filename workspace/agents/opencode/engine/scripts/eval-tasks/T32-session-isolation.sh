@@ -106,7 +106,7 @@ ok "tool action denied without receipt" "$?" 1
 ok "deny reason code" "$(grep -c 'WF_SESSION_BOOTSTRAP_MISSING' "$SD/audit.jsonl" | tail -1)" 2
 ok "deny audited on pre_delegation" "$(grep 'WF_SESSION_BOOTSTRAP_MISSING' "$SD/audit.jsonl" | grep -c 'pre_delegation')" 1
 ok "deny audited on pre_tool_action" "$(grep 'WF_SESSION_BOOTSTRAP_MISSING' "$SD/audit.jsonl" | grep -c 'pre_tool_action')" 1
-jq --arg d "$SD" '.session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "t32-ses", parent_id: null, dir: $d, files_copied: [], engine_version: "0"}' \
+jq --arg d "$SD" '.session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "t32-ses", parent_id: null, dir: $d, files_copied: [], engine_version: "0"} | .governance.memory_bootstrap.at = "2026-01-01T00:00:00Z"' \
   "$SD/contract.json" > "$SD/c.new" && mv "$SD/c.new" "$SD/contract.json"
 bash "$C" pre_delegation --agent developer --attempt-hash 2222222222222222222222222222222222222222222222222222222222222222 >/dev/null 2>&1
 ok "delegation allowed with receipt" "$?" 0
