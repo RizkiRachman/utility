@@ -67,9 +67,9 @@ Exit 0 = pass, non-zero = fail. Tasks are read-only over the working tree and sa
 | T40-envelope-autobootstrap.sh | Guard creates a missing envelope on the first tool event without replacing live contract state | guard autobootstrap |
 | T41-session-resolution-parity.sh | Hook/controller parity without a runtime id; G0 task-id stamping | session resolution chain |
 | T42-contract-write-lock.sh | Concurrent writers never tear the envelope | `lib/contract-lock.sh` |
-| T43-contract-recovery.sh | Unparseable envelope recovery, restart cap, BLOCKED no-rewind | `contract-recover.sh` |
+| T43-contract-recovery.sh | Unparseable envelope recovery, bounded restart admission, restart cap, BLOCKED no-rewind | controller + recovery scripts |
 | T44-self-heal-layout.sh | Self-heal layout and session root isolation | `validate-contract.sh` |
-| T45-contract-restart.sh | Snapshot restore, template restart, identity preservation, cap | `contract-restart.sh` |
+| T45-contract-restart.sh | Schema-invalid live-envelope recovery, snapshot restore, template restart, identity preservation, cap | `contract-restart.sh` |
 | T46-score-persist-recovery.sh | Atomic score persistence and schema-valid snapshot selection | `auto-score.sh` + `contract-restart.sh` |
 | T47-no-deadlock-denials.sh | Every contract failure path exposes an executable recovery command (D47) | controller failure paths |
 | T48-score-threshold-single-source.sh | PASS/escalation thresholds have one resolver; verdicts are stamped from it, not a literal | `lib/score-threshold.sh` + `persist-contract.sh` |
@@ -79,7 +79,7 @@ Exit 0 = pass, non-zero = fail. Tasks are read-only over the working tree and sa
 | T52-session-continuation.sh | COMPLETE-to-INIT continuation resets task scope and preserves session identity | `transition.sh` + continuation contract state |
 | T53-flow-policy.sh | Shell, tool, transition, and maintenance preflights share delivery, receipt, policy, and state gates | `workflow-controller.sh` + `plugins/opencode-workflow-guard/guard.js` |
 | T54-transition-state-sync.sh | Same-state retries are idempotent and contract state stays synchronized with state.md | `transition.sh` + `snapshot-contract.sh` |
-| T55-recovery-target-alignment.sh | Break-glass recovery repairs the preflight-resolved PLAN_SCORED envelope, not a healthy cwd decoy | `workflow-controller.sh` + `contract-recover.sh` |
+| T55-recovery-target-alignment.sh | Bounded recovery repairs the preflight-resolved PLAN_SCORED envelope, not a healthy cwd decoy | `workflow-controller.sh` + `contract-restart.sh` |
 
 > Number collision, kept: two `T29-*` files exist (`T29-guard-hardening.sh`, `T29-mcp-boot-degrade.sh`) and both run in the glob loop; they gate different hardening work.
 

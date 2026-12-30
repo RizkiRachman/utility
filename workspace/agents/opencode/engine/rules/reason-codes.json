@@ -68,7 +68,7 @@
   "contract_unparsed": {
     "rule": "contract.schema_validation",
     "description": "The contract failed schema validation or could not be parsed.",
-    "sanctioned_alternative": "Repair session/contract.json through the sanctioned persist path so it validates against contract.schema.json.",
+    "sanctioned_alternative": "Run contract-restart.sh against the exact resolved envelope; if the restart cap is reached or no valid source is available, use the manual break-glass contract-recover.sh path.",
     "severity": "high"
   },
   "evidence_denied": {

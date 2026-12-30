@@ -22,7 +22,8 @@ ok "restart script executable" "$(test -x "$RS" && echo yes || echo no)" "yes"
 # --- A: unparseable envelope + valid snapshot -> restored ---
 A="$D/a"; mkdir -p "$A"
 CA="$A/contract.json"
-printf '{"state":"EXECUTE_SCORED","revision":5,"session":{"task_id":"t45a"},"session_bootstrap":{"ses_id":"t45a","parent_id":null}}' > "$CA"
+jq '.state="EXECUTE_SCORED" | .revision=5 | .session.task_id="t45a" | .session_bootstrap.ses_id="t45a" | .score.combined=80 | .score.verdict="PASS"' \
+  "$ENGINE/contract/contract.template.json" > "$CA"
 cp "$CA" "$CA.prev"
 printf '{"torn' > "$CA"
 out=$(CONTRACT_FILE="$CA" bash "$RS" --reason torn --agent orchestrator); rc=$?
@@ -59,7 +60,8 @@ ok "C untouched" "$(sha256sum "$CC" | cut -d' ' -f1)" "$SHA_C"
 # --- D: BLOCKED is never rewound ---
 Dx="$D/d"; mkdir -p "$Dx"
 CD="$Dx/contract.json"
-printf '{"state":"BLOCKED","session":{"task_id":"t45d"},"session_bootstrap":{"ses_id":"t45d","parent_id":null}}' > "$CD"
+jq '.state="BLOCKED" | .session.task_id="t45d" | .session_bootstrap.ses_id="t45d"' \
+  "$ENGINE/contract/contract.template.json" > "$CD"
 printf '{"state":"EXECUTE_SCORED","revision":1,"session":{"task_id":"old"},"session_bootstrap":{"ses_id":"t45d","parent_id":null}}' > "$CD.prev"
 SHA_D=$(sha256sum "$CD" | cut -d' ' -f1)
 CONTRACT_FILE="$CD" bash "$RS" --reason blocked > "$Dx/out" 2>&1; rc=$?
@@ -80,13 +82,51 @@ ok "E healthy no-op rc" "$rc" "0"
 # --- F: healthy envelope -> action none, no counter ---
 F="$D/f"; mkdir -p "$F"
 CF="$F/contract.json"
-printf '{"state":"EXECUTE","session":{"task_id":"t45f"}}' > "$CF"
+jq '.state="EXECUTE" | .session.task_id="t45f" | .session_bootstrap.ses_id="t45f"' \
+  "$ENGINE/contract/contract.template.json" > "$CF"
 SHA_F=$(sha256sum "$CF" | cut -d' ' -f1)
 out=$(CONTRACT_FILE="$CF" bash "$RS" --reason healthy); rc=$?
 ok "F healthy rc" "$rc" "0"
 ok "F action none" "$(printf '%s' "$out" | jq -r '.action' 2>/dev/null)" "none"
 ok "F untouched" "$(sha256sum "$CF" | cut -d' ' -f1)" "$SHA_F"
 ok "F no counter" "$(test -f "$F/restart-counter.json" && echo yes || echo no)" "no"
+
+if python3 -c 'import jsonschema' >/dev/null 2>&1; then
+  # --- G: parseable but score/schema-invalid live envelope -> restore ---
+  G="$D/g"; mkdir -p "$G"
+  CG="$G/contract.json"
+  jq '.state="PLAN" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g"' "$ENGINE/contract/contract.template.json" > "$CG.prev"
+  jq '.state="PLAN_SCORED" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g" | .score.combined=0' \
+    "$ENGINE/contract/contract.template.json" > "$CG"
+  ok "G fixture parses" "$(jq -e . "$CG" >/dev/null 2>&1 && echo yes || echo no)" "yes"
+  denial=$(CONTRACT_FILE="$CG" bash "$ENGINE/scripts/workflow-controller.sh" pre_tool_action --tool ctx_read 2>&1)
+  ok "G controller reports schema failure" "$( [[ "$denial" == *"contract failed schema validation at $CG"* ]] && echo yes || echo no )" "yes"
+  ok "G controller points to bounded restart" "$( [[ "$denial" == *"contract-restart.sh"* ]] && echo yes || echo no )" "yes"
+  out=$(CONTRACT_FILE="$CG" bash "$RS" --check); rc=$?
+  ok "G check rc" "$rc" "0"
+  ok "G check selects restore" "$(printf '%s' "$out" | jq -r '.action' 2>/dev/null)" "would_restored"
+  out=$(CONTRACT_FILE="$CG" bash "$RS" --reason contract_unparsed --agent orchestrator); rc=$?
+  ok "G invalid live envelope restart rc" "$rc" "0"
+  ok "G invalid live envelope restored" "$(printf '%s' "$out" | jq -r '.action' 2>/dev/null)" "restored"
+  ok "G valid snapshot state" "$(jq -r '.state' "$CG")" "PLAN"
+
+  # --- H: required score field missing from a parseable envelope -> restore ---
+  H="$D/h"; mkdir -p "$H"
+  CH="$H/contract.json"
+  jq '.state="PLAN" | .session.task_id="t45h" | .session_bootstrap.ses_id="t45h"' \
+    "$ENGINE/contract/contract.template.json" > "$CH.prev"
+  jq 'del(.score) | .state="PLAN" | .session.task_id="t45h" | .session_bootstrap.ses_id="t45h"' \
+    "$ENGINE/contract/contract.template.json" > "$CH"
+  out=$(CONTRACT_FILE="$CH" bash "$RS" --check); rc=$?
+  ok "H check rc" "$rc" "0"
+  ok "H check selects restore" "$(printf '%s' "$out" | jq -r '.action' 2>/dev/null)" "would_restored"
+  out=$(CONTRACT_FILE="$CH" bash "$RS" --reason contract_unparsed --agent orchestrator); rc=$?
+  ok "H invalid live envelope restart rc" "$rc" "0"
+  ok "H invalid live envelope restored" "$(printf '%s' "$out" | jq -r '.action' 2>/dev/null)" "restored"
+  ok "H valid snapshot retains score" "$(jq -r '.score | type' "$CH")" "object"
+else
+  echo "SKIP schema-invalid live cases (python jsonschema unavailable)"
+fi
 
 echo "T45 contract restart: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

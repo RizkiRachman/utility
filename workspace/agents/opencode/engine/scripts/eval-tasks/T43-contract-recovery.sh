@@ -4,6 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 REC="$ENGINE/scripts/contract-recover.sh"
+RS="$ENGINE/scripts/contract-restart.sh"
 CTRL="$ENGINE/scripts/workflow-controller.sh"
 IG="$ENGINE/scripts/session-isolation-guard.sh"
 pass=0; fail=0
@@ -29,8 +30,12 @@ out=$(bash "$CTRL" pre_shell --command 'echo hello' 2>&1); rc=$?
 ok "normal shell denied" "$( [[ $rc -ne 0 && "$out" == *WF_CONTRACT_UNPARSEABLE* ]] && echo yes || echo no )" "yes"
 out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason torn-write --contract $C" 2>&1); rc=$?
 ok "recovery command allowed" "$rc" "0"
+out=$(bash "$CTRL" pre_shell --command "bash $RS --agent orchestrator --reason contract_unparsed --contract $C" 2>&1); rc=$?
+ok "bounded restart command allowed" "$rc" "0"
 out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason torn-write --contract $C; echo bad" 2>&1); rc=$?
 ok "chained recovery denied" "$( [[ $rc -ne 0 ]] && echo yes || echo no )" "yes"
+out=$(bash "$CTRL" pre_shell --command "bash $RS --agent orchestrator --reason contract_unparsed --contract $C; echo bad" 2>&1); rc=$?
+ok "chained restart denied" "$( [[ $rc -ne 0 ]] && echo yes || echo no )" "yes"
 bash "$REC" --agent orchestrator --reason torn-write > "$D/out" 2>&1; rc=$?
 ok "recover exit" "$rc" "0"
 ok "recovered parses" "$(jq -e . "$C" >/dev/null 2>&1 && echo yes || echo no)" "yes"

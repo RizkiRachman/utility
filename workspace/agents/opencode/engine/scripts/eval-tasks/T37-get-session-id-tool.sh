@@ -8,6 +8,8 @@ ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 IDX="$ENGINE/plugins/opencode-workflow-guard/index.js"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 R="$ENGINE/rules/rules.json"
+OC="$ENGINE/../config/opencode.json"
+ORCH="$ENGINE/agents/orchestrator.md"
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
 has() { grep -qF -- "$2" "$1" && echo yes || echo no; }
@@ -21,6 +23,12 @@ ok "tool takes no input path" "$(has "$IDX" 'additionalProperties: false')" "yes
 ok "hook gates actions without identity" "$(has "$IDX" 'requireSessionIdentity(adopted, event.tool)')" "yes"
 ok "rules classify tool as read" "$(has "$R" '"get_session_id": "read"')" "yes"
 ok "guard fallback classifies read" "$(has "$G" 'get_session_id: "read"')" "yes"
+ok "OpenCode explicitly allows identity tool" "$(jq -r '.permissions[] | select(.action == "get_session_id" and .effect == "allow") | .action' "$OC")" "get_session_id"
+ok "OpenCode explicitly allows status tool" "$(jq -r '.permissions[] | select(.action == "workflow_session_status" and .effect == "allow") | .action' "$OC")" "workflow_session_status"
+ok "OpenCode allows hyphenated MCP status tool" "$(jq -r '.permissions[] | select(.action == "workflow-guard_workflow_session_status" and .effect == "allow") | .action' "$OC")" "workflow-guard_workflow_session_status"
+ok "OpenCode allows underscored MCP status tool" "$(jq -r '.permissions[] | select(.action == "workflow_guard_workflow_session_status" and .effect == "allow") | .action' "$OC")" "workflow_guard_workflow_session_status"
+ok "orchestrator explicitly allows identity tool" "$(has "$ORCH" 'get_session_id: allow')" "yes"
+ok "orchestrator explicitly allows status tool" "$(has "$ORCH" 'workflow_session_status: allow')" "yes"
 
 if command -v node >/dev/null 2>&1; then
   D=$(mktemp -d); trap 'rm -rf "$D"' EXIT

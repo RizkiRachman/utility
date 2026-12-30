@@ -96,6 +96,26 @@
       "effect": "allow"
     },
     {
+      "action": "get_session_id",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "workflow_session_status",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "workflow-guard_workflow_session_status",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "workflow_guard_workflow_session_status",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
       "action": "ast-grep_*",
       "resource": "*",
       "effect": "allow"

@@ -503,7 +503,7 @@ The root is `WORKFLOW_SESSION_ROOT` (default: project root). Identity resolution
 
 | Event | Action |
 |-------|--------|
-| **New session** | Call `get_session_id`; the first-tool hook runs G0 automatically. Then call `session_status` for the private `sandbox_dir`; nested sessions get their own child folders and a parent contract with the child registered in `session.children` |
+| **New session** | Call `get_session_id`; the first-tool hook runs G0 automatically. Then call `workflow_session_status` for the private `sandbox_dir`; nested sessions get their own child folders and a parent contract with the child registered in `session.children` |
 | **State transition** | Update `<session-dir>/contract.json` → snapshot via `/opt/engine/scripts/snapshot-contract.sh` |
 | **Session end** (COMPLETE/BLOCKED) | Final snapshot → append summary to `<session-dir>/state.md` |
 
@@ -586,7 +586,7 @@ A live session (`state.md` present) with no contract fails closed. `pre_shell` /
 
 ### Sandbox (Playground)
 - **Bootstrap once before work.** After `get_session_id`, the first-tool hook runs `session-isolation-guard.sh` and verifies or creates the current session's sandbox folder and workflow envelope. Do not invoke the script from a shell, run `mkdir`, call `sandbox-guard.sh session`, or repeat sandbox creation during INIT.
-- **The mounted workspace is already the sandbox root.** Get `sandbox_dir` from `session_status` (`<workspace>/<session-id>`, or `<workspace>/<parent-id>/<session-id>` for a child). Never append another `sandbox/` component. The folder's `.session-owner` marker must match the runtime identity; a mismatch is a hard stop, not an invitation to choose another folder.
+- **The mounted workspace is already the sandbox root.** Get `sandbox_dir` from `workflow_session_status` (`<workspace>/<session-id>`, or `<workspace>/<parent-id>/<session-id>` for a child). Never append another `sandbox/` component. The folder's `.session-owner` marker must match the runtime identity; a mismatch is a hard stop, not an invitation to choose another folder.
 - **Keep clones and scratch inside your own session folder.** Clone repositories to `<sandbox_dir>/<repo-name>`; all build and scratch outputs stay below `sandbox_dir`. The workflow envelope is separate and is the `dir` returned by the bootstrap command; do not clone into it or place workflow contracts in the scratch tree.
 - **Bind lean-ctx to the project clone.** After cloning, pass the clone's absolute path as `path` to project-scoped lean-ctx calls (including impact/search/index operations). Never ask lean-ctx to scan `/home/node/workspace` or another shared parent. If a tool reports that no project is bound or rejects the path, stop after that denial and report it; do not retry the same broad path or issue setup mutations.
 - **Do not repeat denied calls.** A `WorkflowPolicy`/lean-ctx denial is a stop signal. Read the reported state/path, use only the specifically named bootstrap/status route if applicable, and otherwise escalate once rather than replaying variations of the rejected command.
