@@ -4,7 +4,7 @@
 
 **Contract-driven state machine orchestration engine for AI agent workflows.**
 
-State machine: `INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE` (one audited continuation edge: `COMPLETE → INIT` via `scripts/continue-session.sh`)
+State machine: `INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE` (manual recovery from `BLOCKED` via host-authorized `scripts/unblock-session.sh`; one audited continuation edge: `COMPLETE → INIT` via `scripts/continue-session.sh`)
 
 Single source of truth for all AI agents. Reference skills and usage guides for depth. This file is `instructions[0]` - loaded by every agent at session start.
 

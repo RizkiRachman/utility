@@ -18,6 +18,7 @@ G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 M="$ENGINE/scripts/lib/guard-matcher.sh"
 L="$ENGINE/scripts/learning-record.sh"
 RULES_SRC="$ENGINE/rules/rules.json"
+unset WORKFLOW_OPERATOR_OVERRIDE
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session" "$D/rules" "$D/policy" "$D/repo" "$D/adr/docs"
 pass=0; fail=0
@@ -160,6 +161,36 @@ ck "B1 fd-dup + prev read" \
   "$(ctl pre_shell --command "grep x session/scores.jsonl 2>&1 || cat session/contract.json.prev")" allow
 ck "B1 env.example read" "$(ctl pre_shell --command "cat .env.example")" allow
 ck "B1 jq rules read" "$(ctl pre_shell --command "jq . $D/rules/rules.json")" allow
+
+# G1 bootstrap: missing memory receipt must not block read-only access, but it
+# blocks forward transitions and mutations. The exact setter is the recovery
+# lane and is restricted to this resolved contract.
+set_state PLAN
+jq '.governance.memory_bootstrap.at = ""' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
+ck "G1 read-only shell without receipt" "$(ctl pre_shell --command "cat $D/notes.md")" allow
+ck "G1 read-only MCP without receipt" \
+  "$(ctl pre_tool_action --tool docs_search --target "$D/notes.md")" allow
+ck "G1 mutation without receipt" \
+  "$(ctl pre_tool_action --tool knowledge_remember --target "$D/notes.md")" deny
+ck "G1 delegation without receipt" \
+  "$(ctl pre_delegation --agent orchestrator --attempt-hash 47aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01)" deny
+ck "G1 transition without receipt" \
+  "$(ctl pre_transition --to PLAN_SCORED --agent orchestrator --evidence "file:$D/state.md")" deny
+bootstrap_cmd="$ENGINE/scripts/record-evidence.sh --memory-bootstrap --file $D/contract.json"
+ck "G1 sanctioned setter without receipt" "$(ctl pre_shell --command "$bootstrap_cmd")" allow
+WORKFLOW_SESSION_DIR="$D" AUDIT_FILE="$D/audit.jsonl" \
+  bash "$ENGINE/scripts/record-evidence.sh" --memory-bootstrap --file "$D/contract.json"
+ck "G1 setter stamps receipt" \
+  "$(jq -r '.governance.memory_bootstrap.at | length > 0' "$D/contract.json")" true
+
+# BLOCKED recovery is reachable only through the host-authorized wrapper.
+set_state BLOCKED
+unblock_cmd="$ENGINE/scripts/unblock-session.sh --to PLAN --reason t29-operator"
+ck "operator override absent" "$(ctl pre_shell --command "$unblock_cmd")" deny
+ck "inline override does not grant lane" \
+  "$(ctl pre_shell --command "WORKFLOW_OPERATOR_OVERRIDE=1 bash $unblock_cmd")" deny
+ck "operator override command guard" \
+  "$(WORKFLOW_OPERATOR_OVERRIDE=1 ctl pre_shell --command "$unblock_cmd")" allow
 
 # B2 index_status is read-classified even in COMPLETE.
 set_state COMPLETE
@@ -311,12 +342,20 @@ NODE
 # gateToolAction through pre_maintenance (allowed), and the third call must
 # hit the lane rate limit. Fresh audit file isolates the lane budget.
 F_TMP="$D/plugin"; mkdir -p "$F_TMP/session"
-jq --arg d "$F_TMP" '.state = "COMPLETE" | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "t29-lane", parent_id: null, dir: $d, files_copied: [], engine_version: "0"}' "$D/contract.json" > "$F_TMP/c.new" && mv "$F_TMP/c.new" "$F_TMP/session/contract.json"
-f_out=$(WORKFLOW_CONTROLLER="$C" AUDIT_FILE="$F_TMP/audit.jsonl" node --input-type=module - "$G" "$F_TMP" <<'NODE'
+jq --arg d "$F_TMP" '.state = "COMPLETE" | .governance.memory_bootstrap.at = "" | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "t29-lane", parent_id: null, dir: $d, files_copied: [], engine_version: "0"}' "$D/contract.json" > "$F_TMP/c.new" && mv "$F_TMP/c.new" "$F_TMP/session/contract.json"
+f_out=$(WORKFLOW_CONTROLLER="$C" AUDIT_FILE="$F_TMP/audit.jsonl" node --input-type=module - "$G" "$F_TMP" "$ENGINE/scripts" <<'NODE'
 import { pathToFileURL } from "node:url";
-const [g, tmp] = process.argv.slice(2);
+import { readFileSync, writeFileSync } from "node:fs";
+const [g, tmp, scripts] = process.argv.slice(2);
 const m = await import(pathToFileURL(g).href);
 let fail = 0;
+const bootstrap = `bash ${scripts}/record-evidence.sh --memory-bootstrap --file ${tmp}/session/contract.json`;
+try { await m.guardTool(tmp, "lean-ctx_ctx_shell", { command: bootstrap }); }
+catch (e) { console.log(`FAIL F bootstrap setter blocked: ${e.message}`); fail++; }
+const contractPath = `${tmp}/session/contract.json`;
+const contract = JSON.parse(readFileSync(contractPath, "utf8"));
+contract.governance.memory_bootstrap.at = "2026-12-30T00:00:00Z";
+writeFileSync(contractPath, JSON.stringify(contract));
 for (const i of [1, 2]) {
   try { await m.guardTool(tmp, "lean-ctx_index_repository", { path: `${tmp}/repo` }); }
   catch (e) { console.log(`FAIL F lane call ${i} not allowed: ${e.message}`); fail++; }

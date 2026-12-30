@@ -536,6 +536,13 @@ function referencesEnvelope(text, layout) {
 function shellReferencesEnvelope(cmd, layout) {
   return referencesEnvelope(cmd, layout);
 }
+
+function isMemoryBootstrapCommand(cmd, layout) {
+  const script = join(dirname(CONTROLLER), "record-evidence.sh");
+  const command = `${script} --memory-bootstrap --file ${layout.contract}`;
+  return cmd === command || cmd === `bash ${command}`;
+}
+
 // Read/write split, shell side: a transparent command may read its own
 // envelope, but anything that writes into it - redirect targets, writer
 // commands (mv/cp/tee/rm/sed -i/touch/...) - is denied. Writer segments that
@@ -871,6 +878,8 @@ export async function guardTool(directory, tool, args = {}) {
 
   const cwdRef = isShellTool(tool) && ["cwd", "directory", "workdir", "working_directory"]
     .some((k) => referencesEnvelope(String(args[k] || ""), layout));
+  const memoryBootstrapSetter = isShellTool(tool)
+    && isMemoryBootstrapCommand(String(args.command || ""), layout);
   const denySession = () => {
     auditDeniedSessionAccess(layout, tool, args);
     throw new PolicyError("WorkflowPolicy: session artifacts are protected; verify with workflow_session_status (or session_status); if the tool is not loaded, run node /opt/engine/scripts/workflow-session-status.mjs via ctx_shell; use /reload for a fresh session (see session/workflow-audit.jsonl)");
@@ -888,7 +897,7 @@ export async function guardTool(directory, tool, args = {}) {
         if (classifyTool(sel.tool, argTokensOf(args)) !== "read") { allRead = false; break; }
       }
       if (!allRead) denySession();
-    } else if (isShellTool(tool) && (shellReferencesEnvelope(args.command, layout) || cwdRef)) {
+    } else if (isShellTool(tool) && !memoryBootstrapSetter && (shellReferencesEnvelope(args.command, layout) || cwdRef)) {
       const cmd = String(args.command || "");
       // Opaque forms cannot be proven read-only; envelope writes (redirect
       // targets, writer commands) and protected-artifact violations fail.

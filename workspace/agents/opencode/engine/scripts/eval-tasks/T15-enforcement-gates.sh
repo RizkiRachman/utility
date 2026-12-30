@@ -24,6 +24,10 @@ CONTRACT_FILE="$D/bad.json" bash "$C" pre_tool_action --tool edit --target "$D/R
 
 # 2. Scored edges require ledger evidence, not just a file.
 jq '.session.task_id="task-current"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
+if trans PLAN "file:$D/state.md"; then
+  fail=$((fail+1)); echo "FAIL INIT->PLAN accepted without memory bootstrap receipt"
+else pass=$((pass+1)); fi
+jq --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.governance.memory_bootstrap.at=$t' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 trans PLAN "file:$D/state.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL INIT->PLAN"; }
 jq '.score.combined=70 | .score.verdict="PASS"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 trans PLAN_SCORED "file:$D/state.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL PLAN->PLAN_SCORED"; }
@@ -53,8 +57,13 @@ trans EXECUTE "ledger:PASS" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAI
 jq '.score.combined=0 | .score.verdict="BLOCKED"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 trans BLOCKED "file:$D/state.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ->BLOCKED"; }
 if trans INIT "file:$D/state.md"; then fail=$((fail+1)); echo "FAIL BLOCKED exit accepted file"; else pass=$((pass+1)); fi
-jq '.governance.user_override=true' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
-trans INIT "manual:user reviewed SLA breach" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL BLOCKED exit rejected manual"; }
+if bash "$ENGINE/scripts/record-evidence.sh" --user-override --override-reason operator-review --file "$D/contract.json" >/dev/null 2>&1; then
+  fail=$((fail+1)); echo "FAIL untrusted user override accepted"
+else pass=$((pass+1)); fi
+WORKFLOW_OPERATOR_OVERRIDE=1 WORKFLOW_SESSION_DIR="$D" CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" \
+  bash "$ENGINE/scripts/unblock-session.sh" --to INIT --reason operator-review >/dev/null 2>&1 \
+  && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL sanctioned BLOCKED recovery rejected"; }
+ok "unblock consumes user override" "$(jq -r '.governance.user_override' "$D/contract.json")" false
 
 # 3b. Retry exhaustion, not only low score, makes BLOCKED escalation legal.
 jq '.state="EXECUTE_SCORED" | .score.combined=60 | .retry.attempt=3 | .retry.max_attempts=3' "$D/contract.json" > "$D/exhausted.json"

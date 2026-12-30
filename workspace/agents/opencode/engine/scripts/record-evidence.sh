@@ -19,6 +19,7 @@
 # Usage:
 #   record-evidence.sh [--file PATH] [--memory-bootstrap] [--judge-backed N]
 #                      [--entries N] [--coverage-pct N] [--human-override]
+#                      [--user-override --override-reason TOKEN]
 #                      [--verbose]
 #
 # Exit codes: 0 applied, 1 runtime failure, 2 usage or validation error.
@@ -33,6 +34,7 @@ usage() {
   cat >&2 <<'USAGE'
 usage: record-evidence.sh [--file PATH] [--memory-bootstrap] [--judge-backed N]
                           [--entries N] [--coverage-pct N] [--human-override]
+                          [--user-override --override-reason TOKEN]
                           [--verbose]
   --file PATH        contract to update (default: resolve via lib/paths.sh)
   --memory-bootstrap stamp governance.memory_bootstrap.at (ISO-8601 UTC)
@@ -42,6 +44,9 @@ usage: record-evidence.sh [--file PATH] [--memory-bootstrap] [--judge-backed N]
                      default: derived from judge_backed and entries when
                      entries > 0, else left unchanged
   --human-override   set judge_coverage.human_override to 1
+  --user-override    set governance.user_override for a BLOCKED-state unblock;
+                     requires host-only WORKFLOW_OPERATOR_OVERRIDE=1
+  --override-reason  audited single-token reason for --user-override
   --verbose          print what was resolved and written
 Exit: 0 applied, 1 runtime failure, 2 usage error.
 USAGE
@@ -62,6 +67,8 @@ JUDGE_BACKED=""
 ENTRIES=""
 COVERAGE_PCT=""
 HUMAN_OVERRIDE=0
+USER_OVERRIDE=0
+OVERRIDE_REASON=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -83,13 +90,17 @@ while [[ $# -gt 0 ]]; do
       [[ "$2" -le 100 ]] || die "--coverage-pct expects an integer between 0 and 100, got: $2" 2
       COVERAGE_PCT="$2"; shift 2 ;;
     --human-override) HUMAN_OVERRIDE=1; shift ;;
+    --user-override) USER_OVERRIDE=1; shift ;;
+    --override-reason)
+      [[ $# -ge 2 ]] || { usage; exit 2; }
+      OVERRIDE_REASON="$2"; shift 2 ;;
     --verbose) VERBOSE=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage; die "unknown arg: $1" 2 ;;
   esac
 done
 
-[[ "$SET_MB" -eq 1 || -n "$JUDGE_BACKED" || -n "$ENTRIES" || -n "$COVERAGE_PCT" || "$HUMAN_OVERRIDE" -eq 1 ]] \
+[[ "$SET_MB" -eq 1 || -n "$JUDGE_BACKED" || -n "$ENTRIES" || -n "$COVERAGE_PCT" || "$HUMAN_OVERRIDE" -eq 1 || "$USER_OVERRIDE" -eq 1 ]] \
   || { usage; die "nothing to do: pass at least one setter flag" 2; }
 
 # Resolve the contract: an explicit --file wins, else the project session
@@ -104,6 +115,17 @@ jq -e . "$CONTRACT" >/dev/null 2>&1 || die "contract does not parse as JSON: $CO
 
 TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 STATE_BEFORE="$(jq -r '.state // "INIT"' "$CONTRACT" 2>/dev/null)" || STATE_BEFORE="INIT"
+if [[ "$USER_OVERRIDE" -eq 1 ]]; then
+  [[ "${WORKFLOW_OPERATOR_OVERRIDE:-}" == "1" ]] \
+    || die "--user-override requires the host-only WORKFLOW_OPERATOR_OVERRIDE=1 grant"
+  [[ "$STATE_BEFORE" == "BLOCKED" ]] || die "--user-override is valid only in BLOCKED state"
+  [[ "$OVERRIDE_REASON" =~ ^[A-Za-z0-9._-]{3,120}$ ]] \
+    || die "--user-override requires --override-reason with 3-120 safe characters" 2
+  [[ "$SET_MB" -eq 0 && -z "$JUDGE_BACKED" && -z "$ENTRIES" && -z "$COVERAGE_PCT" && "$HUMAN_OVERRIDE" -eq 0 ]] \
+    || die "--user-override cannot be combined with other evidence setters" 2
+elif [[ -n "$OVERRIDE_REASON" ]]; then
+  die "--override-reason requires --user-override" 2
+fi
 
 # coverage_pct: the explicit flag wins; else derived from judge_backed and
 # entries when entries > 0 (judge_backed falls back to the stored value);
@@ -135,12 +157,14 @@ if ! jq \
   --argjson en "${ENTRIES:-0}" \
   --argjson has_cov "$( [[ -n "$COV_FINAL" ]] && echo 1 || echo 0 )" \
   --argjson cov "${COV_FINAL:-0}" \
-  --argjson ho "$HUMAN_OVERRIDE" '
+  --argjson ho "$HUMAN_OVERRIDE" \
+  --argjson user_override "$USER_OVERRIDE" '
   if $set_mb == 1 then .governance.memory_bootstrap.at = $ts else . end
   | if $has_jb == 1 then .governance.judge_coverage.judge_backed = $jb else . end
   | if $has_en == 1 then .governance.judge_coverage.entries = $en else . end
   | if $has_cov == 1 then .governance.judge_coverage.coverage_pct = $cov else . end
   | if $ho == 1 then .governance.judge_coverage.human_override = 1 else . end
+  | if $user_override == 1 then .governance.user_override = true else . end
 ' "$CONTRACT" > "$TMP" 2>/dev/null; then
   discard_tmp; die "jq transform failed for $CONTRACT"
 fi
@@ -168,6 +192,10 @@ if [[ "$HUMAN_OVERRIDE" -eq 1 ]] \
   && [[ "$(jq -r '.governance.judge_coverage.human_override // 0' "$TMP" 2>/dev/null)" != "1" ]]; then
   discard_tmp; die "staged contract lost human_override"
 fi
+if [[ "$USER_OVERRIDE" -eq 1 ]] \
+  && [[ "$(jq -r '.governance.user_override // false' "$TMP" 2>/dev/null)" != "true" ]]; then
+  discard_tmp; die "staged contract lost user_override"
+fi
 
 mv "$TMP" "$CONTRACT" || { discard_tmp; die "atomic rename failed for $CONTRACT"; }
 
@@ -178,6 +206,7 @@ detail_parts=()
 [[ -n "$ENTRIES" ]] && detail_parts+=("entries=$ENTRIES")
 [[ -n "$COV_FINAL" ]] && detail_parts+=("coverage_pct=$COV_FINAL")
 [[ "$HUMAN_OVERRIDE" -eq 1 ]] && detail_parts+=("human_override=1")
+[[ "$USER_OVERRIDE" -eq 1 ]] && detail_parts+=("user_override=1;reason=$OVERRIDE_REASON")
 DETAIL="$(IFS=';'; printf '%s' "${detail_parts[*]}")"
 vlog "updated $CONTRACT (state $STATE_BEFORE): $DETAIL"
 
