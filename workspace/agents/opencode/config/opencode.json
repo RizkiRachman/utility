@@ -149,19 +149,6 @@
           "name": "GLM 5.3 Flash (executor + default; 1M ctx)"
         }
       }
-    },
-    "sandbase": {
-      "name": "sandbase",
-      "package": "@opencode/ai/providers/openai-compatible",
-      "settings": {
-        "baseURL": "https://api.sandbase.ai/v1",
-        "apiKey": "sk-178c3ceb2f1f577d7f00f777fc2cdf8f46a9d6148d0f85f2dde62131bcb22cc8"
-      },
-      "models": {
-        "deepseek-v4.1-flash:free": {
-          "name": "deepseek-v4.1-flash-free"
-        }
-      }
     }
   },
   "agents": {
