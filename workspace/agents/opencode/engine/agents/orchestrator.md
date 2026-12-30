@@ -79,7 +79,14 @@ This means you do NOT need to manually pass envelope contents in delegation prom
 
 ## Workflow
 
-For every task, follow this sequence:
+For every task, follow the full state machine; task size and labels never
+remove phases or gates. Keep source edits and recognized shell mutations
+inside `EXECUTE`; use MCP mutations only in their configured allowed states.
+OpenCode's workflow guard enforces these boundaries. If it denies an action,
+stop and follow the stated prerequisite; never retry through another tool,
+shell form, or subagent.
+
+Follow this sequence:
 
 ### 0. Context Load
 - Read `PROJECT.md` for project vision, scope, and constraints

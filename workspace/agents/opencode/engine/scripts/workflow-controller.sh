@@ -95,6 +95,8 @@ POLICY=$(jq -r '[
   IFS= read -r LANE_STATES; IFS= read -r LANE_MAX; IFS= read -r TERMINAL_STATES; } <<< "$POLICY"
 LANE_MAX="${LANE_MAX:-2}"
 TERMINAL_STATES="${TERMINAL_STATES:-COMPLETE}"
+WRITE_STATES=$(jq -r '(.enforcement.flow_compliance.write_allowed_states // ["EXECUTE"]) | join(" ")' "$RULES" 2>/dev/null)
+FLOW_REQUIRED=$(jq -r '.enforcement.flow_compliance.require_full_flow // false' "$RULES" 2>/dev/null)
 # Rollout mode for the file-based foundation checks (shadow default). The
 # mode travels on audit records only; no allow/deny logic reads it yet.
 ROLLOUT_MODE=$(jq -r '.rollout.default_mode // "shadow"' "$RULES" 2>/dev/null)
@@ -373,6 +375,9 @@ deny() {
   exit 1
 }
 
+[[ "$FLOW_REQUIRED" == "true" ]] || \
+  deny "full workflow enforcement is disabled or missing in rules.json" "$(wf_reason_code policy_tamper)"
+
 # Deadlock lesson (D47): a denial that names a contract failure without an
 # executable recovery path wedges agents - clearing the session was the only
 # escape. Every contract-related deny must carry the sanctioned break-glass
@@ -454,7 +459,16 @@ protected_shell_write() {
 # boundary match used for tool arguments. This closes state gates without
 # treating ordinary shell reads as mutations.
 shell_mutating() {
-  local cmd="$1" token
+  local cmd="$1" token seg first
+  while IFS= read -r seg; do
+    [[ -n "$seg" ]] || continue
+    guard_is_opaque "$seg" && return 0
+    guard_writer_cmd "$seg" && return 0
+    read -r first _ <<< "$(guard_trim "$seg")"
+    first="${first##*/}"
+    [[ "$GUARD_INTERPRETERS" == *" $first "* ]] && return 0
+    [[ -n "$(guard_redirect_targets "$seg")" ]] && return 0
+  done < <(guard_split_segments "$cmd")
   [[ -n "$MUTATING_TOKENS" ]] || return 1
   for token in ${MUTATING_TOKENS//|/ }; do
     [[ "$cmd" =~ (^|[^a-zA-Z0-9_-])${token}([^a-zA-Z0-9_-]|$) ]] && return 0
@@ -646,7 +660,8 @@ case "$OP" in
       shell_mutating "$CMD" && deny "mutating shell command not allowed in terminal state $STATE" "$(wf_reason_code mutating_state)"
     fi
     if shell_mutating "$CMD"; then
-      [[ -z "$MUTATING_STATES" || " $MUTATING_STATES " == *" $STATE "* ]] || deny "mutating shell command not allowed in state $STATE" "$(wf_reason_code mutating_state)"
+      [[ " $WRITE_STATES " == *" $STATE "* ]] || \
+        deny "shell mutation is allowed only in state(s): $WRITE_STATES (current: $STATE)" "$(wf_reason_code mutating_state)"
     fi
     kind=$(protected_shell_write "$CMD") && deny "protected artifact write via shell: $CMD" "$(wf_reason_code "$kind")"
     allow "shell ${CMD:0:80}" "ALLOW shell command" ;;
@@ -664,6 +679,10 @@ case "$OP" in
     heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
     memory_bootstrap_required || deny "memory bootstrap receipt missing; complete G0/G1 bootstrap first" "$(wf_reason_code evidence_denied)"
     class=$(guard_classify "$TOOL" "${ARG_TOKENS[@]}")
+    if tool_is_write "$TOOL"; then
+      [[ " $WRITE_STATES " == *" $STATE "* ]] || \
+        deny "host write tool $TOOL is allowed only in state(s): $WRITE_STATES (current: $STATE)" "$(wf_reason_code mutating_state)"
+    fi
     if tool_is_write "$TOOL" || [[ "$class" != "read" ]]; then
       [[ ${#TARGETS[@]} -gt 0 ]] || deny "missing --target for $TOOL" "$(wf_reason_code missing_arg)"
       for t in "${TARGETS[@]}"; do
@@ -686,14 +705,14 @@ case "$OP" in
           *) deny "tool $TOOL (class $class) not allowed in terminal state $STATE" "$(wf_reason_code unclassified_state)" ;;
         esac
       fi
-      # State gate (F-07): mutating-classified tools only in states that allow
-      # them. This is the exact predicate of the removed tool_is_mutating,
-      # expressed through the single classification path: host write tools
-      # (edit/write/patch, class unclassified) stay state-unrestricted, while
-      # any boundary match of a mutating token (name or arg token) is mutate.
+      # Full-flow gate: host writes are execution-only; MCP mutations follow
+      # their explicitly configured workflow-state allowlist.
       if [[ "$class" == "mutate" ]]; then
-        [[ -z "$MUTATING_STATES" || " $MUTATING_STATES " == *" $STATE "* ]] || \
+        [[ " $MUTATING_STATES " == *" $STATE "* ]] || \
           deny "mutating tool $TOOL not allowed in state $STATE" "$(wf_reason_code mutating_state)"
+      elif [[ "$class" == "unclassified" ]]; then
+        [[ " $WRITE_STATES " == *" $STATE "* ]] || \
+          deny "unclassified non-read tool $TOOL is allowed only in state(s): $WRITE_STATES (current: $STATE)" "$(wf_reason_code unclassified_state)"
       fi
     fi
     allow "$TOOL ${TARGET:-}" "ALLOW tool=$TOOL state=$STATE class=$class" ;;

@@ -49,7 +49,9 @@ flowchart TB
 
 ## Orchestration workflow
 
-Every transition carries a score: rule checks first, then an LLM judge, then a combined verdict. 70 or above passes, 50 to 69 retries with feedback, below 50 (or three exhausted retries) blocks.
+Every task follows the full state machine; task size, urgency, or a task-class label never skips a state, score gate, review, or completion gate. Each scored phase runs rule checks first, then an LLM judge, then a combined verdict. A score of 70 or above passes, 50-69 retries with feedback, and below 50 (or three exhausted retries) blocks.
+
+The workflow guard makes the phase boundary mechanical: host edit/write/patch calls and recognized shell mutations are allowed only in `EXECUTE`. MCP mutations follow their explicit `mutating_allowed_states` allowlist, and unknown non-read tools are denied outside `EXECUTE`. A denial requires completing the named transition or score gate; do not retry through a different tool or shell form. `BLOCKED` requires user intervention and resumes only through a permitted, audited transition.
 
 ```mermaid
 stateDiagram-v2
@@ -63,6 +65,7 @@ stateDiagram-v2
     REVIEW --> REVIEW_SCORED
     REVIEW_SCORED --> COMPLETE : score >= 70
     COMPLETE --> [*]
+    COMPLETE --> INIT : audited continuation (user override)
 
     PLAN_SCORED --> BLOCKED : score < 50
     EXECUTE_SCORED --> BLOCKED : score < 50
@@ -70,7 +73,10 @@ stateDiagram-v2
     PLAN_SCORED --> EXECUTE : retry 50-69 (max 3)
     EXECUTE_SCORED --> EXECUTE : retry 50-69 (max 3)
     REVIEW_SCORED --> REVIEW : retry 50-69 (max 3)
-    BLOCKED --> EXECUTE : user guidance
+    BLOCKED --> INIT : user override (new task)
+    BLOCKED --> PLAN : user override (resume planning)
+    BLOCKED --> EXECUTE : user override (resume execution)
+    BLOCKED --> REVIEW : user override (resume review)
 
     note right of PLAN_SCORED
         Scoring tiers per transition:
@@ -79,6 +85,12 @@ stateDiagram-v2
         3. combined verdict: >= 70 PASS
     end note
 ```
+
+Source edits and recognized shell mutations are policy-gated to `EXECUTE`;
+planning and review agents remain read-only. Explicit MCP mutation allowlists
+support workflow persistence without opening alternate source-edit paths.
+Task class changes supplemental evidence only and cannot bypass this state
+machine.
 ## Per-tab orchestration envelopes
 
 An OpenCode tab owns one orchestration envelope. The guard reads the active `sessionID` and `parentID` from the hook event or the `get_session_id` tool context and publishes them to the process environment before any policy check. Every enforcement layer then resolves the same directory: `<root>/<parent>/<tab>/`. A missing contract resolves to INIT, so a new tab can bootstrap without unlocking an existing envelope.

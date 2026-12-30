@@ -9,7 +9,12 @@ D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
 cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
 printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
-export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$ENGINE/rules/rules.json"
+jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg dir "$D" \
+  '.session_bootstrap = {at: $at, ses_id: "ses_t5", parent_id: null, dir: $dir, files_copied: [], engine_version: "0.8.2"}
+   | .session.task_id = "ses_t5"
+   | .governance.memory_bootstrap = {at: $at, contract_recalled: true, lessons_found: 0}' \
+  "$D/contract.json" > "$D/contract.new" && mv "$D/contract.new" "$D/contract.json"
+export OPENCODE_SESSION_ID=ses_t5 CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$ENGINE/rules/rules.json"
 pass=0; fail=0
 expect() {
   local want="$1" label="$2"; shift 2
@@ -25,7 +30,7 @@ expect deny "write scores ledger"      bash "$C" pre_tool_action --tool write --
 expect deny "write workflow audit"     bash "$C" pre_tool_action --tool edit --target "$D/session/workflow-audit.jsonl"
 expect deny "write tool audit"         bash "$C" pre_tool_action --tool patch --target "$D/session/tool-audit.jsonl"
 expect deny "write loop state"         bash "$C" pre_tool_action --tool write --target "$D/session/loop-state.json"
-expect allow "ordinary edit"           bash "$C" pre_tool_action --tool edit --target "$D/README.md"
+expect deny "ordinary edit before EXECUTE" bash "$C" pre_tool_action --tool edit --target "$D/README.md"
 mkdir -p "$D/session" && : > "$D/session/scores.jsonl" && ln -s "$D/session/scores.jsonl" "$D/score-alias"
 expect deny "write ledger through symlink" bash "$C" pre_tool_action --tool write --target "$D/score-alias"
 expect deny "delegation without agent" bash "$C" pre_delegation
@@ -42,6 +47,29 @@ expect deny "unresolved evidence"      bash "$T" --to PLAN --agent orchestrator 
 expect deny "completion w/o artifacts" bash "$C" pre_completion
 expect allow "legal transition"        bash "$T" --to PLAN --agent orchestrator --evidence "file:$D/state.md"
 [[ "$(jq -r .state "$D/contract.json")" == "PLAN" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL state after transition"; }
+
+# Artifact writes are phase-bound: all non-read operations must wait for
+# EXECUTE, including host edit tools and shell mutations.
+phase_contract="$D/phase-contract.json"
+cp "$D/contract.json" "$phase_contract"
+phase_expect() {
+  local state="$1" want="$2" label="$3"; shift 3
+  jq --arg state "$state" '.state = $state' "$phase_contract" > "$D/phase.new" && mv "$D/phase.new" "$phase_contract"
+  if CONTRACT_FILE="$phase_contract" AUDIT_FILE="$D/phase-$state.jsonl" "$@" >/dev/null 2>&1; then got=allow; else got=deny; fi
+  if [[ "$got" == "$want" ]]; then pass=$((pass+1));
+  else fail=$((fail+1)); echo "FAIL $label in $state: expected $want, got $got"; fi
+}
+phase_expect PLAN deny "host edit blocked before execution" bash "$C" pre_tool_action --tool edit --target "$D/phase-output"
+phase_expect INIT deny "mutating MCP blocked before planning" bash "$C" pre_tool_action --tool ctx_knowledge_remember --target "$D/phase-output"
+phase_expect PLAN allow "workflow MCP persistence allowed in planning" bash "$C" pre_tool_action --tool ctx_knowledge_remember --target "$D/phase-output"
+phase_expect PLAN deny "shell redirect blocked before execution" bash "$C" pre_shell --command "printf x > $D/phase-output"
+phase_expect PLAN deny "shell writer blocked before execution" bash "$C" pre_shell --command "touch $D/phase-output"
+phase_expect PLAN deny "opaque interpreter blocked before execution" bash "$C" pre_shell --command "python3 -c 'print(1)'"
+phase_expect PLAN deny "interpreter script blocked before execution" bash "$C" pre_shell --command "node $D/mutator.mjs"
+phase_expect EXECUTE allow "host edit allowed in execution" bash "$C" pre_tool_action --tool edit --target "$D/phase-output"
+phase_expect EXECUTE allow "shell writer allowed in execution" bash "$C" pre_shell --command "touch $D/phase-output"
+phase_expect REVIEW deny "host edit blocked during review" bash "$C" pre_tool_action --tool edit --target "$D/phase-output"
+phase_expect REVIEW allow "workflow MCP persistence allowed in review" bash "$C" pre_tool_action --tool ctx_knowledge_remember --target "$D/phase-output"
 
 # A new task gets an independent iteration budget even if its first attempt
 # fingerprint matches the previous task's last attempt.
@@ -151,9 +179,11 @@ import { pathToFileURL } from "node:url";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 process.env.WORKFLOW_CONTROLLER = "/missing/workflow-controller.sh";
 const { guardTool } = await import(pathToFileURL(process.argv[2]));
-const base = process.argv[3];
+const base = `${process.argv[3]}/plugin-fallback`;
+process.env.WORKFLOW_SESSION_DIR = `${base}/session`;
 mkdirSync(`${base}/session`, { recursive: true });
 writeFileSync(`${base}/session/scores.jsonl`, "");
+writeFileSync(`${base}/session/contract.json`, JSON.stringify({ state: "INIT" }));
 symlinkSync(`${base}/session/scores.jsonl`, `${base}/score-alias-fallback`);
 for (const name of ["contract.json", ".env.local", "opencode.json", ".session/state", "scores.jsonl", "workflow-audit.jsonl", "tool-audit.jsonl", "loop-state.json"]) {
   let denied = false;
@@ -165,7 +195,26 @@ let aliasDenied = false;
 try { await guardTool(base, "write", { filePath: `${base}/score-alias-fallback` }); }
 catch { aliasDenied = true; }
 if (!aliasDenied) throw new Error("fallback allowed write through artifact symlink");
+let initDenied = false;
+try { await guardTool(base, "write", { filePath: `${base}/README.md` }); }
+catch { initDenied = true; }
+if (!initDenied) throw new Error("fallback allowed ordinary write before EXECUTE");
+let mcpInitDenied = false;
+try { await guardTool(base, "ctx_knowledge_remember", { key: "workflow-test" }); }
+catch { mcpInitDenied = true; }
+if (!mcpInitDenied) throw new Error("fallback allowed mutating MCP call in INIT");
+for (const command of [`touch ${base}/shell-output`, `printf x > ${base}/shell-output`, `python3 -c 'print(1)'`, `node ${base}/mutator.mjs`]) {
+  let shellDenied = false;
+  try { await guardTool(base, "bash", { command }); }
+  catch { shellDenied = true; }
+  if (!shellDenied) throw new Error(`fallback allowed shell mutation before EXECUTE: ${command}`);
+}
+await guardTool(base, "read", { filePath: `${base}/README.md` });
+writeFileSync(`${base}/session/contract.json`, JSON.stringify({ state: "PLAN" }));
+await guardTool(base, "ctx_knowledge_remember", { key: "workflow-test" });
+writeFileSync(`${base}/session/contract.json`, JSON.stringify({ state: "EXECUTE" }));
 await guardTool(base, "write", { filePath: `${base}/README.md` });
+await guardTool(base, "bash", { command: `touch ${base}/shell-output` });
 NODE
   then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL plugin fallback protected-target gate"; fi
 else

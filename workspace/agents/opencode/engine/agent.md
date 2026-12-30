@@ -301,26 +301,31 @@ One owner per capability; agents must use the designated tool, not a parallel pa
 
 ## 5. Development Workflow
 
-### Tier Routing (read first)
+### Task sizing (no workflow bypass)
 
-Classify every task before any ceremony starts. The classification is a
-single decision the orchestrator makes and records in the session notes;
-it is never re-derived per phase.
+Every task follows the full state machine and uses a live orchestration
+envelope: `INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW →
+REVIEW_SCORED → COMPLETE`. Small tasks may have shorter plans and lighter
+evidence, but task size, urgency, or a `trivial`/`prototype` label never skips a
+state, score gate, review, or completion gate. Do not edit inline before the
+contract reaches `EXECUTE`.
 
-| Tier | Shape | Ceremony |
-| ---- | ----- | -------- |
-| T1 Direct | 1-2 files, git-revertible, unambiguous scope | Inline execution: edit, run gates, commit. No state machine, no envelope, no delegation. Budget: about 10 turns. |
-| T2 Light | 3-10 files, parallelizable, clear scope | One full-context delegation plus verification. session/state.md notes suffice; contract.json optional. Budget: about 20 turns. |
-| T3 Full | ambiguous scope, multi-service, security-sensitive, or an audit on request | The full flow: envelope, analysts, developer, cross-model review, scoring pipeline. |
+The workflow guard is authoritative, not this instruction: it denies direct
+edit/write/patch tools and recognized shell mutations outside
+`enforcement.flow_compliance.write_allowed_states` (currently `EXECUTE`).
+MCP mutations follow their separate explicit `mutating_allowed_states`
+allowlist; unknown non-read tools are denied outside `EXECUTE`. Use approved
+transition and scoring scripts to advance. A guard denial means stop, report
+the required state, and follow the workflow; do not retry through another
+tool, shell form, or agent.
 
-Rules:
-
-- The state machine and the scoring pipeline exist for T3. Running T1 or T2 work through T3 ceremony is not discipline; it is waste.
-- Minimum gates are never skipped at any tier: the repo check scripts or loop-validate runs before every ship. Production gates apply by task class (see task classes below).
-- When the tier is unclear, classify one level lower, T3 becomes T2 and T2 becomes T1, and raise it only when the work proves bigger.
-- Security-sensitive changes are always T3.
-
-**Task class (recorded in `session.task_class`):** `trivial` (docs/typo, direct), `standard` (one-file fix, single implement-review loop), `cross-service` (multi-file feature, full graph with spec), `security-critical` (full graph, independent security review + council), `prototype` (explicit prototype mode: minimum gates only, no production orchestration). Full orchestration applies only to `standard` and higher. Two gate levels: minimum gates (repo check scripts or loop-validate before every ship) run for every tier and class, prototype included; production gates (spec gate, cross-model review, scoring pipeline) apply only to `standard` and higher.
+Task class (`session.task_class`) controls additional evidence, not whether the
+workflow applies: `trivial` may use concise GWT criteria, `standard` uses the
+normal implement-review gates, `cross-service` adds a spec and architecture
+evidence, `security-critical` adds independent security review and council,
+and `prototype` may relax production-only checks only when the user explicitly
+requests a prototype. Minimum state, scoring, review, and pre-ship gates remain
+mandatory for every class.
 
 ### Phase Telemetry
 
@@ -602,12 +607,12 @@ Every tool call is one full LLM inference round-trip. The rules below are mandat
 
 1. **Batch rule** - 2+ independent tool calls: issue them in ONE turn (parallel), never serialized.
 2. **Chain rule** - dependent commands on the same tool: ONE call chained with `&&` (commit-push-sync-verify is one call), never one call per step.
-3. **Gate-first rule** - check policy/security constraints BEFORE composing a command. A blocked command costs a full wasted inference; never retry-blind - reroute through the sanctioned path.
+3. **Gate-first rule** - check policy/security constraints BEFORE composing a command. If denied, satisfy the stated prerequisite; never switch tools or shell forms to evade the gate.
 4. **Spawn-tax rule** - every subagent prompt carries complete context (requirements, decisions, retry issues, exact paths). Subagents start at turn 1 of real work - zero re-discovery turns.
-5. **Tier rule** - execution tiers by blast radius × reversibility × ambiguity:
-  - **T1 Direct** (1-2 files, git-revertible, clear scope): orchestrator executes inline - edit → check → commit → push → verify. No subagent, no ceremony. Budget ≤10 turns.
-  - **T2 Light** (3-10 files, parallelizable): max ONE subagent with a full-context prompt; orchestrator verifies after. Budget ≤20 turns.
-  - **T3 Full** (security-sensitive, ambiguous scope, multi-service, or user-requested audit): analyst → developer → review with all gates.
+5. **Tier rule** - tiers choose implementation ownership by blast radius, reversibility, and ambiguity; they never skip the state machine:
+  - **T1 Small** (1-2 files, reversible, clear scope): orchestrator may implement inline during `EXECUTE`; full plan, scoring, review, and completion gates still apply. Budget <=10 turns.
+  - **T2 Bounded** (3-10 files, parallelizable): max ONE subagent with a full-context prompt; orchestrator verifies after. Full phase gates still apply. Budget <=20 turns.
+  - **T3 Full** (ambiguous scope, multi-service, security-sensitive, or an audit on request): analyst -> developer -> review with additional evidence and all gates.
 6. **Verdict rule** - mechanical decisions (score pass/fail, routing choice, risk class): single-shot, no-tools inference on the cheapest capable model. Never a tool-loop turn.
 
 7. **lean-ctx fluency rule** - follow /opt/engine/usage/lean-ctx.md §13 (Field Guide): descend the discovery→zoom→edit ladder, use `diff`-mode re-reads, verify exit status alongside compressed output, recover archives with `ctx_expand` - and never edit from compressed views.

@@ -6,15 +6,15 @@ Mandatory tool-call discipline for all agents. Every tool call is one full LLM i
 
 1. **Batch rule**  -  2+ independent tool calls: one turn, parallel. Serialized independent calls are the most common waste pattern.
 2. **Chain rule**  -  dependent commands on the same tool: one call chained with `&&` (commit-push-sync-verify is ONE call, not five).
-3. **Gate-first rule**  -  check policy/security constraints BEFORE composing a command. A blocked command costs a full wasted inference. Never retry-blind; reroute through the sanctioned path (native edit, scratch-file + mv, file-mode interpreters).
+3. **Gate-first rule**  -  check policy/security constraints BEFORE composing a command. If denied, satisfy the stated workflow prerequisite; never switch tools or shell forms to evade the gate.
 4. **Spawn-tax rule**  -  subagent prompts carry complete context: requirements, decisions, retry issues, exact file paths, validation steps. A subagent that re-discovers state burns turns the parent already paid for.
-5. **Tier rule**  -  execution tiers by blast radius x reversibility x ambiguity:
+5. **Tier rule**  -  execution tiers choose implementation ownership by blast radius x reversibility x ambiguity; they never skip workflow phases:
 
    | Tier | When | Flow | Budget |
    |---|---|---|---|
-   | T1 Direct | 1-2 files, git-revertible, clear scope | orchestrator inline: edit -> check -> commit -> push -> verify | <=10 turns |
-   | T2 Light | 3-10 files or parallelizable | max ONE subagent, full-context prompt, orchestrator verifies | <=20 turns |
-   | T3 Full | security-sensitive, ambiguous, multi-service, audit requested | analyst -> developer -> review, all gates | unconstrained |
+   | T1 Small | 1-2 files, reversible, clear scope | orchestrator may implement inline during EXECUTE; full plan/score/review/complete gates | <=10 turns |
+   | T2 Bounded | 3-10 files or parallelizable | max ONE subagent, full-context prompt, orchestrator verifies; full phase gates | <=20 turns |
+   | T3 Full | security-sensitive, ambiguous, multi-service, audit requested | analyst -> developer -> review, with additional evidence and all gates | unconstrained |
 
 6. **Verdict rule**  -  mechanical decisions (score pass/fail, route choice, risk class, retry-or-stop): single-shot no-tools inference on the cheapest capable model. Never a tool-loop turn.
 
