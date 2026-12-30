@@ -927,7 +927,10 @@ export async function guardTool(directory, tool, args = {}) {
     throw new PolicyError(`WorkflowPolicy: controller unavailable; delegation by ${agent} fails closed (see session/workflow-audit.jsonl)`);
   }
 
-  if (isGuardedTool(tool) || classifyTool(tool, argTokensOf(args)) !== "read") {
+  const nestedReadCall = /(?:^|[_-])ctx_call$/i.test(String(tool || ""))
+    && typeof args.name === "string"
+    && classifyTool(args.name, argTokensOf(args.arguments)) === "read";
+  if (!nestedReadCall && (isGuardedTool(tool) || classifyTool(tool, argTokensOf(args)) !== "read")) {
     gateToolAction(layout, tool, args);
   }
 }
