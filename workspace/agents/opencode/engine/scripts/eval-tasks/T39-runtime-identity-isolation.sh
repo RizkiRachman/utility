@@ -19,7 +19,7 @@ ok "v1 hook adopts first" "$(has "$IDX" 'adoptSessionIdentity(input);')" "yes"
 ok "tool context adopts" "$(has "$IDX" 'adoptSessionIdentity(c);')" "yes"
 ok "parent id published" "$(has "$G" 'OPENCODE_PARENT_SESSION_ID = parent')" "yes"
 ok "sibling check exported" "$(has "$G" 'export function crossSessionRef')" "yes"
-ok "sibling check wired" "$(has "$G" 'crossSessionRef(args, layout, isShellTool(tool))')" "yes"
+ok "sibling check wired" "$(has "$G" 'crossSessionRef(args, layout, isShellTool(tool), base, tool)')" "yes"
 ok "tool matching stays token based" "$(has "$G" 'const toolParts = (tool)')" "yes"
 
 if command -v node >/dev/null 2>&1; then
