@@ -266,7 +266,7 @@ Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by p
 | Scoring and metrics | `/opt/engine/scripts/decision-journal.sh` | Decision log |
 | Quality gates | `/opt/engine/scripts/health-check.sh` | 6-dimension health verification |
 | Quality gates | `/opt/engine/scripts/validate-toolkit.sh` | Full toolkit integrity check |
-| Quality gates | `/opt/engine/scripts/check-cross-references.sh` | 8-check link/ID integrity linter |
+| Quality gates | `/opt/engine/scripts/check-cross-references.sh` | 10-check link/ID integrity linter |
 | Quality gates | `/opt/engine/scripts/check-doc-style.sh` | Doc style gate (em/en dashes, AI vocabulary, placeholders) |
 | Quality gates | `/opt/engine/scripts/check-conventions.sh` | Architecture convention checking |
 | Quality gates | `/opt/engine/scripts/check-plugins.sh` | V2 plugin-path rule (rejects `file://`-to-file) |
@@ -427,7 +427,7 @@ Scratch work from any session lives in the **project-root** `sandbox/` directory
 - [x] Three-tier scoring pipeline
 - [x] 17 specialized agent instructions (scrum team)
 - [x] Skill packaging (47 engine-owned SKILL.md directories; `package.json` where a skill needs deps; plugin-bundled CLI skills register at runtime and are not counted)
-- [x] Cross-reference linting (scripts/check-cross-references.sh: 8-check link/ID integrity + context-standards + access-policy checks, wired into health-check lens-4, validate-toolkit.sh, pre-commit hook, CI)
+- [x] Cross-reference linting (scripts/check-cross-references.sh: 10-check link/ID integrity + context-standards + access-policy checks, wired into health-check lens-4, validate-toolkit.sh, pre-commit hook, CI)
 - [x] Doc style gate (scripts/check-doc-style.sh: mechanical em/en dash, AI vocabulary, and placeholder checks on shipped docs, wired into health-check --check docs, validate-toolkit.sh, pre-commit hook, CI)
 - [x] Project-context standards layer (skills/context-standards: load target-project context/*.md rules before edits, wired into agent.md Execute step, developer.md, quality-analyst.md, cross-reference check 7)
 - [x] Mandatory lean-ctx access policy (identical Access policy line in all agents/*.md, access-layer rule in agent.md, enforced by cross-reference check 8)
