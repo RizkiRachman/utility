@@ -812,6 +812,16 @@ case "$OP" in
     [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract is invalid or does not satisfy its schema$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     FROM="$STATE"
+    # Repeated delivery of the same desired state is an idempotent success,
+    # not an illegal transition. This makes retries resilient to process
+    # crashes and prevents PLAN->PLAN style audit denials.
+    if [[ "$FROM" == "$TO" ]]; then
+      heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
+      receipt_gate "transition"
+      policy_integrity
+      resolve_evidence "$EVIDENCE" || deny "evidence $EVIDENCE does not resolve to an artifact" "$(wf_reason_code evidence_denied)"
+      allow "$STATE==$TO (idempotent)" "ALLOW already-at-state $STATE -> $TO"
+    fi
     # COMPLETE is terminal (F-10): no edge leaves it except the single audited
     # continuation COMPLETE->INIT authorized by user override.
     if [[ " $TERMINAL_STATES " == *" $FROM "* ]]; then

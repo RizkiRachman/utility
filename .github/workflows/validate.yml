@@ -273,6 +273,10 @@ jobs:
         working-directory: workspace/agents/opencode
         run: bash engine/scripts/eval-tasks/T40-envelope-autobootstrap.sh
 
+      - name: Transition state sync (blocking)
+        working-directory: workspace/agents/opencode
+        run: bash engine/scripts/eval-tasks/T54-transition-state-sync.sh
+
   # Structural check on the PR body itself: every pull request must carry the
   # canonical sections from .github/PULL_REQUEST_TEMPLATE(.agent).md. The body
   # travels through an env var (never inline expansion) so untrusted PR text

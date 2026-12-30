@@ -54,6 +54,24 @@ acquire_file_lock "$CONTRACT" || exit 1
 trap release_file_lock EXIT
 FROM=$(jq -r '.state // "INIT"' "$CONTRACT") || exit 1
 
+# Idempotency keys take precedence over same-state no-op handling: a
+# committed key identifies the original logical transition, even if it was
+# delivered again after the contract has reached its target state.
+if [[ -n "$IDEM_KEY" && -f "$JOURNAL" ]] \
+  && jq -e --arg k "$IDEM_KEY" 'select(type == "object" and .op == "commit" and .idempotency_key == $k)' "$JOURNAL" >/dev/null 2>&1; then
+  echo "ALREADY_APPLIED"
+  exit 0
+fi
+
+# A repeated request for the current state is an idempotent success.  It
+# must not increment revision, append transition intent/commit records, or
+# rewrite state.md.
+if [[ "$FROM" == "$TO" ]]; then
+  echo "ALREADY_AT_STATE"
+  echo "state: $FROM (unchanged)"
+  exit 0
+fi
+
 # Revision CAS (under the lock): the stored revision is read here and
 # revision+1 is written in the same jq update below. A mismatch exits before
 # any write or stamp.
@@ -170,6 +188,37 @@ jq --arg to "$TO" --arg from "$FROM" --arg stamp "$stamp" --arg ts "$stamp" --ar
     else . end
 ' "$CONTRACT" > "$_new" || _write_fail
 mv "$_new" "$CONTRACT" || _write_fail
+if [[ -f "$(dirname "$CONTRACT")/state.md" ]] && command -v python3 >/dev/null 2>&1; then
+  python3 - "$CONTRACT" "$(dirname "$CONTRACT")/state.md" "$TO" "$FROM" <<'PY' >/dev/null 2>&1 || true
+import re
+import sys
+import hashlib
+import json
+from datetime import datetime, timezone
+
+contract, state_file, to_state, from_state = sys.argv[1:]
+with open(state_file, "r", encoding="utf-8") as handle:
+    text = handle.read()
+text = re.sub(
+    r"(?m)^State:\s*\*\*[^*]+\*\*[^\n]*$",
+    "State: **{}** - transitioned from **{}**".format(to_state, from_state),
+    text,
+)
+with open(contract, "rb") as handle:
+    contract_hash = hashlib.sha256(handle.read()).hexdigest()[:12]
+with open(contract, "r", encoding="utf-8") as handle:
+    contract_data = json.load(handle)
+session_id = contract_data.get("session", {}).get("session_id") or contract_data.get("session_bootstrap", {}).get("ses_id") or "session"
+score = contract_data.get("score", {}).get("combined", "-")
+timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+row = "| {} | {} | {} | {} | {} | Transition {} -> {} |\n".format(
+    timestamp, session_id, to_state, score, contract_hash, from_state, to_state
+)
+text = text.rstrip() + "\n" + row
+with open(state_file, "w", encoding="utf-8") as handle:
+    handle.write(text)
+PY
+fi
 # Mirror (R5 source 5): refresh the protected copy beside the envelope under
 # the same lock so bounded auto-repair can reseed even when the primary file
 # is torn. Best effort: a failed mirror write warns but never fails the

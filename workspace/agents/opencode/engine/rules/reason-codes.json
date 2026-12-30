@@ -89,6 +89,12 @@
     "sanctioned_alternative": "Use a declared edge from the current state; terminal states require opening a new session.",
     "severity": "medium"
   },
+  "already_at_state": {
+    "rule": "state_machine.idempotency",
+    "description": "The contract already has the requested state, so the repeated transition is an idempotent success.",
+    "sanctioned_alternative": "Continue with the current state; no revision or journal write is needed.",
+    "severity": "low"
+  },
   "invalid_state": {
     "rule": "state_machine.declared_states",
     "description": "The contract state is not declared in the rules.json state machine.",
