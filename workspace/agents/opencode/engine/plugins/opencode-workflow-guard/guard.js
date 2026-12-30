@@ -777,8 +777,9 @@ function auditLine(layout, entry) {
 /** Deadlock lesson (D47): a contract failure denial must always carry the
  *  exact break-glass command; otherwise agents wedge until a human clears
  *  the session. Mirrors recovery_hint() in workflow-controller.sh. */
-function recoveryHint(code) {
-  return ` Recovery: bash ${CONTRACT_RECOVER_SCRIPT} --agent guard --reason ${code} then retry this operation.`;
+const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
+function recoveryHint(code, layout) {
+  return ` Recovery: bash ${shellQuote(CONTRACT_RECOVER_SCRIPT)} --agent guard --reason ${shellQuote(code)} --contract ${shellQuote(resolve(layout.contract))} then retry this operation.`;
 }
 
 /** Last-line recovery: snapshot restore or bounded template restart. */
@@ -804,7 +805,7 @@ function fallbackGate(layout, tool, target, argTokens = []) {
   const entry = { ts: new Date().toISOString(), tool, state, target: target || null };
   auditLine(layout, entry);
   if (state === "BLOCKED") throw new PolicyError(`Workflow guard: contract state is BLOCKED; ${tool} disabled until user intervention.`);
-  if (state === "UNKNOWN") throw new PolicyError(`Workflow guard: contract unparseable; ${tool} blocked.${recoveryHint("contract_unparsed")}`);
+  if (state === "UNKNOWN") throw new PolicyError(`Workflow guard: contract unparseable; ${tool} blocked.${recoveryHint("contract_unparsed", layout)}`);
   if (!POLICY.requireFullFlow) throw new PolicyError("Workflow guard: full-flow enforcement is not configured; non-read action denied.");
   const toolClass = classifyTool(tool, argTokens);
   if (isGuardedTool(tool) && !POLICY.writeStates.includes(state)) {

@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# T55-recovery-target-alignment.sh - recovery must target the envelope used by preflight.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
+CTRL="$ENGINE/scripts/workflow-controller.sh"
+REC="$ENGINE/scripts/contract-recover.sh"
+unset WORKFLOW_SESSION_ROOT OPENCODE_SESSION_ID OPENCODE_PARENT_SESSION_ID
+
+pass=0
+fail=0
+ok() {
+  [[ "$2" == "$3" ]] && pass=$((pass + 1)) || {
+    fail=$((fail + 1))
+    echo "FAIL $1: expected [$3], got [$2]"
+  }
+}
+
+D="$(mktemp -d)"
+trap 'rm -rf "$D"' EXIT
+ROOT="$D/derived root"
+CONTRACT="$ROOT/.opencode/workflow/sessions/sess_t55/contract.json"
+DECOY="$ROOT/session/contract.json"
+AUDIT="$(dirname "$CONTRACT")/workflow-audit.jsonl"
+mkdir -p "$(dirname "$CONTRACT")" "$(dirname "$DECOY")"
+
+jq '.state = "PLAN_SCORED" | .revision = 7' "$ENGINE/contract/contract.template.json" > "$CONTRACT.prev"
+jq '.state = "PLAN_SCORED" | .session.task_id = "healthy-decoy"' "$ENGINE/contract/contract.template.json" > "$DECOY"
+printf '{ torn' > "$CONTRACT"
+
+out=$(CONTRACT_FILE="$CONTRACT" AUDIT_FILE="$AUDIT" \
+  bash "$CTRL" pre_shell --command 'echo blocked' 2>&1)
+ok "torn resolved envelope denied" "$( [[ "$out" == *WF_CONTRACT_UNPARSEABLE* ]] && echo yes || echo no )" "yes"
+hinted=$(printf '%s\n' "$out" | sed -n 's/^.*Recovery: \(.*\) then retry this operation\..*$/\1/p')
+hinted="${hinted% }"
+printf -v quoted_contract '%q' "$CONTRACT"
+ok "hint pins selected PLAN_SCORED envelope" "$( [[ "$hinted" == *"--contract $quoted_contract" ]] && echo yes || echo no )" "yes"
+
+CONTRACT_FILE="$CONTRACT" AUDIT_FILE="$AUDIT" \
+  bash "$CTRL" pre_shell --command "$hinted" >/dev/null 2>&1
+ok "pinned recovery command allowed" "$?" "0"
+
+printf -v quoted_decoy '%q' "$DECOY"
+wrong="${hinted%--contract *}--contract $quoted_decoy"
+out=$(CONTRACT_FILE="$CONTRACT" AUDIT_FILE="$AUDIT" \
+  bash "$CTRL" pre_shell --command "$wrong" 2>&1)
+ok "alternate recovery target rejected" "$( [[ "$out" == *WF_CONTRACT_UNPARSEABLE* ]] && echo yes || echo no )" "yes"
+
+(
+  cd "$(dirname "$DECOY")" || exit 1
+  CONTRACT_FILE="$DECOY" AUDIT_FILE= \
+    env -u OPENCODE_SESSION_ID -u OPENCODE_PARENT_SESSION_ID bash -c "$hinted"
+) > "$D/recover.out" 2>&1
+ok "recovery succeeds from different cwd" "$?" "0"
+ok "resolved PLAN_SCORED envelope repaired" \
+  "$(jq -r '.state + ":" + (.revision|tostring)' "$CONTRACT" 2>/dev/null)" "PLAN_SCORED:7"
+ok "healthy cwd envelope unchanged" "$(jq -r '.session.task_id' "$DECOY")" "healthy-decoy"
+ok "audit written beside resolved envelope" "$(grep -c contract_recover "$AUDIT" 2>/dev/null || echo 0)" "1"
+
+echo "T55 recovery target alignment: $pass passed, $fail failed"
+[[ "$fail" -eq 0 ]]

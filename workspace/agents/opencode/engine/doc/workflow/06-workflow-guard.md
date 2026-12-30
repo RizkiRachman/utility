@@ -44,7 +44,7 @@ Agents recover a lost envelope with `scripts/workflow-envelope-pointer.mjs`: it 
 
 Every writer of the live envelope (`workflow-controller.sh`, `transition.sh`, `continue-session.sh`, `persist-contract.sh`, `auto-persist.sh`, `session-isolation-guard.sh`) sources `scripts/lib/contract-lock.sh` and wraps each read -> jq -> `mktemp` -> rename in `contract_lock_acquire` / `contract_lock_release` (flock on the resolved envelope dir's `.contract.lock`). A fixed temp name was previously shared by the controller and `transition.sh`; two processes truncating and renaming the same inode produced an unparseable envelope. Temp files are now unique and validated with `jq -e .` before rename. T42 pins the invariant under eight concurrent writers.
 
-An unparseable envelope is otherwise a dead end: `pre_shell` and `pre_tool_action` deny every operation, including the command that could repair it. One narrow exception exists in `pre_shell` (`RECOVERY_RE`): an unchained `contract-recover.sh --agent <id> --reason <token>` command is allowed in UNKNOWN state. The script requires both flags, restores only from a validated snapshot (`.prev` or newest `archive/*/contract.json`), checks the session id hint when one can be salvaged, writes under the shared lock, and audits `contract_recover` with both hashes. T43 pins the deny/allow boundary, including rejection of chained commands.
+An unparseable envelope is otherwise a dead end: `pre_shell` and `pre_tool_action` deny every operation, including the command that could repair it. One narrow exception exists in `pre_shell` (`RECOVERY_RE`): the exact unchained `contract-recover.sh --agent <id> --reason <token> --contract <resolved-path>` command is allowed in UNKNOWN state. The target is pinned to the same resolved envelope used by preflight, so a different healthy `session/contract.json` cannot mask a broken per-session contract. The guard requires the target flag; the recovery script itself requires `--agent` and `--reason`. It restores only from a validated snapshot (`.prev` or newest `archive/*/contract.json`), checks the session id hint when one can be salvaged, writes under the shared lock, and audits `contract_recover` with both hashes. T43 pins target parity and the deny/allow boundary, including rejection of alternate targets and chained commands.
 
 ## 3. Guard dispatch
 
@@ -165,14 +165,15 @@ A contract failure is never a terminal dead end. A denial whose reason code is
 `WF_CONTRACT_UNPARSEABLE`, `WF_CONTRACT_MISSING`, `WF_CONTRACT_UNRECOVERABLE`, or
 `WF_RESTART_LIMIT` must carry the exact break-glass command:
 
-`bash <engine>/scripts/contract-recover.sh --agent <agent> --reason <code>`
+`bash <engine>/scripts/contract-recover.sh --agent <agent> --reason <code> --contract <resolved-path>`
 
 This applies to the controller (`recovery_hint()`) and to the guard fallback
-(`recoveryHint()` in `guard.js`). The command is allowlisted by `pre_shell` even
-while the envelope is unparseable, so an agent can always self-recover without a
-human clearing the session. `T47-no-deadlock-denials.sh` checks both the static
-invariant and the dynamic gate responses; a future deny site that omits the hint
-fails that test.
+(`recoveryHint()` in `guard.js`). The path is absolute and must match the
+controller's selected envelope exactly; the command is allowlisted by
+`pre_shell` only for that target, even while the envelope is unparseable.
+`T47-no-deadlock-denials.sh` checks the hint and gate; `T43-contract-recovery.sh`
+checks path parity when the shell's working directory contains a different,
+healthy envelope.
 
 `BLOCKED` is different: it is a valid state requiring user intervention, not
 automatic recovery. Its denial says so explicitly and carries no recovery hint.

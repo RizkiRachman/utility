@@ -401,8 +401,14 @@ deny() {
 # command. Keep this in sync with the pre_shell RECOVERY_RE below.
 recovery_hint() {
   local code="${1:-contract_unparsed}" agent="${AGENT:-orchestrator}"
-  printf ' Recovery: bash %s/contract-recover.sh --agent %s --reason %s then retry this operation.' \
-    "$SCRIPT_DIR" "$agent" "$code"
+  printf ' Recovery: %s then retry this operation.' \
+    "$(recovery_command "$agent" "$code")"
+}
+recovery_command() {
+  local contract_path="$CONTRACT"
+  [[ "$contract_path" == /* ]] || contract_path="$PWD/$contract_path"
+  printf 'bash %q --agent %q --reason %q --contract %q' \
+    "$SCRIPT_DIR/contract-recover.sh" "$1" "$2" "$contract_path"
 }
 # G0 receipt gate: envelopes past INIT must carry the session_bootstrap
 # receipt stamped by session-isolation-guard.sh (verify-then-copy
@@ -658,10 +664,15 @@ case "$OP" in
     # Break-glass: the only command permitted while the envelope is
     # unparseable. Anchored to one recovery invocation (no chaining,
     # sanitized agent id) so a torn write cannot freeze its own repair.
-    RECOVERY_RE='^[[:space:]]*(bash[[:space:]]+)?[^[:space:]]*contract-recover\.sh[[:space:]]+--agent[[:space:]]+[A-Za-z0-9_-]+[[:space:]]+--reason[[:space:]]+[^[:space:]]+[[:space:]]*$'
+    RECOVERY_RE='^[[:space:]]*bash[[:space:]]+.+contract-recover\.sh[[:space:]]+--agent[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+--reason[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+--contract[[:space:]]+.+$'
     if [[ "$CMD" =~ $RECOVERY_RE ]]; then
-      allow "break-glass contract recovery" "ALLOW break-glass contract recovery command"
-      exit 0
+      recovery_agent="${BASH_REMATCH[1]}"
+      recovery_reason="${BASH_REMATCH[2]}"
+      expected_recovery="$(recovery_command "$recovery_agent" "$recovery_reason")"
+      if [[ "$CMD" == "$expected_recovery" ]]; then
+        allow "break-glass contract recovery" "ALLOW break-glass contract recovery command"
+        exit 0
+      fi
     fi
     [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract unparseable$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"

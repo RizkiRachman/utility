@@ -15,12 +15,12 @@ has() { grep -qF -- "$2" "$1" && echo yes || echo no; }
 
 # --- static invariants -------------------------------------------------------
 ok "controller recovery_hint helper" "$(has "$CTRL" 'recovery_hint() {')" "yes"
-ok "guard recoveryHint helper" "$(has "$GUARD" 'function recoveryHint(code)')" "yes"
+ok "guard recoveryHint helper" "$(has "$GUARD" 'function recoveryHint(code, layout)')" "yes"
 contract_denies=$(grep -nE 'wf_reason_code contract_(unparsed|missing|unrecoverable|restart_limit)' "$CTRL" || true)
 bare=$(printf '%s\n' "$contract_denies" | grep -v 'recovery_hint' || true)
 ok "no bare contract deny in controller" "$( [[ -z "$bare" ]] && echo yes || echo no )" "yes"
 ok "restart-refused deny hinted" "$(grep -F 'restart refused' "$CTRL" | grep -qF 'recovery_hint' && echo yes || echo no)" "yes"
-ok "guard unparseable hinted" "$(has "$GUARD" 'blocked.${recoveryHint("contract_unparsed")}')" "yes"
+ok "guard unparseable hinted" "$(has "$GUARD" 'blocked.${recoveryHint("contract_unparsed", layout)}')" "yes"
 node --check "$GUARD" >/dev/null 2>&1; ok "guard parses" "$?" "0"
 
 # --- dynamic: torn envelope on every reachable gate -------------------------
@@ -43,8 +43,10 @@ check pre_maintenance pre_maintenance --tool index_repository --target "$C"
 
 # The command carried in the hint must actually pass the break-glass gate.
 out=$(bash "$CTRL" pre_shell --command 'echo hi' 2>&1)
-hinted=$(printf '%s\n' "$out" | sed -n 's/.*Recovery: \(bash [^ ]*contract-recover.sh --agent [^ ]* --reason [^ ]*\) then.*/\1/p')
+hinted=$(printf '%s\n' "$out" | sed -n 's/^.*Recovery: \(.*contract-recover\.sh .* --contract .* \)then retry this operation\..*$/\1/p')
+hinted="${hinted% }"
 ok "hint extracts a command" "$( [[ -n "$hinted" ]] && echo yes || echo no )" "yes"
+ok "hint pins controller-selected contract" "$( [[ "$hinted" == *"--contract $C" ]] && echo yes || echo no )" "yes"
 bash "$CTRL" pre_shell --command "$hinted" >/dev/null 2>&1
 ok "hinted command allowlisted" "$?" "0"
 
