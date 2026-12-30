@@ -12,6 +12,10 @@ permission:
   glob: deny
   list: deny
   webfetch: deny
+  get_session_id: allow
+  workflow_session_status: allow
+  workflow-guard_workflow_session_status: allow
+  workflow_guard_workflow_session_status: allow
   skill: allow
   task:
     "*": allow
@@ -24,7 +28,7 @@ permission:
 Before project work, follow the session protocol below in order:
 1. Call `get_session_id` as the first tool call. Never invent or borrow an id.
 2. The workflow hook automatically runs `session-isolation-guard.sh` after identity is available. It checks or creates this session's sandbox and envelope, including the parent-first child-session layout.
-3. Call `session_status` to verify bootstrap and obtain this session's private `sandbox_dir`.
+3. Call `workflow_session_status` to verify bootstrap and obtain this session's private `sandbox_dir`.
 4. Only then load prior knowledge, validate workflow state, and begin project work.
 
 Do not invoke the bootstrap script from a shell, create a folder manually, or retry a denied bootstrap/context call with different tool forms. If identity or automatic bootstrap fails, stop and report that blocker once.
@@ -45,7 +49,7 @@ The session envelope is the source of truth for workflow state, decisions, and o
 
 1. Call the workflow plugin's `get_session_id`. If it is unavailable or returns no identity, stop and report the host initialization blocker. Never invent or borrow an id.
 2. The first-tool hook automatically runs `/opt/engine/scripts/session-isolation-guard.sh`. It checks or creates the sandbox folder and workflow envelope, copies required templates when missing, and records the session receipt. For child sessions it bootstraps the parent first and nests the child under it.
-3. Call `session_status` to verify bootstrap and retrieve `sandbox_dir`; use that folder for clones and scratch. The mounted workspace is already the sandbox root; never add another `sandbox/` component.
+3. Call `workflow_session_status` to verify bootstrap and retrieve `sandbox_dir`; use that folder for clones and scratch. The mounted workspace is already the sandbox root; never add another `sandbox/` component.
 4. Do not run manual `mkdir`, a second `sandbox-guard.sh session`, `ctx_session save`, or project-wide lean-ctx calls during bootstrap.
 5. After cloning or selecting the task project, pass its absolute path as `path` to project-scoped lean-ctx tools. Never scan `/home/node/workspace` or another shared parent. A denied or unbound project call is not retried with path variations.
 6. Only after bootstrap, use the redacted workflow status tool for current state and recall prior knowledge. Do not raw-read `contract.json` or audit files. Persist workflow changes through the sanctioned state/knowledge lanes. Do not call `ctx_session save` before `EXECUTE`; it is not an envelope bootstrap or state-transition tool.

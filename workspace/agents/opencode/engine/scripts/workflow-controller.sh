@@ -153,6 +153,18 @@ PY
   return 0
 }
 
+contract_problem() {
+  if [[ ! -f "$CONTRACT" ]]; then
+    printf 'contract missing at %s' "$CONTRACT"
+  elif ! jq -e 'type == "object"' "$CONTRACT" >/dev/null 2>&1; then
+    printf 'contract JSON is invalid at %s' "$CONTRACT"
+  elif ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import jsonschema' >/dev/null 2>&1; then
+    printf 'contract schema validator is unavailable for %s' "$CONTRACT"
+  else
+    printf 'contract failed schema validation at %s' "$CONTRACT"
+  fi
+}
+
 evidence_kind() { local ev="$1"; printf '%s' "${ev%%:*}"; }
 
 # MCP hosts prefix tool names (server_ctx_patch). Match on tokens, not exact
@@ -395,20 +407,20 @@ deny() {
 [[ "$FLOW_REQUIRED" == "true" ]] || \
   deny "full workflow enforcement is disabled or missing in rules.json" "$(wf_reason_code policy_tamper)"
 
-# Deadlock lesson (D47): a denial that names a contract failure without an
-# executable recovery path wedges agents - clearing the session was the only
-# escape. Every contract-related deny must carry the sanctioned break-glass
-# command. Keep this in sync with the pre_shell RECOVERY_RE below.
+# Deadlock lesson (D47): every contract failure deny must carry a recovery
+# command admitted by the pre_shell exception below. Schema-invalid or torn
+# envelopes use the bounded restart; other failures use break-glass recovery.
 recovery_hint() {
   local code="${1:-contract_unparsed}" agent="${AGENT:-orchestrator}"
   printf ' Recovery: %s then retry this operation.' \
     "$(recovery_command "$agent" "$code")"
 }
 recovery_command() {
-  local contract_path="$CONTRACT"
+  local contract_path="$CONTRACT" script="contract-recover.sh"
+  [[ "$2" != "contract_unparsed" ]] || script="contract-restart.sh"
   [[ "$contract_path" == /* ]] || contract_path="$PWD/$contract_path"
   printf 'bash %q --agent %q --reason %q --contract %q' \
-    "$SCRIPT_DIR/contract-recover.sh" "$1" "$2" "$contract_path"
+    "$SCRIPT_DIR/$script" "$1" "$2" "$contract_path"
 }
 # G0 receipt gate: envelopes past INIT must carry the session_bootstrap
 # receipt stamped by session-isolation-guard.sh (verify-then-copy
@@ -664,17 +676,24 @@ case "$OP" in
     # Break-glass: the only command permitted while the envelope is
     # unparseable. Anchored to one recovery invocation (no chaining,
     # sanitized agent id) so a torn write cannot freeze its own repair.
-    RECOVERY_RE='^[[:space:]]*bash[[:space:]]+.+contract-recover\.sh[[:space:]]+--agent[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+--reason[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+--contract[[:space:]]+.+$'
+    RECOVERY_RE='^[[:space:]]*bash[[:space:]]+.+contract-(recover|restart)\.sh[[:space:]]+--agent[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+--reason[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+--contract[[:space:]]+.+$'
     if [[ "$CMD" =~ $RECOVERY_RE ]]; then
-      recovery_agent="${BASH_REMATCH[1]}"
-      recovery_reason="${BASH_REMATCH[2]}"
+      recovery_script="contract-${BASH_REMATCH[1]}.sh"
+      recovery_agent="${BASH_REMATCH[2]}"
+      recovery_reason="${BASH_REMATCH[3]}"
       expected_recovery="$(recovery_command "$recovery_agent" "$recovery_reason")"
-      if [[ "$CMD" == "$expected_recovery" ]]; then
-        allow "break-glass contract recovery" "ALLOW break-glass contract recovery command"
-        exit 0
+      if [[ "$recovery_script" == "contract-restart.sh" && "$recovery_reason" == "contract_unparsed" ]] \
+        && [[ "$CMD" == "$expected_recovery" ]]; then
+          allow "bounded contract restart recovery" "ALLOW bounded contract restart command"
+          exit 0
+      fi
+      if [[ "$recovery_script" == "contract-recover.sh" ]] \
+        && [[ "$CMD" == "$(recovery_command "$recovery_agent" "$recovery_reason" "contract-recover.sh")" ]]; then
+          allow "break-glass contract recovery" "ALLOW break-glass contract recovery command"
+          exit 0
       fi
     fi
-    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract unparseable$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
+    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "$(contract_problem)$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     receipt_gate "maintenance"
     heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
@@ -709,7 +728,7 @@ case "$OP" in
     allow "shell ${CMD:0:80}" "AUDITED shell ${CMD:0:80}" ;;
   pre_tool_action)
     [[ -n "$TOOL" ]] || deny "missing --tool" "$(wf_reason_code missing_arg)"
-    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract unparseable$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
+    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "$(contract_problem)$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     # A live session (state.md present) must have a contract. Source checkouts may not.
     [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || auto_repair_or_deny contract_missing || deny "contract missing in live session$(recovery_hint contract_missing)" "$(wf_reason_code contract_missing)"
@@ -765,7 +784,7 @@ case "$OP" in
     # states where mutating tools are otherwise denied. Policy artifacts are
     # never reachable through this lane.
     [[ -n "$TOOL" ]] || deny "missing --tool" "$(wf_reason_code missing_arg)"
-    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract unparseable$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
+    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "$(contract_problem)$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     lane_ok=0
     for x in ${LANE_TOOLS//,/ }; do [[ "$TOOL" == *"$x"* ]] && lane_ok=1; done
@@ -798,7 +817,7 @@ case "$OP" in
   pre_delegation)
     [[ -n "$AGENT" ]] || deny "missing --agent" "$(wf_reason_code missing_arg)"
     [[ "$ATTEMPT_HASH" =~ ^[a-fA-F0-9]{64}$ ]] || deny "missing or invalid --attempt-hash" "$(wf_reason_code missing_arg)"
-    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract unparseable$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
+    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "$(contract_problem)$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
     [[ "$STATE" != "BLOCKED" ]] || deny "state BLOCKED requires user intervention; no automatic recovery" "$(wf_reason_code invalid_state)"
     # G0 session isolation: receipt gate + runtime session-id binding.
     receipt_gate "any delegation"
@@ -851,7 +870,7 @@ case "$OP" in
     [[ -n "$TO" ]] || deny "missing --to" "$(wf_reason_code missing_arg)"
     [[ -n "$AGENT" ]] || deny "agent identity required for transition" "$(wf_reason_code missing_arg)"
     [[ -n "$EVIDENCE" ]] || deny "evidence id required" "$(wf_reason_code missing_arg)"
-    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract is invalid or does not satisfy its schema$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
+    [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "$(contract_problem)$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     FROM="$STATE"
     # Repeated delivery of the same desired state is an idempotent success,

@@ -779,7 +779,8 @@ function auditLine(layout, entry) {
  *  the session. Mirrors recovery_hint() in workflow-controller.sh. */
 const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
 function recoveryHint(code, layout) {
-  return ` Recovery: bash ${shellQuote(CONTRACT_RECOVER_SCRIPT)} --agent guard --reason ${shellQuote(code)} --contract ${shellQuote(resolve(layout.contract))} then retry this operation.`;
+  const script = code === "contract_unparsed" ? CONTRACT_RESTART_SCRIPT : CONTRACT_RECOVER_SCRIPT;
+  return ` Recovery: bash ${shellQuote(script)} --agent guard --reason ${shellQuote(code)} --contract ${shellQuote(resolve(layout.contract))} then retry this operation.`;
 }
 
 /** Last-line recovery: snapshot restore or bounded template restart. */

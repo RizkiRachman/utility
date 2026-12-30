@@ -6,8 +6,8 @@
 # Recovery order:
 #   1. Parseable BLOCKED envelope: refused (exit 3) — BLOCKED is never
 #      silently rewound; leaving that state requires a manual override.
-#   2. Healthy envelope (parses to a known state): nothing to do (exit 0,
-#      action=none).
+# 2. Healthy envelope (parses to a known state and satisfies the score/schema
+#    gate): nothing to do (exit 0, action=none).
 #   3. Restart cap (restart-counter.json count >= WORKFLOW_RESTART_LIMIT,
 #      default 3): envelope left untouched (exit 4, code restart_limit).
 #   4. Snapshot-first restore: the newest snapshot that parses, carries a known
@@ -116,13 +116,10 @@ state_of() {
 
 # schema_valid FILE — true when FILE satisfies the contract schema using the
 # effective per-service score threshold from rules.json (the schema hardcodes
-# 70 as a floor). Degrades to true when Python/jsonschema is unavailable so
-# recovery stays best-effort rather than refusing every snapshot. Legacy and
-# minimal fixtures without a score block are accepted unchanged: the defect
-# this guard targets is an explicit score that fails its state's score gate.
+# 70 as a floor). Degrades to true when Python/jsonschema is unavailable; the
+# deployed controller independently fails closed when its validator is absent.
 schema_valid() {
     local f="$1"
-    jq -e 'has("score")' "$f" >/dev/null 2>&1 || return 0
     command -v python3 >/dev/null 2>&1 || return 0
     python3 -c 'import jsonschema' >/dev/null 2>&1 || return 0
     if python3 - "$f" "$SCHEMA" "$RULES" >/dev/null 2>&1 <<'PY'
@@ -165,7 +162,7 @@ if [[ "$CUR_STATE" == "BLOCKED" ]]; then
 fi
 
 # 2. Healthy envelope: nothing to do.
-if [[ "$CUR_STATE" != "INVALID" ]]; then
+if [[ "$CUR_STATE" != "INVALID" ]] && schema_valid "$CONTRACT"; then
     directive none contract_restart "live-envelope" "envelope parses with state $CUR_STATE"
     exit 0
 fi
