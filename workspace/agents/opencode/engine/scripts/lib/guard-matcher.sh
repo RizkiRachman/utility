@@ -40,6 +40,7 @@ GUARD_INTERPRETERS=" python python2 python3 node nodejs ruby perl "
 #   DENIED           operation denied by policy
 #   STALE_REVISION   optimistic concurrency: --expect-revision mismatch
 #   ALREADY_APPLIED  idempotency: the key already has a committed journal line
+#   ALREADY_AT_STATE repeated delivery of the current state
 #   LOCK_TIMEOUT     the shared lock could not be acquired within its timeout
 #   CONTROLLER_ERROR controller validation failed or was unavailable
 #   SHADOW_DENY      would-be denial recorded in shadow mode, not enforced
@@ -47,6 +48,7 @@ WF_OUTCOME_ALLOWED="ALLOWED"
 WF_OUTCOME_DENIED="DENIED"
 WF_OUTCOME_STALE_REVISION="STALE_REVISION"
 WF_OUTCOME_ALREADY_APPLIED="ALREADY_APPLIED"
+WF_OUTCOME_ALREADY_AT_STATE="ALREADY_AT_STATE"
 WF_OUTCOME_LOCK_TIMEOUT="LOCK_TIMEOUT"
 WF_OUTCOME_CONTROLLER_ERROR="CONTROLLER_ERROR"
 WF_OUTCOME_SHADOW_DENY="SHADOW_DENY"

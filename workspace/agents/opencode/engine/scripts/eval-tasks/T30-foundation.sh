@@ -12,7 +12,32 @@ D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
 cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
 printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
+python3 - "$D/contract.json" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as handle:
+    contract = json.load(handle)
+contract["session_bootstrap"] = {
+    "at": "2026-12-30T00:00:00Z",
+    "ses_id": "ses_t30",
+    "parent_id": None,
+    "dir": sys.argv[1].rsplit("/", 1)[0],
+    "files_copied": [],
+    "engine_version": "0.8.2",
+}
+contract["governance"]["memory_bootstrap"]["at"] = "2026-12-30T00:00:00Z"
+contract["governance"]["user_override"] = True
+contract["score"]["combined"] = 60
+contract["score"]["verdict"] = "RETRY"
+contract["retry"]["attempt"] = 3
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(contract, handle)
+PY
 export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$ENGINE/rules/rules.json"
+export OPENCODE_SESSION_ID="ses_t30"
+printf '{"ts":"2026-12-30T00:00:00Z","op":"guard_armed","pid":1,"session_id":"ses_t30"}\n' > "$D/audit.jsonl"
 JOURNAL="$D/journal.jsonl"
 pass=0; fail=0
 ok()  { pass=$((pass+1)); }
@@ -63,7 +88,7 @@ expect_eq "revision after CAS write" "3" "$(jq -r '.revision' "$D/contract.json"
 # The schema gates *_SCORED states on score.combined >= 70. Real flows enter
 # PLAN_SCORED through persist-contract with a real score; the fixture mirrors
 # that so the following pre_transition calls validate cleanly.
-jq '.score.combined = 85' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
+jq '.score.combined = 60' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 
 # 9. Idempotency: a committed key blocks the second attempt with ALREADY_APPLIED.
 # The escalation edge requires retries exhausted and the unblock edge requires

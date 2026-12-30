@@ -90,7 +90,7 @@ From the repository root:
 cp workspace/agents/opencode/.env.template .env    # fill in OPENCODE_API_KEY, SUMOPOD_API_KEY, CONTEXT7_API_KEY
 docker compose -f docker-compose.example.yaml --profile tools run --rm opencode-preinstall
 docker compose -f docker-compose.example.yaml up -d --build
-open http://[IP_ADDRESS]:4096                         # pairing screen, enter your key once
+open http://127.0.0.1:4096                         # pairing screen, enter your key once
 ```
 
 The first command fills the offline package store (populate). The second builds the image and starts the opencode stack. Repeat both to update the stack. The installer is trust-on-first-use: it does not verify artifact digests, and no digest gate runs at build time. Add --profile scheduler for the daily maintenance containers. On a shared host, add the [socket proxy overlay](workspace/agents/opencode/README.md#socket-proxy-overlay) to keep the Docker API behind a filtered read-only proxy (opt-in; nothing breaks without it).

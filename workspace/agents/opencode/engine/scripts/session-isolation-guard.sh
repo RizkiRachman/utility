@@ -121,6 +121,19 @@ id_ok() {
 }
 id_ok "$SES_ID" || die 2 "session-isolation-guard: unsanitized session id '${SES_ID}': must match ^[A-Za-z0-9_-]+\$ with length <= 128 (no '/', '..', absolute paths)"
 
+canonical_path() {
+    local path="$1"
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "$path" <<'PY'
+import os
+import sys
+print(os.path.abspath(os.path.normpath(sys.argv[1])))
+PY
+    else
+        printf '%s\n' "$path"
+    fi
+}
+
 API_BASE="${OPENCODE_SERVER_URL:-${OPENCODE_API_BASE:-}}"
 PARENT_ID="${OPENCODE_PARENT_SESSION_ID:-}"
 if [[ -n "$API_BASE" ]]; then
@@ -157,11 +170,11 @@ else
 fi
 
 if [[ -n "$EXPLICIT_DIR" ]]; then
-    SESSION_DIR="$(realpath -m "$EXPLICIT_DIR")"
+    SESSION_DIR="$(canonical_path "$EXPLICIT_DIR")"
 elif [[ -n "${WORKFLOW_SESSION_DIR:-}" ]]; then
-    SESSION_DIR="$(realpath -m "$WORKFLOW_SESSION_DIR")"
+    SESSION_DIR="$(canonical_path "$WORKFLOW_SESSION_DIR")"
 else
-    SESSION_DIR="$(realpath -m "$DERIVED_DIR")"
+    SESSION_DIR="$(canonical_path "$DERIVED_DIR")"
 fi
 
 # Chain validation: with a parent id the child dir must sit inside
@@ -169,7 +182,7 @@ fi
 # override is free by design; derived paths are inside the root by
 # construction.
 if [[ -n "$PARENT_ID" ]]; then
-    PARENT_DIR="$(realpath -m "${ROOT%/}/${PARENT_ID}")"
+    PARENT_DIR="$(canonical_path "${ROOT%/}/${PARENT_ID}")"
     # Prefix match on the slash-terminated child: the child must carry at
     # least one component below the parent (child == parent is an orphan).
     case "${SESSION_DIR%/}/" in
@@ -252,9 +265,21 @@ declare -a TPL_DST=(
 # guards on the same new dir serialize; the second sees every file present
 # and degrades to receipt refresh. A stalled lock is an operational failure
 # (exit 1), never a silent interleave.
-exec 9>"${SESSION_DIR}/.session-guard.lock"
-if ! flock -w 60 9; then
-    die 1 "session-isolation-guard: could not acquire the session dir lock for ${SESSION_DIR}"
+_GUARD_LOCK_DIR=""
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"${SESSION_DIR}/.session-guard.lock"
+    if ! flock -w 60 9; then
+        die 1 "session-isolation-guard: could not acquire the session dir lock for ${SESSION_DIR}"
+    fi
+else
+    _GUARD_LOCK_DIR="${SESSION_DIR}/.session-guard.lockdir"
+    locked_at=$SECONDS
+    while ! mkdir "$_GUARD_LOCK_DIR" 2>/dev/null; do
+        if (( SECONDS - locked_at >= 60 )); then
+            die 1 "session-isolation-guard: could not acquire the portable session dir lock for ${SESSION_DIR}"
+        fi
+        sleep 0.05
+    done
 fi
 
 # Corrupted envelope check runs BEFORE any copy decision and never repairs:
@@ -352,7 +377,11 @@ else
     log_info "receipt stamped (ses_id=${SES_ID})"
 fi
 
-flock -u 9 2>/dev/null || true
+if command -v flock >/dev/null 2>&1; then
+    flock -u 9 2>/dev/null || true
+elif [[ -n "$_GUARD_LOCK_DIR" ]]; then
+    rmdir "$_GUARD_LOCK_DIR" 2>/dev/null || true
+fi
 if [[ -n "$PARENT_ID" ]]; then
     update_session_metadata "$SESSION_DIR" "$SES_ID" child "$PARENT_ID"
     update_session_metadata "$PARENT_DIR" "$PARENT_ID" parent "$PARENT_ID" "$SES_ID"
