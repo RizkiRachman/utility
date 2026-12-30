@@ -701,7 +701,7 @@ case "$OP" in
     if shell_mutating "$CMD"; then
       memory_bootstrap_required || deny "memory bootstrap receipt missing; complete G0/G1 bootstrap first" "$(wf_reason_code evidence_denied)"
       [[ " $WRITE_STATES " == *" $STATE "* ]] || \
-        deny "shell mutation is allowed only in state(s): $WRITE_STATES (current: $STATE)" "$(wf_reason_code mutating_state)"
+        deny "shell mutation is allowed only in state(s): $WRITE_STATES (current: $STATE); use transition.sh for legal state changes after bootstrap and evidence requirements" "$(wf_reason_code mutating_state)"
     fi
     kind=$(protected_shell_write "$CMD") && deny "protected artifact write via shell: $CMD" "$(wf_reason_code "$kind")"
     allow "shell ${CMD:0:80}" "ALLOW shell command" ;;
@@ -723,7 +723,7 @@ case "$OP" in
     fi
     if tool_is_write "$TOOL"; then
       [[ " $WRITE_STATES " == *" $STATE "* ]] || \
-        deny "host write tool $TOOL is allowed only in state(s): $WRITE_STATES (current: $STATE)" "$(wf_reason_code mutating_state)"
+        deny "host write tool $TOOL is allowed only in state(s): $WRITE_STATES (current: $STATE); use transition.sh for legal state changes after bootstrap and evidence requirements" "$(wf_reason_code mutating_state)"
     fi
     if tool_is_write "$TOOL" || [[ "$class" != "read" ]]; then
       [[ ${#TARGETS[@]} -gt 0 ]] || deny "missing --target for $TOOL" "$(wf_reason_code missing_arg)"

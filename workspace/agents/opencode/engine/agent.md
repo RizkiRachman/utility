@@ -507,6 +507,8 @@ The root is `WORKFLOW_SESSION_ROOT` (default: project root). Identity resolution
 | **State transition** | Update `<session-dir>/contract.json` → snapshot via `/opt/engine/scripts/snapshot-contract.sh` |
 | **Session end** (COMPLETE/BLOCKED) | Final snapshot → append summary to `<session-dir>/state.md` |
 
+After G0, complete the memory-bootstrap receipt before leaving `INIT`. If a host write is denied because the session is still in `INIT` or `PLAN`, do not retry the write: use `transition.sh` with evidence to advance through the legal states to `EXECUTE`. A denial naming `transition.sh` is the recovery route, not a reason to try another write tool.
+
 Scripts resolve the envelope through a fixed chain: explicit `CONTRACT_FILE`/`--file` wins; then `WORKFLOW_SESSION_DIR` (or `--session-dir` where offered); then the derived per-session dir `<WORKFLOW_SESSION_ROOT>/<parent_id>/<ses_id>` when `OPENCODE_SESSION_ID` (and optionally `OPENCODE_PARENT_SESSION_ID`) and `WORKFLOW_SESSION_ROOT` are set - ids sanitized to `^[A-Za-z0-9_-]+$` and capped at 128 chars exactly like the isolation guard; then the legacy `session/` dir when it exists, and `session/` as the final default. `workflow-controller.sh` and the workflow-guard hook share this chain, so a hook-driven gate reads the same envelope the session scripts write, and the tool audit lands inside the resolved session dir while it is active.
 
 The `rollout.default_mode` value is an audit label, not a bypass switch: controller denials and workflow write gates remain active in every mode.
