@@ -26,6 +26,8 @@ CTRL="$ENGINE/scripts/workflow-controller.sh"
 # where it exists (CI/source tree); in the deployed engine those checks are N/A.
 if [ -f "$EP" ]; then
   ok "entrypoint exports session root" "$(has "$EP" 'export WORKFLOW_SESSION_ROOT=')" "yes"
+  ok "entrypoint exports mounted workspace as sandbox root" "$(has "$EP" 'export OPENCODE_WORKSPACE="$WORKSPACE"')" "yes"
+  ok "entrypoint exports workflow sandbox root" "$(has "$EP" 'export WORKFLOW_SANDBOX_ROOT=')" "yes"
   ok "entrypoint drops shared dir export" "$(count "$EP" 'export WORKFLOW_SESSION_DIR=')" "0"
   ok "entrypoint root is session dir" "$(has "$EP" 'export WORKFLOW_SESSION_ROOT="$SESSION_DIR"')" "yes"
   ok "entrypoint creates session dir if missing" "$(has "$EP" 'mkdir -p "$SESSION_DIR"')" "yes"

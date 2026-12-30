@@ -403,7 +403,7 @@ The engine itself is stateless. Live runtime state lives in the **project-root**
 
 > **LOCAL-ONLY:** `session/`, `.session/` and everything inside them are runtime state. NEVER `git add`, commit, or push them (gitignored; history grows unbounded). Archive historical state logs to `.session/` instead.
 
-> **Path-jail note:** the shipped lean-ctx gateway path-jails at /opt/engine, while the docs above define the project root as /home/node/workspace. Tools resolve session/ and sandbox/ paths per their own root; the entrypoint seeds session/ at boot (OPENCODE_SESSION_DIR overrides), so state exists before agents run regardless of which tool touches it first.
+> **Path-jail note:** `/home/node/workspace` is the mounted sandbox root, not a project to index. The entrypoint exports it as `OPENCODE_WORKSPACE`; session bootstrap creates one private folder beneath it and returns `sandbox_dir`. After a clone is selected, pass that clone's absolute path as `path` to project-scoped lean-ctx calls. Workflow envelopes remain under the per-session `session/` root.
 
 Initialize or refresh session state with:
 
@@ -413,11 +413,12 @@ lean-ctx ctx_shell /opt/engine/scripts/snapshot-contract.sh          # Seed/refr
 
 ### Sandbox (Playground)
 
-Scratch work from any session lives in the **project-root** `sandbox/` directory, one folder per live session (`sandbox/<session-slug>/`): probes, clones, throwaway builds, rendered tests. The recent trend is to dump this in `/tmp` or straight into repo paths, which loses track of what belongs to which session and leaves debris that looks like product code.
+The mounted `OPENCODE_WORKSPACE` is already the sandbox root. After `get_session_id`, the workflow hook automatically runs `session-isolation-guard.sh` to verify or create one folder per OpenCode session ID directly beneath it (`<workspace>/<session-id>`); child sessions nest below their parent. `session_status` reports the private `sandbox_dir`. Keep clones, builds, and scratch files there, separate from workflow contracts. Never add another `sandbox/` component or invoke the bootstrap script manually from a shell.
 
-- Only `README.md`, `.gitignore`, and `.gitkeep` are tracked; everything else is gitignored on the `certs/` pattern, so a session folder never reaches the repository.
-- Writes are limited to your own session folder, other folders are read-only, and nothing is written at `sandbox/` root.
-- Policy: project-root `sandbox/README.md`; machine-readable: `/opt/engine/rules/rules.json → enforcement.sandbox` (200 MB and 7-day TTL, ports 4100-4999 on `127.0.0.1`).
+- The bootstrap records a `.session-owner` marker and refuses identity mismatches; the workflow guard blocks access to the shared root and other session folders.
+- Only `README.md`, `.gitignore`, and `.gitkeep` are tracked in the mounted workspace; session folders are gitignored.
+- Policy: `rules.json → enforcement.sandbox` (200 MB and 7-day TTL, ports 4100-4999 on `127.0.0.1`).
+- After selecting or cloning the project, pass its absolute path as `path` to project-scoped lean-ctx tools. Do not scan `/home/node/workspace` or another shared parent; stop after a denied or unbound project call instead of retrying it.
 - Promote anything durable to its project folder before COMPLETE.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

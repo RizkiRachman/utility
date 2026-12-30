@@ -14,7 +14,8 @@ set -uo pipefail
 # These cases drive the guard with explicit per-case env prefixes; ambient
 # values would redirect every envelope write to the container's shared dir.
 unset OPENCODE_SESSION_ID OPENCODE_PARENT_SESSION_ID WORKFLOW_SESSION_DIR \
-      WORKFLOW_SESSION_ROOT CONTRACT_FILE AUDIT_FILE RULES_FILE 2>/dev/null || true
+      WORKFLOW_SESSION_ROOT WORKFLOW_SANDBOX_ROOT OPENCODE_WORKSPACE \
+      CONTRACT_FILE AUDIT_FILE RULES_FILE 2>/dev/null || true
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 G="$ENGINE/scripts/session-isolation-guard.sh"
@@ -29,6 +30,12 @@ expect_exit() {
 
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 ROOT="$D/root"
+WORKSPACE="$D/workspace"
+mkdir -p "$WORKSPACE"
+WORKSPACE="$(cd "$WORKSPACE" && pwd -P)"
+export OPENCODE_WORKSPACE="$WORKSPACE"
+export OPENCODE_SANDBOX_ROOT="$D/incorrect-sandbox-root"
+export WORKFLOW_SANDBOX_ROOT="$D/legacy-sandbox-root"
 
 # 1. Fresh init: 4 template files + stamped receipt.
 OPENCODE_SESSION_ID=ses_alpha WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" >/dev/null 2>&1
@@ -40,6 +47,9 @@ ok "fresh receipt parent"   "$(jq -r '.session_bootstrap.parent_id // "null"' "$
 ok "fresh receipt files"    "$(jq '.session_bootstrap.files_copied | length' "$ROOT/ses_alpha/contract.json")" 4
 ok "fresh receipt dir"      "$(jq -r '.session_bootstrap.dir' "$ROOT/ses_alpha/contract.json")" "$ROOT/ses_alpha"
 ok "fresh engine_version"   "$(jq -r '.session_bootstrap.engine_version | length > 0' "$ROOT/ses_alpha/contract.json")" true
+ok "fresh sandbox is directly under workspace" "$([[ -f "$WORKSPACE/ses_alpha/.session-owner" ]] && echo yes || echo no)" yes
+ok "fresh sandbox owner id" "$(grep -Fx 'session_id=ses_alpha' "$WORKSPACE/ses_alpha/.session-owner" | wc -l | tr -d ' ')" 1
+ok "fresh sandbox path in json" "$(OPENCODE_SESSION_ID=ses_json WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" --json | jq -r '.sandbox_dir' 2>/dev/null)" "$WORKSPACE/ses_json"
 
 # 2. Idempotent rerun: no copies, only `at` refreshed.
 before_at=$(jq -r '.session_bootstrap.at' "$ROOT/ses_alpha/contract.json")
@@ -67,6 +77,7 @@ ok "corrupt envelope untouched" "$(head -c 10 "$ROOT/ses_corrupt/contract.json")
 OPENCODE_SESSION_ID=ses_kid OPENCODE_PARENT_SESSION_ID=ses_dad WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" >/dev/null 2>&1
 ok "nested dir"      "$([[ -f "$ROOT/ses_dad/ses_kid/contract.json" ]] && echo yes || echo no)" yes
 ok "nested receipt parent" "$(jq -r '.session_bootstrap.parent_id' "$ROOT/ses_dad/ses_kid/contract.json")" ses_dad
+ok "child sandbox nested under parent" "$([[ -f "$WORKSPACE/ses_dad/ses_kid/.session-owner" ]] && echo yes || echo no)" yes
 ok "parent contract exists" "$([[ -f "$ROOT/ses_dad/contract.json" ]] && echo yes || echo no)" yes
 ok "parent receipt stamped" "$(jq -r '.session_bootstrap.ses_id' "$ROOT/ses_dad/contract.json")" ses_dad
 ok "parent contract role" "$(jq -r '.session.session_type' "$ROOT/ses_dad/contract.json")" parent

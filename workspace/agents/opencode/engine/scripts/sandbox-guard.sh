@@ -1,34 +1,37 @@
 #!/usr/bin/env bash
-# sandbox-guard.sh - sandbox pre-flight and session isolation enforcement.
+# sandbox-guard.sh - session-scoped scratch workspace enforcement.
 #
-# Enforces rules.json -> enforcement.sandbox:
-#   preflight: before any scratch write, detect whether the cwd is already
-#     inside a sandbox; on ambiguity, treat it as already inside; nested
-#     sandbox creation is forbidden.
-#   session_folder_first: create <sandbox-root>/<session-slug> before any
-#     other scratch write.
-#   cross_session_isolation: the folders of other sessions are invisible.
+# The runtime workspace is already the sandbox root. A session gets one
+# directory directly below it; child sessions nest below their parent.
+# OPENCODE_WORKSPACE pins the root so a clone's own workspace/sandbox marker
+# cannot create a second sandbox level.
 #
 # Usage:
-#   sandbox-guard.sh check                      verdict for the cwd
-#   sandbox-guard.sh session <slug>             resolve and create the session folder; prints its path
-#   sandbox-guard.sh isolation <slug> <path>    exit 1 when path is outside the own session folder
-#   sandbox-guard.sh self-test                  built-in functional tests
+#   sandbox-guard.sh check
+#   sandbox-guard.sh session [SESSION_ID] [--json]
+#   sandbox-guard.sh isolation [SESSION_ID] PATH
+#   sandbox-guard.sh self-test
 
-set -u
+set -uo pipefail
+umask 077
 
 is_marker_dir() { [ -f "$1/README.md" ] || [ -f "$1/.gitignore" ]; }
 
+canonical_dir() {
+  (cd "$1" 2>/dev/null && pwd -P)
+}
+
 find_sandbox_root() {
-  local d="$PWD"
+  local d="$PWD" found=""
   while :; do
     if [ "$(basename "$d")" = "sandbox" ] && is_marker_dir "$d"; then
-      printf "%s\n" "$d"
-      return 0
+      found="$d"
     fi
-    [ "$d" = "/" ] && return 1
+    [ "$d" = "/" ] && break
     d="$(dirname "$d")"
   done
+  [ -n "$found" ] || return 1
+  printf "%s\n" "$found"
 }
 
 find_repo_root() {
@@ -40,126 +43,216 @@ find_repo_root() {
   done
 }
 
-has_stacked_pair() {
-  case "$1" in
-    */sandbox/sandbox|*/sandbox/sandbox/*|sandbox/sandbox/*) return 0 ;;
-    *) return 1 ;;
-  esac
+sandbox_root() {
+  local root repo
+  root="${OPENCODE_WORKSPACE:-${OPENCODE_SANDBOX_ROOT:-${WORKFLOW_SANDBOX_ROOT:-}}}"
+  if [ -z "$root" ] && [ -n "${WORKFLOW_SESSION_ROOT:-}" ]; then
+    root="$(dirname "${WORKFLOW_SESSION_ROOT%/}")"
+  fi
+  if [ -z "$root" ] && root="$(find_sandbox_root)"; then
+    :
+  elif [ -z "$root" ] && repo="$(find_repo_root)"; then
+    if [ -d "$repo/workspace/sandbox" ]; then
+      root="$repo/workspace/sandbox"
+    else
+      root="$repo/sandbox"
+    fi
+  fi
+  [ -n "$root" ] || return 1
+  mkdir -p "$root" 2>/dev/null || return 1
+  canonical_dir "$root"
 }
 
-valid_slug() {
-  printf "%s" "$1" | grep -qE "^[a-z0-9-]{1,40}$" || return 1
-  case "$1" in
-    -*|*-) return 1 ;;
-  esac
-  return 0
+valid_session_id() {
+  [[ -n "$1" && "$1" =~ ^[A-Za-z0-9_-]{1,128}$ ]]
+}
+
+current_session_id() {
+  local requested="${1:-}" active="${OPENCODE_SESSION_ID:-}"
+  valid_session_id "$active" || {
+    echo "FAIL: no valid OPENCODE_SESSION_ID; call get_session_id before bootstrapping" >&2
+    return 1
+  }
+  if [ -n "$requested" ] && [ "$requested" != "$active" ]; then
+    echo "FAIL: requested session '$requested' does not match active session '$active'" >&2
+    return 1
+  fi
+  printf "%s\n" "$active"
+}
+
+session_dir_for() {
+  local root="$1" id="$2" parent="${OPENCODE_PARENT_SESSION_ID:-}"
+  if [ -n "$parent" ]; then
+    valid_session_id "$parent" || {
+      echo "FAIL: invalid OPENCODE_PARENT_SESSION_ID" >&2
+      return 1
+    }
+    printf "%s/%s/%s\n" "$root" "$parent" "$id"
+  else
+    printf "%s/%s\n" "$root" "$id"
+  fi
+}
+
+owner_matches() {
+  local dir="$1" id="$2" parent="${3:-}" marker="$1/.session-owner"
+  [ ! -L "$marker" ] || return 1
+  [ -f "$marker" ] \
+    && grep -Fxq "session_id=$id" "$marker" \
+    && grep -Fxq "parent_id=${parent:-}" "$marker"
+}
+
+claim_session_dir() {
+  local dir="$1" id="$2" parent="${3:-}" marker="$1/.session-owner" tmp
+  [ ! -L "$dir" ] || { echo "FAIL: session directory is a symlink: $dir" >&2; return 1; }
+  mkdir -p "$dir" || { echo "FAIL: cannot create session directory: $dir" >&2; return 1; }
+  chmod 700 "$dir" 2>/dev/null || true
+  if [ -e "$marker" ]; then
+    owner_matches "$dir" "$id" "$parent" || {
+      echo "FAIL: session directory ownership mismatch: $dir" >&2
+      return 1
+    }
+    return 0
+  fi
+  tmp="$(mktemp "$dir/.session-owner.XXXXXX")" || return 1
+  printf 'session_id=%s\nparent_id=%s\n' "$id" "$parent" > "$tmp" || {
+    rm -f "$tmp"; return 1;
+  }
+  # link(2) is atomic and never replaces an existing marker. Concurrent
+  # bootstraps for the same session accept the winner only if it matches.
+  if ! ln "$tmp" "$marker" 2>/dev/null; then
+    rm -f "$tmp"
+    owner_matches "$dir" "$id" "$parent"
+    return $?
+  fi
+  rm -f "$tmp"
+  chmod 600 "$marker" 2>/dev/null || true
+}
+
+path_inside() {
+  local path="$1" root="$2"
+  [[ "$path" == "$root" || "$path" == "$root/"* ]]
 }
 
 cmd_check() {
-  if has_stacked_pair "$PWD"; then
-    echo "FAIL: stacked double-sandbox path detected: $PWD"
-    exit 2
+  local root id own
+  root="$(sandbox_root)" || {
+    echo "UNKNOWN: no configured sandbox root or project root above $PWD"
+    exit 3
+  }
+  if id="$(current_session_id 2>/dev/null)"; then
+    own="$(session_dir_for "$root" "$id")" || exit 2
+    if [[ "$PWD" == "$own" || "$PWD" == "$own/"* ]]; then
+      echo "IN_SESSION: $own"
+      return 0
+    fi
   fi
-  local root
-  if root="$(find_sandbox_root)"; then
+  if path_inside "$PWD" "$root"; then
     echo "IN_SANDBOX: $root"
-    echo "action: put the session folder directly under this root; never create another sandbox level"
+    echo "action: bootstrap the active session directly under this root; do not create another sandbox level"
     return 0
   fi
-  if root="$(find_repo_root)"; then
-    echo "OUT_SANDBOX: repo root $root"
-    echo "action: session folder goes to $root/sandbox/<session-slug>"
-    return 0
-  fi
-  echo "UNKNOWN: no sandbox marker and no repo root above $PWD"
-  echo "action: assume you are already inside a sandbox; create nothing; navigate to a known project root"
-  exit 3
+  echo "OUT_SANDBOX: configured root $root"
+  echo "action: use sandbox-guard.sh session to resolve the active session directory"
 }
 
 cmd_session() {
-  local slug="${1:-}" root target
-  [ -n "$slug" ] || { echo "usage: sandbox-guard.sh session <slug>" >&2; exit 64; }
-  valid_slug "$slug" || { echo "FAIL: invalid slug: $slug (lowercase a-z0-9 and hyphen, max 40, no leading or trailing hyphen)" >&2; exit 65; }
-  if has_stacked_pair "$PWD"; then
-    echo "FAIL: stacked double-sandbox path: $PWD" >&2
-    exit 2
+  local requested="" json=0 id root target parent parent_dir
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1; shift ;;
+      --help|-h) echo "usage: sandbox-guard.sh session [SESSION_ID] [--json]"; return 0 ;;
+      *) [ -z "$requested" ] || { echo "usage: sandbox-guard.sh session [SESSION_ID] [--json]" >&2; return 64; }
+         requested="$1"; shift ;;
+    esac
+  done
+  id="$(current_session_id "$requested")" || return 2
+  root="$(sandbox_root)" || { echo "FAIL: cannot resolve sandbox root" >&2; return 3; }
+  parent="${OPENCODE_PARENT_SESSION_ID:-}"
+  target="$(session_dir_for "$root" "$id")" || return 2
+  if [ -n "$parent" ]; then
+    parent_dir="$root/$parent"
+    [ -d "$parent_dir" ] && owner_matches "$parent_dir" "$parent" "" || {
+      echo "FAIL: parent session workspace is not bootstrapped: $parent_dir" >&2
+      return 2
+    }
   fi
-  if root="$(find_sandbox_root)"; then
-    target="$root/$slug"
-  elif root="$(find_repo_root)"; then
-    mkdir -p "$root/sandbox"
-    target="$root/sandbox/$slug"
+  claim_session_dir "$target" "$id" "$parent" || return 2
+  if [ "$json" -eq 1 ]; then
+    jq -cn --arg id "$id" --arg parent "$parent" --arg root "$root" --arg dir "$target" \
+      '{session_id:$id,parent_id:(if $parent == "" then null else $parent end),root:$root,dir:$dir}'
   else
-    echo "FAIL: no sandbox or repo root above $PWD - preflight rule: assume already inside a sandbox, create nothing" >&2
-    exit 3
+    printf "%s\n" "$target"
   fi
-  mkdir -p "$target"
-  printf "%s\n" "$target"
 }
 
-
 cmd_isolation() {
-  local slug="${1:-}" path="${2:-}" root target
-  [ -n "$slug" ] && [ -n "$path" ] || { echo "usage: sandbox-guard.sh isolation <slug> <path>" >&2; exit 64; }
-  if root="$(find_sandbox_root)"; then
-    target="$root/$slug"
-  elif root="$(find_repo_root)"; then
-    target="$root/sandbox/$slug"
+  local requested="" path="" id root own resolved
+  if [ "$#" -eq 1 ]; then
+    path="$1"
   else
-    target="$slug"
+    requested="${1:-}"
+    path="${2:-}"
   fi
-  case "$path" in
-    "$target"|"$target"/*) echo "OK: inside own session folder ($target)"; exit 0 ;;
-    *) echo "FAIL: outside own session folder ($target) - the folders of other sessions are invisible" >&2; exit 1 ;;
+  [ -n "$path" ] || { echo "usage: sandbox-guard.sh isolation [SESSION_ID] PATH" >&2; return 64; }
+  id="$(current_session_id "$requested")" || return 2
+  root="$(sandbox_root)" || { echo "FAIL: cannot resolve sandbox root" >&2; return 3; }
+  own="$(session_dir_for "$root" "$id")" || return 2
+  if [ -d "$path" ]; then
+    resolved="$(canonical_dir "$path")" || return 1
+  else
+    resolved="$(python3 - "$path" <<'PY'
+import os, sys
+print(os.path.realpath(sys.argv[1]))
+PY
+)" || return 1
+  fi
+  case "$resolved" in
+    "$own"|"$own"/*) echo "OK: inside own session folder ($own)"; return 0 ;;
+    *) echo "FAIL: outside own session folder ($own)" >&2; return 1 ;;
   esac
 }
 
 cmd_selftest() {
-  local t pass=0 fail=0 out
+  local t root repo own child out pass=0 fail=0
   t="$(mktemp -d)"
-  mkdir -p "$t/repo/.git" "$t/repo/sandbox/other-session"
-  : > "$t/repo/sandbox/.gitignore"
-  cd "$t/repo/sandbox/other-session" || exit 9
-  out="$(bash "$GUARD" session my-slug 2>&1)"
-  [ "$out" = "$t/repo/sandbox/my-slug" ] && { pass=$((pass+1)); echo "PASS: in-sandbox session resolves under the existing root"; } || { fail=$((fail+1)); echo "FAIL: in-sandbox session resolved to: $out"; }
-  [ -d "$t/repo/sandbox/sandbox" ] && { fail=$((fail+1)); echo "FAIL: a stacked sandbox level was created"; } || pass=$((pass+1))
-  if bash "$GUARD" isolation my-slug "$t/repo/sandbox/other-session/x" >/dev/null 2>&1; then
-    fail=$((fail+1)); echo "FAIL: a path in another session folder passed isolation"
-  else
-    pass=$((pass+1)); echo "PASS: path in another session folder rejected"
-  fi
-  if bash "$GUARD" isolation my-slug "$t/repo/sandbox/my-slug/x" >/dev/null 2>&1; then
-    pass=$((pass+1)); echo "PASS: path inside own session folder accepted"
-  else
-    fail=$((fail+1)); echo "FAIL: path inside own session folder rejected"
-  fi
-  mkdir -p "$t/fresh/.git"
-  cd "$t/fresh" || exit 9
-  out="$(bash "$GUARD" session fresh-slug 2>&1)"
-  [ "$out" = "$t/fresh/sandbox/fresh-slug" ] && { pass=$((pass+1)); echo "PASS: fresh repo creates sandbox/<slug>"; } || { fail=$((fail+1)); echo "FAIL: fresh repo session resolved to: $out"; }
-  mkdir -p "$t/nowhere/deep"
-  cd "$t/nowhere/deep" || exit 9
-  if bash "$GUARD" session x >/dev/null 2>&1; then
-    fail=$((fail+1)); echo "FAIL: unknown territory created something"
-  else
-    pass=$((pass+1)); echo "PASS: unknown territory refused (assume in-sandbox, create nothing)"
-  fi
-  cd "$t/repo" || exit 9
-  if bash "$GUARD" session Bad_Slug >/dev/null 2>&1; then
-    fail=$((fail+1)); echo "FAIL: invalid slug accepted"
-  else
-    pass=$((pass+1)); echo "PASS: invalid slug rejected"
-  fi
+  trap "rm -rf '$t'" EXIT
+  root="$(mkdir -p "$t/workspace" && canonical_dir "$t/workspace")"
+  repo="$root/ses_parent/utility"
+  mkdir -p "$root/ses_parent" "$repo/workspace/sandbox"
+  : > "$repo/workspace/sandbox/.gitignore"
+  OPENCODE_WORKSPACE="$root" OPENCODE_SESSION_ID=ses_parent bash "$GUARD" session --json >/dev/null \
+    && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL: parent bootstrap"; }
+  own="$root/ses_parent"
+  [ -f "$own/.session-owner" ] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL: owner marker missing"; }
+  out="$(cd "$repo" && OPENCODE_WORKSPACE="$root" OPENCODE_SESSION_ID=ses_parent bash "$GUARD" session 2>&1)"
+  [ "$out" = "$own" ] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL: nested repo created wrong path: $out"; }
+  [ ! -d "$repo/workspace/sandbox/ses_parent" ] && pass=$((pass+1)) \
+    || { fail=$((fail+1)); echo "FAIL: nested sandbox was created"; }
+  out="$(OPENCODE_WORKSPACE="$root" OPENCODE_SESSION_ID=ses_parent bash "$GUARD" isolation "$own/utility/README.md" 2>&1)"
+  [[ "$out" == OK:* ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL: own path rejected"; }
+  if OPENCODE_WORKSPACE="$root" OPENCODE_SESSION_ID=ses_parent bash "$GUARD" isolation "$root/ses_other/file" >/dev/null 2>&1; then
+    fail=$((fail+1)); echo "FAIL: foreign path accepted"
+  else pass=$((pass+1)); fi
+  if OPENCODE_WORKSPACE="$root" OPENCODE_SESSION_ID=ses_other bash "$GUARD" session ses_parent >/dev/null 2>&1; then
+    fail=$((fail+1)); echo "FAIL: mismatched identity accepted"
+  else pass=$((pass+1)); fi
+  OPENCODE_WORKSPACE="$root" OPENCODE_SESSION_ID=ses_child OPENCODE_PARENT_SESSION_ID=ses_parent \
+    bash "$GUARD" session --json >/dev/null \
+    && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL: child bootstrap"; }
+  child="$root/ses_parent/ses_child"
+  [ -f "$child/.session-owner" ] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL: child not nested under parent"; }
+  if env -u OPENCODE_SESSION_ID OPENCODE_WORKSPACE="$root" bash "$GUARD" session >/dev/null 2>&1; then
+    fail=$((fail+1)); echo "FAIL: anonymous session accepted"
+  else pass=$((pass+1)); fi
   echo "self-test: $pass passed, $fail failed"
-  rm -rf "$t"
   [ "$fail" -eq 0 ]
 }
 
 GUARD="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 case "${1:-check}" in
   check) cmd_check ;;
-  session) shift; cmd_session "${1:-}" ;;
-  isolation) shift; cmd_isolation "${1:-}" "${2:-}" ;;
+  session) shift; cmd_session "$@" ;;
+  isolation) shift; cmd_isolation "$@" ;;
   self-test) cmd_selftest ;;
-  *) echo "usage: sandbox-guard.sh check | session <slug> | isolation <slug> <path> | self-test" >&2; exit 64 ;;
+  *) echo "usage: sandbox-guard.sh check | session [SESSION_ID] [--json] | isolation [SESSION_ID] PATH | self-test" >&2; exit 64 ;;
 esac

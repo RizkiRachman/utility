@@ -6,7 +6,7 @@ import { sessionStatusReport } from "./guard.js";
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");
 const TOOL = {
   name: "workflow_session_status",
-  description: "Redacted session-envelope verification: state, counts, integrity hashes, blocker flag. No file contents or paths.",
+  description: "Session verification: state, counts, integrity hashes, blocker flag, and this session's private sandbox directory when runtime identity is available.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
 };
 

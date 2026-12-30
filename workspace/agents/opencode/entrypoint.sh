@@ -20,6 +20,8 @@ mkdir -p /tmp/opencode/uploads 2>/dev/null || true
 # exists only when its parent folder exists.
 # -----------------------------------------------------------------------------
 WORKSPACE="${OPENCODE_WORKSPACE:-/home/node/workspace}"
+export OPENCODE_WORKSPACE="$WORKSPACE"
+export WORKFLOW_SANDBOX_ROOT="$WORKSPACE"
 SESSION_DIR="${OPENCODE_SESSION_DIR:-$WORKSPACE/session}"
 if [ ! -d "$SESSION_DIR" ] && ! mkdir -p "$SESSION_DIR" 2>/dev/null; then
   echo "[entrypoint] WARN: session dir not writable; per-session guard will handle it" >&2
