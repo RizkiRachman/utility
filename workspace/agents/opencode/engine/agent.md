@@ -483,16 +483,17 @@ Every orchestration session gets an isolated, self-contained envelope directory 
 ├── state.md                        ← Append-only chronological state log (LOCAL-ONLY, gitignored)
 ├── rules.json                      ← Engine rules copy
 └── archive/                        ← Timestamped snapshots (audit trail)
+<root>/<parent_id>/                 ← parent contract and registered children[]
 <root>/<parent_id>/<ses_id>/        ← child sessions nest under the parent envelope
 ```
 
-The root is `WORKFLOW_SESSION_ROOT` (default: project root). Identity resolution: `OPENCODE_SESSION_ID` is required - no anonymous/shared fallback; when `OPENCODE_SERVER_URL` is set the guard confirms the id against the OpenCode API and picks up `parentID` metadata. Ids must match `^[A-Za-z0-9_-]+$`; a missing or unsanitized id, an orphan chain (child outside the parent envelope), or a corrupt existing envelope is a fail-closed exit 2 - the guard never auto-repairs.
+The root is `WORKFLOW_SESSION_ROOT` (default: project root). Identity resolution: `OPENCODE_SESSION_ID` is required - no anonymous/shared fallback. If it is unavailable, call the plugin's `get_session_id` tool before any other tool; if that cannot return an identity, stop and report the host initialization blocker. Never invent or borrow an id. When `OPENCODE_SERVER_URL` is set the guard confirms the id against the OpenCode API and picks up `parentID` metadata. Ids must match `^[A-Za-z0-9_-]+$`; a missing or unsanitized id, an orphan chain (child outside the parent envelope), or a corrupt existing envelope is a fail-closed exit 2 - the guard never auto-repairs.
 
 #### G0 Bootstrap Ordering
 
 | Order | Step | Gate |
 |-------|--------|------|
-| 1 | `session-isolation-guard.sh` scaffolds the envelope (verify-then-copy, never overwrite) and stamps the `session_bootstrap` receipt | exit 2 without a valid session identity |
+| 1 | `session-isolation-guard.sh` scaffolds the parent envelope first when nested, then the current envelope (verify-then-copy, never overwrite) and stamps both `session_bootstrap` receipts | exit 2 without a valid session identity |
 | 2 | Contract validation (`validate-contract.sh`) | schema + state gates |
 | 3 | Memory bootstrap (`ctx_knowledge` recall + receipt) | `governance.memory_bootstrap` |
 | 4 | Everything else (transitions, delegations, tool actions) | controller denies past-INIT envelopes without the `session_bootstrap` receipt |
@@ -501,11 +502,13 @@ The root is `WORKFLOW_SESSION_ROOT` (default: project root). Identity resolution
 
 | Event | Action |
 |-------|--------|
-| **New session** | Run `/opt/engine/scripts/session-isolation-guard.sh` first (G0); it copies `contract.json`, `contract.schema.json`, `state.md`, and `rules.json` verify-then-copy and is idempotent on rerun |
+| **New session** | Resolve identity with `get_session_id` if needed, then run `/opt/engine/scripts/session-isolation-guard.sh` first (G0); nested sessions get a parent contract with the child registered in `session.children` |
 | **State transition** | Update `<session-dir>/contract.json` → snapshot via `/opt/engine/scripts/snapshot-contract.sh` |
 | **Session end** (COMPLETE/BLOCKED) | Final snapshot → append summary to `<session-dir>/state.md` |
 
 Scripts resolve the envelope through a fixed chain: explicit `CONTRACT_FILE`/`--file` wins; then `WORKFLOW_SESSION_DIR` (or `--session-dir` where offered); then the derived per-session dir `<WORKFLOW_SESSION_ROOT>/<parent_id>/<ses_id>` when `OPENCODE_SESSION_ID` (and optionally `OPENCODE_PARENT_SESSION_ID`) and `WORKFLOW_SESSION_ROOT` are set - ids sanitized to `^[A-Za-z0-9_-]+$` and capped at 128 chars exactly like the isolation guard; then the legacy `session/` dir when it exists, and `session/` as the final default. `workflow-controller.sh` and the workflow-guard hook share this chain, so a hook-driven gate reads the same envelope the session scripts write, and the tool audit lands inside the resolved session dir while it is active.
+
+The `rollout.default_mode` value is an audit label, not a bypass switch: controller denials and workflow write gates remain active in every mode.
 
 #### Snapshot Command Reference
 

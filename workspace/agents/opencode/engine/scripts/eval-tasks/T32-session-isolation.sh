@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T32-session-isolation.sh — G0 session-isolation guard end-to-end.
 # Covers: fresh init (4 files + receipt), idempotent rerun, partial resume,
-# corrupt envelope refusal (exit 2, never repaired), parent/child nesting +
+# corrupt envelope refusal (exit 2, never repaired), parent/child contract nesting +
 # orphan rejection, unsanitized id rejection, explicit --session-dir
 # override, rules.json enforcement.session_isolation, controller receipt
 # gates (deny past INIT without receipt, allow with it), concurrent init
@@ -67,6 +67,18 @@ ok "corrupt envelope untouched" "$(head -c 10 "$ROOT/ses_corrupt/contract.json")
 OPENCODE_SESSION_ID=ses_kid OPENCODE_PARENT_SESSION_ID=ses_dad WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" >/dev/null 2>&1
 ok "nested dir"      "$([[ -f "$ROOT/ses_dad/ses_kid/contract.json" ]] && echo yes || echo no)" yes
 ok "nested receipt parent" "$(jq -r '.session_bootstrap.parent_id' "$ROOT/ses_dad/ses_kid/contract.json")" ses_dad
+ok "parent contract exists" "$([[ -f "$ROOT/ses_dad/contract.json" ]] && echo yes || echo no)" yes
+ok "parent receipt stamped" "$(jq -r '.session_bootstrap.ses_id' "$ROOT/ses_dad/contract.json")" ses_dad
+ok "parent contract role" "$(jq -r '.session.session_type' "$ROOT/ses_dad/contract.json")" parent
+ok "parent registers child" "$(jq -r '.session.children | index("ses_kid") != null' "$ROOT/ses_dad/contract.json")" true
+ok "child contract role" "$(jq -r '.session.session_type' "$ROOT/ses_dad/ses_kid/contract.json")" child
+ok "child contract id" "$(jq -r '.session.session_id' "$ROOT/ses_dad/ses_kid/contract.json")" ses_kid
+OPENCODE_SESSION_ID=ses_kid OPENCODE_PARENT_SESSION_ID=ses_dad WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" >/dev/null 2>&1
+ok "nested rerun succeeds" "$?" 0
+ok "parent child registration is unique" "$(jq '[.session.children[] | select(. == "ses_kid")] | length' "$ROOT/ses_dad/contract.json")" 1
+OPENCODE_SESSION_ID=ses_dad WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" >/dev/null 2>&1
+ok "parent session rerun succeeds" "$?" 0
+ok "parent role preserved on rerun" "$(jq -r '.session.session_type' "$ROOT/ses_dad/contract.json")" parent
 mkdir -p "$D/elsewhere"
 expect_exit 2 "orphan rejected" env OPENCODE_SESSION_ID=ses_wander OPENCODE_PARENT_SESSION_ID=ses_dad WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" --session-dir "$D/elsewhere/x"
 

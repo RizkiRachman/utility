@@ -56,7 +56,7 @@ Exit 0 = pass, non-zero = fail. Tasks are read-only over the working tree and sa
 | T29-mcp-boot-degrade.sh | Builtin retry and restart-loop breaker in the boot MCP check | `boot/mcp-check.sh` |
 | T30-foundation.sh | File-based workflow-guard foundation: contract revision + CAS, transition journal, idempotency keys, rollout mode block, outcome vocabulary | transition/guard foundation |
 | T31-audit-head-reason-codes.sh | O(1) audit head file and reason-code data file; neither gates, verdicts stay identical | audit head + reason data |
-| T32-session-isolation.sh | G0 session-isolation guard: fresh init, idempotent rerun, nesting, orphan and unsanitized-id refusal | `session-isolation-guard.sh` |
+| T32-session-isolation.sh | G0 session-isolation guard: fresh init, idempotent rerun, parent/child contracts, orphan and unsanitized-id refusal | `session-isolation-guard.sh` |
 | T33-lean-ctx-allowlist.sh | Structural policy of the baked lean-ctx shell allowlist at both baked paths | `config/lean-ctx-config.toml` |
 | T34-controller-session-dir.sh | Hook/controller session-envelope resolution chain parity (G0) | `workflow-controller.sh` + guard hook |
 | T35-memory-write-path.sh | Agent shells cannot use lean-ctx CLI write verbs; docs direct MCP tools | lean-ctx subcommand gate |

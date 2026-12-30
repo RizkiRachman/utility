@@ -2,27 +2,44 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { adoptParentMetadata, adoptSessionIdentity, ensureEnvelope, guardTool, resolveSessionLayout, scopeShellCwd, toolCompleted, sessionStatusReport } from "./guard.js";
 
+const isIdentityBootstrapTool = (tool) =>
+  /(?:^|[./])get_session_id$/.test(typeof tool === "string" ? tool : "");
+const requireSessionIdentity = (adopted, tool) => {
+  if (adopted.ok || isIdentityBootstrapTool(tool)) return;
+  throw new Error(
+    "Workflow guard: runtime session identity is unavailable. Call get_session_id before other tools; if it cannot return an identity, stop and ask the host to initialize the session.",
+  );
+};
+
 const v2 = {
   id: "workflow-guard",
   async setup(ctx) {
     if (!ctx.tool || typeof ctx.tool.hook !== "function") return;
     const directory = ctx.location?.directory || process.cwd();
+    const setupIdentity = adoptSessionIdentity(ctx);
+    let layout = null;
     // One-time proof setup ran: registration files alone cannot distinguish an
     // armed hook from a setup() that silently returned.
     try {
       // The heartbeat follows the session-envelope resolution chain (G0) so it
       // lands inside the resolved session dir, where the controller's
       // liveness check reads it.
-      const layout = resolveSessionLayout(directory, { writeContext: true });
-      mkdirSync(dirname(layout.audit), { recursive: true });
-      let session_id = null;
-      try { session_id = JSON.parse(readFileSync(layout.contract, "utf8")).session?.task_id || null; } catch { /* no contract yet */ }
-      appendFileSync(layout.audit,
-        JSON.stringify({ ts: new Date().toISOString(), op: "guard_armed", pid: process.pid, session_id }) + "\n");
+      if (setupIdentity.ok) {
+        layout = resolveSessionLayout(directory, { writeContext: true });
+        mkdirSync(dirname(layout.audit), { recursive: true });
+        let session_id = null;
+        try { session_id = JSON.parse(readFileSync(layout.contract, "utf8")).session?.task_id || null; } catch { /* no contract yet */ }
+        appendFileSync(layout.audit,
+          JSON.stringify({ ts: new Date().toISOString(), op: "guard_armed", pid: process.pid, session_id }) + "\n");
+      }
     } catch { /* best effort: hooks still arm */ }
     // A failed tool registration must leave a trace: otherwise the guard
     // denies with a tool name the agent cannot call and there is no log.
     const reportToolFailure = (name, error) => {
+      if (!layout) {
+        console.error(`Workflow guard: failed to register ${name}: ${String(error?.message || error)}`);
+        return;
+      }
       try {
         appendFileSync(layout.audit,
           JSON.stringify({ ts: new Date().toISOString(), op: "tool_registration_failed",
@@ -35,6 +52,8 @@ const v2 = {
       // Publish runtime identity before any policy decision so every layer
       // resolves the same per-session envelope.
       const adopted = adoptSessionIdentity(event);
+      requireSessionIdentity(adopted, event.tool);
+      if (!adopted.ok) return;
       if (adopted.ok && !adopted.parentID && ctx.session?.get) {
         // The hook event carries only sessionID. The host SDK is the
         // authoritative source for parentID; resolve it before the envelope
@@ -125,7 +144,9 @@ const v2 = {
 
 const server = async ({ directory } = {}) => ({
   "tool.execute.before": async (input, output) => {
-    adoptSessionIdentity(input);
+    const adopted = adoptSessionIdentity(input);
+    requireSessionIdentity(adopted, input.tool);
+    if (!adopted.ok) return;
     ensureEnvelope(directory || process.cwd());
     await guardTool(directory || process.cwd(), input.tool, output?.args ?? {});
     scopeShellCwd(directory || process.cwd(), input.tool, output);
