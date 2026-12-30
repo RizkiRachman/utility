@@ -112,10 +112,13 @@ bash "$C" pre_delegation --agent developer --attempt-hash 2222222222222222222222
 ok "delegation allowed with receipt" "$?" 0
 bash "$C" pre_tool_action --tool edit --target "$SD/notes.md" >/dev/null 2>&1
 ok "tool action allowed with receipt" "$?" 0
-# INIT stays exempt (fresh template fixtures bootstrap later).
+# INIT stays exempt from the session receipt for reads, but not from the
+# execution-only host write gate.
 jq '.state = "INIT" | del(.session_bootstrap)' "$SD/contract.json" > "$SD/c.new" && mv "$SD/c.new" "$SD/contract.json"
+bash "$C" pre_tool_action --tool read --target "$SD/notes.md" >/dev/null 2>&1
+ok "INIT read exempt from receipt gate" "$?" 0
 bash "$C" pre_tool_action --tool edit --target "$SD/notes.md" >/dev/null 2>&1
-ok "INIT exempt from receipt gate" "$?" 0
+ok "INIT write denied before EXECUTE" "$?" 1
 
 # 10. Concurrent-init safety: two guards on the same new dir both succeed.
 RACE="$D/race"
