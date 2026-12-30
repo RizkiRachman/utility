@@ -27,9 +27,9 @@ export CONTRACT_FILE="$C" AUDIT_FILE="$A"
 printf '{ torn' > "$C"
 out=$(bash "$CTRL" pre_shell --command 'echo hello' 2>&1); rc=$?
 ok "normal shell denied" "$( [[ $rc -ne 0 && "$out" == *WF_CONTRACT_UNPARSEABLE* ]] && echo yes || echo no )" "yes"
-out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason torn-write" 2>&1); rc=$?
+out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason torn-write --contract $C" 2>&1); rc=$?
 ok "recovery command allowed" "$rc" "0"
-out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason torn-write; echo bad" 2>&1); rc=$?
+out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason torn-write --contract $C; echo bad" 2>&1); rc=$?
 ok "chained recovery denied" "$( [[ $rc -ne 0 ]] && echo yes || echo no )" "yes"
 bash "$REC" --agent orchestrator --reason torn-write > "$D/out" 2>&1; rc=$?
 ok "recover exit" "$rc" "0"
@@ -37,8 +37,9 @@ ok "recovered parses" "$(jq -e . "$C" >/dev/null 2>&1 && echo yes || echo no)" "
 ok "revision restored" "$(jq -r '.revision' "$C")" "3"
 ok "task id restored" "$(jq -r '.session.task_id' "$C")" "t43"
 ok "audit recorded" "$(grep -c contract_recover "$A" 2>/dev/null || echo 0)" "1"
+
 rm -f "$C"
-out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason missing-envelope" 2>&1); rc=$?
+out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason missing-envelope --contract $C" 2>&1); rc=$?
 ok "recovery allowed when envelope missing" "$rc" "0"
 bash "$REC" --agent orchestrator --reason missing-envelope > "$D/out2" 2>&1; rc=$?
 ok "missing envelope recover exit" "$rc" "0"
