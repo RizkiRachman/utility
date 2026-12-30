@@ -227,6 +227,7 @@ The workspace-root `pre-installer/` store holds apt `.deb` files, pip wheels, np
 | codebase-memory-mcp | GitHub release (DeusData/codebase-memory-mcp), `-portable` static binary, resolved at populate |
 | @firecrawl/opencode | `1.4.0` (ISC, first-party), vendored at `engine/plugins/opencode-firecrawl` ([upstream](https://github.com/firecrawl/opencode-firecrawl)) |
 | firecrawl-cli | npm, binary `firecrawl` |
+| opencode-bootstrap | Repository-root `opencode-bootstrap/` (first-party `@opencode/plugin` V2, v1 trial); startup reconcile of declared external skills from `skills.list`, with stale-lock handling and install-root detection |
 
 Every version above lands in `agents/opencode/pre-install/versions.lock` when populate runs; that file is the pin record. There is no separate version list to keep in sync.
 
@@ -236,6 +237,7 @@ Every version above lands in `agents/opencode/pre-install/versions.lock` when po
 
 ```text
 opencode/
+├── opencode-bootstrap/          # Repository-root startup plugin (outside this image build context)
 ├── Dockerfile                   # Image build; consumes the preinstall context
 ├── entrypoint.sh                # Boot chain: auth -> MCP preflight -> serve
 ├── docker-compose.example.yaml  # opencode + preinstall + scheduler services
@@ -261,6 +263,8 @@ opencode/
 ```
 
 CI lives at the repository root: [.github/workflows/validate.yml](../../../.github/workflows/validate.yml) runs JSON validity, a `bash -n` sweep, cross-reference and doc style gates, and contract scoring on every push.
+
+The separate repository-root [`opencode-bootstrap/`](../../../opencode-bootstrap/) plugin is outside this image build context; it reconciles the external skills listed in `skills.list` at startup.
 
 ## Architecture
 

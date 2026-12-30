@@ -31,6 +31,8 @@ expect deny "write workflow audit"     bash "$C" pre_tool_action --tool edit --t
 expect deny "write tool audit"         bash "$C" pre_tool_action --tool patch --target "$D/session/tool-audit.jsonl"
 expect deny "write loop state"         bash "$C" pre_tool_action --tool write --target "$D/session/loop-state.json"
 expect deny "ordinary edit before EXECUTE" bash "$C" pre_tool_action --tool edit --target "$D/README.md"
+init_denial=$(bash "$C" pre_tool_action --tool edit --target "$D/README.md" 2>&1 || true)
+[[ "$init_denial" == *"transition.sh"* ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL INIT write denial lacks transition guidance"; }
 mkdir -p "$D/session" && : > "$D/session/scores.jsonl" && ln -s "$D/session/scores.jsonl" "$D/score-alias"
 expect deny "write ledger through symlink" bash "$C" pre_tool_action --tool write --target "$D/score-alias"
 expect deny "delegation without agent" bash "$C" pre_delegation
