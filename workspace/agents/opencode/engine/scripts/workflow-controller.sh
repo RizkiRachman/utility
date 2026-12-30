@@ -422,6 +422,23 @@ recovery_command() {
   printf 'bash %q --agent %q --reason %q --contract %q' \
     "$SCRIPT_DIR/$script" "$1" "$2" "$contract_path"
 }
+# The gate receives raw tool text before bash removes line continuations.
+normalize_shell_continuations() {
+  local input="$1" normalized="" ch i=0
+  while (( i < ${#input} )); do
+    ch="${input:i:1}"
+    if [[ "$ch" == "\\" && "${input:i+1:1}" == $'\n' ]]; then
+      i=$((i + 2))
+      while [[ "${input:i:1}" == " " || "${input:i:1}" == $'\t' ]]; do
+        i=$((i + 1))
+      done
+      continue
+    fi
+    normalized+="$ch"
+    i=$((i + 1))
+  done
+  printf '%s' "$normalized"
+}
 # G0 receipt gate: envelopes past INIT must carry the session_bootstrap
 # receipt stamped by session-isolation-guard.sh (verify-then-copy
 # bootstrap). INIT-stage envelopes (fresh templates, source checkouts)
@@ -677,18 +694,23 @@ case "$OP" in
     # unparseable. Anchored to one recovery invocation (no chaining,
     # sanitized agent id) so a torn write cannot freeze its own repair.
     RECOVERY_RE='^[[:space:]]*bash[[:space:]]+.+contract-(recover|restart)\.sh[[:space:]]+--agent[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+--reason[[:space:]]+([A-Za-z0-9_-]+)[[:space:]]+--contract[[:space:]]+.+$'
-    if [[ "$CMD" =~ $RECOVERY_RE ]]; then
+    if [[ "$CMD" == *$'\\\n'* ]]; then
+      recovery_cmd=$(normalize_shell_continuations "$CMD")
+    else
+      recovery_cmd="$CMD"
+    fi
+    if [[ "$recovery_cmd" =~ $RECOVERY_RE ]]; then
       recovery_script="contract-${BASH_REMATCH[1]}.sh"
       recovery_agent="${BASH_REMATCH[2]}"
       recovery_reason="${BASH_REMATCH[3]}"
       expected_recovery="$(recovery_command "$recovery_agent" "$recovery_reason")"
       if [[ "$recovery_script" == "contract-restart.sh" && "$recovery_reason" == "contract_unparsed" ]] \
-        && [[ "$CMD" == "$expected_recovery" ]]; then
+        && [[ "$recovery_cmd" == "$expected_recovery" ]]; then
           allow "bounded contract restart recovery" "ALLOW bounded contract restart command"
           exit 0
       fi
       if [[ "$recovery_script" == "contract-recover.sh" ]] \
-        && [[ "$CMD" == "$(recovery_command "$recovery_agent" "$recovery_reason" "contract-recover.sh")" ]]; then
+        && [[ "$recovery_cmd" == "$(recovery_command "$recovery_agent" "$recovery_reason" "contract-recover.sh")" ]]; then
           allow "break-glass contract recovery" "ALLOW break-glass contract recovery command"
           exit 0
       fi

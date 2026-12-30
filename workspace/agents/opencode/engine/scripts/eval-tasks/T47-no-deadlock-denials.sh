@@ -34,16 +34,16 @@ check() {
   out=$(bash "$CTRL" "$@" 2>&1); rc=$?
   ok "$label denied" "$([[ $rc -ne 0 ]] && echo yes || echo no)" "yes"
   ok "$label reason code" "$(printf '%s' "$out" | grep -qF 'WF_CONTRACT_UNPARSEABLE' && echo yes || echo no)" "yes"
-  ok "$label recovery command" "$(printf '%s' "$out" | grep -qF 'contract-recover.sh' && echo yes || echo no)" "yes"
+  ok "$label recovery command" "$(printf '%s' "$out" | grep -qF 'contract-restart.sh' && echo yes || echo no)" "yes"
 }
 check pre_shell pre_shell --command 'echo hi'
 check pre_tool_action pre_tool_action --tool read --target "$C"
 check pre_delegation pre_delegation --agent orchestrator --attempt-hash "$H"
 check pre_maintenance pre_maintenance --tool index_repository --target "$C"
 
-# The command carried in the hint must actually pass the break-glass gate.
+# The command carried in the hint must actually pass the restart gate.
 out=$(bash "$CTRL" pre_shell --command 'echo hi' 2>&1)
-hinted=$(printf '%s\n' "$out" | sed -n 's/^.*Recovery: \(.*contract-recover\.sh .* --contract .* \)then retry this operation\..*$/\1/p')
+hinted=$(printf '%s\n' "$out" | sed -n 's/^.*Recovery: \(.*contract-restart\.sh .* --contract .* \)then retry this operation\..*$/\1/p')
 hinted="${hinted% }"
 ok "hint extracts a command" "$( [[ -n "$hinted" ]] && echo yes || echo no )" "yes"
 ok "hint pins controller-selected contract" "$( [[ "$hinted" == *"--contract $C" ]] && echo yes || echo no )" "yes"
