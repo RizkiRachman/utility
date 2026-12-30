@@ -54,7 +54,7 @@ out=$(bash "$S" "$D/ts-no-pkg.json" "$D/ts-no-pkg" 2>/dev/null); ts_rc=$?
 [[ "$ts_rc" == "1" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ts no pkg: expected rc 1, got $ts_rc"; }
 
 # Guard shape probe: names are normalized by token, so any MCP host prefix
-# works; setup() must register both hooks and leave an armed heartbeat.
+# works; setup() must register both hooks and leave a session-bound heartbeat.
 GUARD="$SCRIPT_DIR/../../plugins/opencode-workflow-guard"
 if command -v node >/dev/null 2>&1; then
   out=$(node --input-type=module - "$GUARD" "$D" <<'NODE'
@@ -79,13 +79,15 @@ for (const [kind, tool, want] of cases) {
 if (g.targetOf({ path: "x" }) !== "x" || g.targetOf({ file_path: "y" }) !== "y") {
   console.log("FAIL targetOf"); fail++;
 }
+delete process.env.OPENCODE_SESSION_ID;
+delete process.env.OPENCODE_PARENT_SESSION_ID;
 const hooks = [];
-await mod.v2.setup({ tool: { hook: async (name) => hooks.push(name) }, location: { directory: tmp } });
+await mod.v2.setup({ sessionID: "ses_t14", tool: { hook: async (name) => hooks.push(name) }, location: { directory: tmp } });
 if (!hooks.includes("execute.before") || !hooks.includes("execute.after")) {
   console.log("FAIL hooks", hooks.join(",")); fail++;
 }
 const { readFileSync } = await import("node:fs");
-if (!readFileSync(tmp + "/session/tool-audit.jsonl", "utf8").includes("guard_armed")) {
+if (!readFileSync(tmp + "/session/ses_t14/tool-audit.jsonl", "utf8").includes("guard_armed")) {
   console.log("FAIL heartbeat"); fail++;
 }
 process.exit(fail ? 1 : 0);

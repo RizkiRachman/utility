@@ -2,9 +2,9 @@
 # session-isolation-guard.sh — G0: per-session envelope bootstrap guard.
 #
 # Resolves the OpenCode session identity, derives an isolated per-session
-# directory, templates the envelope files verify-then-copy under an
-# exclusive lock on the session dir, verifies the envelope parses, and
-# stamps the session_bootstrap receipt into contract.json. Idempotent for
+# directory, bootstraps the parent envelope when nested, templates envelope
+# files verify-then-copy under exclusive locks, verifies the envelopes parse,
+# and stamps session_bootstrap receipts. Idempotent for
 # the same session id: a rerun copies nothing and refreshes the receipt
 # timestamp. A rerun under a DIFFERENT session id into an existing
 # envelope is a policy refusal (exit 2): the dir belongs to another
@@ -178,6 +178,55 @@ if [[ -n "$PARENT_ID" ]]; then
     esac
 fi
 
+# A child envelope is only valid when its parent envelope also exists.
+# Explicitly target the parent directory so this nested bootstrap cannot
+# inherit the child's runtime identity or create a second canonical layout.
+update_session_metadata() {
+    local dir="$1" ses="$2" role="$3" parent="${4:-}" child="${5:-}"
+    local contract="${dir}/contract.json" tmp
+    contract_lock_acquire "$dir" 30 || die 1 "session-isolation-guard: contract lock timeout for ${contract}"
+    tmp="$(mktemp "${dir}/.guard-session.XXXXXX")" || {
+        contract_lock_release
+        die 1 "session-isolation-guard: mktemp failed for ${contract}"
+    }
+    if ! jq --arg ses "$ses" --arg role "$role" --arg parent "$parent" --arg child "$child" '
+        .session.session_id = $ses
+        | .session.session_type = (
+            if ((.session.children // []) | length) > 0 then "parent" else $role end
+          )
+        | .session.parent_id = (if $parent == "" then null else $parent end)
+        | if $role == "parent" then
+            .session.children = (
+                (.session.children // []) as $children
+                | if $child == "" or ($children | index($child)) != null
+                  then $children else $children + [$child] end
+              )
+          else . end
+    ' "$contract" > "$tmp" 2>/dev/null; then
+        rm -f "$tmp"
+        contract_lock_release
+        die 1 "session-isolation-guard: session metadata update failed for ${contract}"
+    fi
+    if ! mv "$tmp" "$contract"; then
+        rm -f "$tmp"
+        contract_lock_release
+        die 1 "session-isolation-guard: session metadata rename failed for ${contract}"
+    fi
+    contract_lock_release
+}
+
+if [[ -n "$PARENT_ID" ]]; then
+    if parent_out=$(env OPENCODE_SESSION_ID="$PARENT_ID" OPENCODE_PARENT_SESSION_ID= \
+        OPENCODE_SERVER_URL= OPENCODE_API_BASE= WORKFLOW_SESSION_ROOT="$ROOT" \
+        WORKFLOW_SESSION_DIR= bash "$SCRIPT_DIR/session-isolation-guard.sh" \
+        --session-dir "$PARENT_DIR" --json 2>&1); then
+        update_session_metadata "$PARENT_DIR" "$PARENT_ID" parent
+    else
+        parent_rc=$?
+        die "$parent_rc" "session-isolation-guard: parent envelope bootstrap failed: ${parent_out}"
+    fi
+fi
+
 # ─── 4. Scaffolding (mkdir + lock + verify-then-copy) ────────────────────────
 mkdir -p "$SESSION_DIR" || die 1 "session-isolation-guard: cannot create ${SESSION_DIR}"
 
@@ -304,6 +353,12 @@ else
 fi
 
 flock -u 9 2>/dev/null || true
+if [[ -n "$PARENT_ID" ]]; then
+    update_session_metadata "$SESSION_DIR" "$SES_ID" child "$PARENT_ID"
+    update_session_metadata "$PARENT_DIR" "$PARENT_ID" parent "$PARENT_ID" "$SES_ID"
+else
+    update_session_metadata "$SESSION_DIR" "$SES_ID" standalone
+fi
 
 # ─── 6. Canonical envelope scaffolding (I1, shadow-first) ────────────────────
 # Only in derived mode: an explicit --session-dir / WORKFLOW_SESSION_DIR

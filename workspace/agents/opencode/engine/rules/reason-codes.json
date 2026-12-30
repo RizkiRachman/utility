@@ -32,7 +32,7 @@
   "session_bootstrap_missing": {
     "rule": "enforcement.session_isolation",
     "description": "The session envelope is past INIT but lacks the session_bootstrap receipt stamped by session-isolation-guard.sh.",
-    "sanctioned_alternative": "Run scripts/session-isolation-guard.sh first (G0 order: isolation guard, then contract validation, memory bootstrap, delegation).",
+    "sanctioned_alternative": "If runtime identity is missing, call get_session_id; then run scripts/session-isolation-guard.sh. If the tool cannot provide an identity, stop and ask the host to initialize the session. Never invent an id or bypass G0.",
     "severity": "medium"
   },
   "session_bootstrap_mismatch": {

@@ -38,8 +38,6 @@ const RULES = process.env.RULES_FILE || "/opt/engine/rules/rules.json";
 // envelope from engine templates using the runtime id adopted by the hook.
 const BOOTSTRAP_SCRIPT = process.env.SESSION_BOOTSTRAP_SCRIPT
   || join(dirname(CONTROLLER), "session-isolation-guard.sh");
-const AUTO_REPAIR_SCRIPT = process.env.ENVELOPE_AUTO_REPAIR_SCRIPT
-  || join(dirname(CONTROLLER), "envelope-auto-repair.sh");
 const CONTRACT_RESTART_SCRIPT = process.env.CONTRACT_RESTART_SCRIPT
   || join(dirname(CONTROLLER), "contract-restart.sh");
 const CONTRACT_RECOVER_SCRIPT = process.env.CONTRACT_RECOVER_SCRIPT
@@ -848,31 +846,18 @@ export function refreshEngineArtifacts(layout) {
 export function ensureEnvelope(directory) {
   const layout = resolveSessionLayout(directory || process.cwd(), { writeContext: true });
   const key = layout.contract;
+  if (!sesIdOk(process.env.OPENCODE_SESSION_ID || "")) {
+    throw new PolicyError(
+      "Workflow guard: runtime session identity is unavailable. Call get_session_id before bootstrapping the envelope.",
+    );
+  }
   if (ENSURED.has(key)) return layout;
   if (!existsSync(layout.contract)) {
-    if (!process.env.OPENCODE_SESSION_ID) {
-      // No runtime receipt for the G0 bootstrap (needs the tab id). Attempt
-      // bounded auto-repair (R5/R6) instead of silently returning a missing
-      // envelope: the script is a strict no-op while the recovery flag is
-      // off (AC-6.1), so default behavior is unchanged.
-      const rep = spawnSync("/bin/bash", [AUTO_REPAIR_SCRIPT,
-        "--contract", layout.contract, "--agent", "guard",
-        "--reason", "contract_missing"],
-        { env: process.env, encoding: "utf8", timeout: 45000 });
-      const out = String(rep.stdout || "") + String(rep.stderr || "");
-      auditLine(layout, {
-        ts: new Date().toISOString(),
-        op: "envelope_repair_attempt",
-        status: rep.status === 0 && out.includes("repair_state=repaired") ? "ok" : "failed",
-      });
-      if (!existsSync(layout.contract)) return layout;
-    } else {
-      const r = spawnSync(BOOTSTRAP_SCRIPT, [], { env: process.env, encoding: "utf8", timeout: 30000 });
-      if (r.status !== 0) {
-        throw new PolicyError("Workflow guard: envelope bootstrap failed; " + String(r.stderr || r.stdout || "").slice(-400));
-      }
-      auditLine(layout, { ts: new Date().toISOString(), op: "envelope_bootstrap", status: "ok" });
+    const r = spawnSync(BOOTSTRAP_SCRIPT, [], { env: process.env, encoding: "utf8", timeout: 30000 });
+    if (r.status !== 0) {
+      throw new PolicyError("Workflow guard: envelope bootstrap failed; " + String(r.stderr || r.stdout || "").slice(-400));
     }
+    auditLine(layout, { ts: new Date().toISOString(), op: "envelope_bootstrap", status: "ok" });
   } else {
     refreshEngineArtifacts(layout);
   }
