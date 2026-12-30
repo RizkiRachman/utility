@@ -102,10 +102,17 @@ if python3 -c 'import jsonschema' >/dev/null 2>&1; then
   denial=$(CONTRACT_FILE="$CG" bash "$ENGINE/scripts/workflow-controller.sh" pre_tool_action --tool ctx_read 2>&1)
   ok "G controller reports schema failure" "$( [[ "$denial" == *"contract failed schema validation at $CG"* ]] && echo yes || echo no )" "yes"
   ok "G controller points to bounded restart" "$( [[ "$denial" == *"contract-restart.sh"* ]] && echo yes || echo no )" "yes"
+  multiline="bash $RS --agent orchestrator "
+  multiline+=$'\\\n'
+  multiline+="  --reason contract_unparsed "
+  multiline+=$'\\\n'
+  multiline+="  --contract $CG"
+  out=$(CONTRACT_FILE="$CG" bash "$ENGINE/scripts/workflow-controller.sh" pre_shell --command "$multiline" 2>&1); rc=$?
+  ok "G multiline schema recovery admitted" "$rc" "0"
   out=$(CONTRACT_FILE="$CG" bash "$RS" --check); rc=$?
   ok "G check rc" "$rc" "0"
   ok "G check selects restore" "$(printf '%s' "$out" | jq -r '.action' 2>/dev/null)" "would_restored"
-  out=$(CONTRACT_FILE="$CG" bash "$RS" --reason contract_unparsed --agent orchestrator); rc=$?
+  out=$(CONTRACT_FILE="$CG" bash -c "$multiline" 2>&1); rc=$?
   ok "G invalid live envelope restart rc" "$rc" "0"
   ok "G invalid live envelope restored" "$(printf '%s' "$out" | jq -r '.action' 2>/dev/null)" "restored"
   ok "G valid snapshot state" "$(jq -r '.state' "$CG")" "PLAN"

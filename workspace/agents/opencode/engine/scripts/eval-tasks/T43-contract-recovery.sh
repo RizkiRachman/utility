@@ -32,6 +32,13 @@ out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason 
 ok "recovery command allowed" "$rc" "0"
 out=$(bash "$CTRL" pre_shell --command "bash $RS --agent orchestrator --reason contract_unparsed --contract $C" 2>&1); rc=$?
 ok "bounded restart command allowed" "$rc" "0"
+multiline="bash $RS --agent orchestrator "
+multiline+=$'\\\n'
+multiline+="  --reason contract_unparsed "
+multiline+=$'\\\n'
+multiline+="  --contract $C"
+out=$(bash "$CTRL" pre_shell --command "$multiline" 2>&1); rc=$?
+ok "multiline bounded restart command allowed" "$rc" "0"
 out=$(bash "$CTRL" pre_shell --command "bash $REC --agent orchestrator --reason torn-write --contract $C; echo bad" 2>&1); rc=$?
 ok "chained recovery denied" "$( [[ $rc -ne 0 ]] && echo yes || echo no )" "yes"
 out=$(bash "$CTRL" pre_shell --command "bash $RS --agent orchestrator --reason contract_unparsed --contract $C; echo bad" 2>&1); rc=$?
