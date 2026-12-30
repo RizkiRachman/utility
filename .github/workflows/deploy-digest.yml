@@ -70,7 +70,7 @@ jobs:
             || echo "WARN: build-config sync skipped (project absent, not git-connected, or token lacks Pages:Edit) - the dashboard command may still use the removed --exclude flag"
       - name: Build agent digest (shards + llms.txt + manifest + per-file)
         run: |
-          python3 scripts/build-digest-index.py --input public/repomix-output.txt --out public --cap 92160 --budget 1048576
+          python3 scripts/build-digest-index.py --input public/repomix-output.txt --out public --cap 92168 --budget 1572864
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
