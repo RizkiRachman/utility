@@ -36,6 +36,7 @@ cp "$ENGINE_DIR/contract/contract.template.json" "$D/contract.json"
 printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
 export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$ENGINE_DIR/rules/rules.json"
 
+bash "$ENGINE_DIR/scripts/record-evidence.sh" --memory-bootstrap --file "$D/contract.json" >/dev/null
 if bash "$ENGINE_DIR/scripts/transition.sh" --to PLAN --agent orchestrator \
     --evidence "file:$D/state.md" >/dev/null 2>&1; then
     pass "transition exit unchanged (0)"

@@ -52,7 +52,9 @@ sweep_status=$(printf '%s\n' "$sweep_out" | jq -r '.status')
 ok "sweep status" "$sweep_status" "sla_breached"
 
 # Leaving BLOCKED requires manual evidence (FROM is resolved before evidence).
-jq '.governance.user_override=true' "$C" > "$C.new" && mv "$C.new" "$C"
+jq --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  '.governance.user_override=true | .governance.memory_bootstrap.at=$ts' \
+  "$C" > "$C.new" && mv "$C.new" "$C"
 if bash "$T" --to INIT --agent orchestrator --evidence "file:$D/state.md" >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL file evidence should be denied on BLOCKED exit"
 else pass=$((pass+1)); fi

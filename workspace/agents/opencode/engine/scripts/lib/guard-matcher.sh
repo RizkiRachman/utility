@@ -444,7 +444,7 @@ WF_HARD_FLOOR_PATTERNS=(
   '.session/' 'session/' 'sandbox/session/'
   'workflow-audit.jsonl' 'tool-audit.jsonl' 'scores.jsonl'
   'loop-state.json' 'user-confirmations.jsonl'
-  'workflow-controller.sh' 'transition.sh' 'loop-guard.sh'
+  'workflow-controller.sh' 'transition.sh' 'unblock-session.sh' 'record-evidence.sh' 'loop-guard.sh'
   'checkpoint.sh' 'knowledge-gate.sh' 'learning-record.sh'
   'state-guard.sh' 'contract-enforcer.sh' 'check-plugin-registration.sh'
   'auto-score.sh' 'judge-coverage.sh' 'guard-matcher.sh'

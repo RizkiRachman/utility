@@ -94,8 +94,15 @@ redirections, interpreter invocations, and configured mutating tokens.
 Classified MCP mutations follow the separate
 `enforcement.retrieval_and_kg_policy.mutating_allowed_states` allowlist so
 workflow persistence remains available. Read-only inspection remains available
-in planning and review. A denied operation must be retried only after the
-required transition, never through an alternate tool or shell form.
+in planning and review, including when the memory-bootstrap receipt is missing.
+Until that receipt exists, mutations and forward transitions are denied; the
+exact `record-evidence.sh --memory-bootstrap --file <resolved-contract>` command
+is the only shell-write exception. Run the required memory recall first, then
+stamp the receipt before moving from `INIT` to `PLAN`. The plugin derives the
+active contract for every call and overwrites `CONTRACT_FILE` passed to its
+controller; agent-supplied environment overrides cannot redirect the gate.
+A denied operation must be retried only through its documented lane, never
+through an alternate tool or shell form.
 
 `COMPLETE` is terminal: only read-classified tools flow through. Sanctioned post-completion writes use dedicated lanes (section 6).
 
@@ -104,6 +111,13 @@ required transition, never through an alternate tool or shell form.
 `pre_maintenance` is a rate-limited lane for genuinely mutating maintenance tools (`index_repository`). It is allowed in `INIT`, `COMPLETE` and `BLOCKED`, capped at `max_per_session` (2) allowed calls per session, counted from chained audit rows. A mutating call outside the lane in a lane-eligible state is re-routed to the lane.
 
 `learning-record.sh` and `knowledge-gate.sh` are sanctioned writers for their own record files in `session/`; a bare shell redirect into those files is still denied. The learner lane works in `COMPLETE` without leaving the terminal state.
+
+`unblock-session.sh` is the only sanctioned exit from `BLOCKED`. It requires
+the host-process grant `WORKFLOW_OPERATOR_OVERRIDE=1`, a reason token, and a
+valid memory-bootstrap receipt. The controller admits only the wrapper command
+in `BLOCKED`; setting the variable inline in an agent shell command does not
+grant the lane. The script audits the one-use override, performs the manual
+transition, then clears the override in the atomic transition.
 
 ## 7. Break-glass policy edit
 

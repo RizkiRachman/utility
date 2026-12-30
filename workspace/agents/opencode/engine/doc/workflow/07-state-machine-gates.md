@@ -24,7 +24,7 @@
 | `BLOCKED` to `INIT`, `PLAN`, `EXECUTE` or `REVIEW` | User override | `manual` |
 | `*_SCORED` back to the prior phase | Retry allowed, under 3 attempts | default |
 
-Default evidence accepts `file`, `phase`, `ledger` or `manual`. `governance.user_override` must be set for a manual exit from BLOCKED. `blocked_ttl_hours` is 24. `COMPLETE` stays in `terminal_states`: the `*` to `BLOCKED` edge still carries `except_states: ["COMPLETE"]`, and every `COMPLETE` edge is denied except one audited exit. `scripts/continue-session.sh` is its sole sanctioned caller: it archives the completed task, truncates the live ledger, stamps `governance.user_override`, and calls `transition.sh --to INIT` with a compare-and-swap revision and an idempotency key. The controller allows that edge only with `manual` evidence, `user_override=true`, a verified unexpired learning record and an intact audit hash chain. All other completed-session edges and all mutating tools in `COMPLETE` remain denied.
+Default evidence accepts `file`, `phase`, `ledger` or `manual`. A manual exit from `BLOCKED` uses `scripts/unblock-session.sh --to STATE --reason TOKEN`; the host process must provide `WORKFLOW_OPERATOR_OVERRIDE=1`. The wrapper records `governance.user_override` through the audited evidence setter, performs the transition, and consumes the override in the same atomic state write. `blocked_ttl_hours` is 24. `COMPLETE` stays in `terminal_states`: the `*` to `BLOCKED` edge still carries `except_states: ["COMPLETE"]`, and every `COMPLETE` edge is denied except one audited exit. `scripts/continue-session.sh` is the sole sanctioned caller for `COMPLETE -> INIT`: it archives the completed task, truncates the live ledger, stamps `governance.user_override`, and calls `transition.sh` with compare-and-swap revision and an idempotency key. The controller allows that edge only with `manual` evidence, `user_override=true`, a verified unexpired learning record and an intact audit hash chain. All other completed-session edges and all mutating tools in `COMPLETE` remain denied.
 
 ## 3. Scoring gates
 
@@ -67,6 +67,12 @@ A delegation to the wrong agent for the current state is a `BLOCKED` violation.
 
 ## 6. Sanctioned evidence setter
 
-The `pre_completion` gate requires `governance.memory_bootstrap.at` and a `governance.judge_coverage.judge_backed` count of one or more, but `transition.sh` only resets `judge_coverage` on the audited `COMPLETE` to `INIT` continuation. Nothing sanctioned wrote the fields, so `COMPLETE` was unreachable without hand-editing the envelope. The sanctioned write path is `scripts/record-evidence.sh`: it resolves the contract through `lib/paths.sh` when no explicit file is given, validates arguments and JSON, runs the read-transform-rename sequence under the shared contract lock, and appends a hash-chained record to the workflow audit log so `audit_chain_ok` keeps holding. It works in `COMPLETE` state - the learner lane stamps the receipt after the transition without touching `contract.state`.
+The `pre_completion` gate requires `governance.memory_bootstrap.at` and a `governance.judge_coverage.judge_backed` count of one or more. `scripts/record-evidence.sh` is the sanctioned setter: it validates arguments and JSON, writes atomically under the shared contract lock, and appends a hash-chained record to the workflow audit log. Its exact memory-bootstrap invocation is allowed before a receipt exists, but only for the contract independently resolved by the guard:
+
+```bash
+/opt/engine/scripts/record-evidence.sh --memory-bootstrap --file /path/to/active/session/contract.json
+```
+
+Perform memory recall before stamping. The controller denies forward transitions until the receipt is present, while read-only inspection remains available so a missing receipt does not disable recovery. The plugin derives the active contract on every call and overwrites `CONTRACT_FILE` in controller subprocesses; setting that variable from an agent tool call cannot redirect policy evaluation. The setter never changes `contract.state`; all other evidence writes remain subject to their own workflow lanes.
 
 Never stamp these fields with a hand-rolled jq-plus-move pipeline. `session/` writes are controller-protected for agents, a bare pipeline bypasses the shared lock, can tear the envelope, and leaves no audit record. The same discipline as `contract.state` applies: every mutation flows through one sanctioned script.

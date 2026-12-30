@@ -279,6 +279,7 @@ Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by p
 | Workflow guard | `/opt/engine/scripts/transition.sh` | The only sanctioned way to mutate `contract.state`: lock, validate edge and evidence, atomic write, audit |
 | Workflow guard | `/opt/engine/scripts/checkpoint.sh` | C4 checkpoint protocol: emits a directive before each delegation |
 | Workflow guard | `/opt/engine/scripts/record-evidence.sh` | Sanctioned setter for completion-evidence fields (atomic, lock-held, audit-chained) |
+| Workflow guard | `/opt/engine/scripts/unblock-session.sh` | Host-authorized, audited recovery from `BLOCKED`; requires `WORKFLOW_OPERATOR_OVERRIDE=1` |
 | Workflow guard | `/opt/engine/scripts/workflow-controller.sh` | Central WorkflowPolicy boundary: protected artifacts, state gates, lanes, break-glass, hash-chained audit |
 | Workflow guard | `/opt/engine/scripts/lib/guard-matcher.sh` | Canonical shell and path matcher; mirrored by `plugins/opencode-workflow-guard/guard.js` |
 | Workflow guard | `/opt/engine/scripts/eval-tasks/T29-guard-hardening.sh` | Guard regression gate: bash/JS parity corpus, controller, scoring, lane and resilience checks |

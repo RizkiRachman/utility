@@ -223,6 +223,23 @@ if [[ -f "$CONTRACT" ]]; then
     [[ "$(jq -r '.governance.memory_bootstrap.at // empty' "$CONTRACT" 2>/dev/null)" != "" ]]
   }
 
+  memory_bootstrap_command() {
+    local script="${SCRIPT_DIR}/record-evidence.sh"
+    local command="$script --memory-bootstrap --file $CONTRACT"
+    [[ "$CMD" == "$command" || "$CMD" == "bash $command" ]]
+  }
+
+  operator_unblock_command() {
+    [[ "${WORKFLOW_OPERATOR_OVERRIDE:-}" == "1" && "$STATE" == "BLOCKED" ]] || return 1
+    local script="${SCRIPT_DIR}/unblock-session.sh" prefix remainder
+    for prefix in "$script" "bash $script"; do
+      [[ "$CMD" == "$prefix --to "* ]] || continue
+      remainder="${CMD#"$prefix --to "}"
+      [[ "$remainder" =~ ^(INIT|PLAN|EXECUTE|REVIEW)[[:space:]]--reason[[:space:]][A-Za-z0-9._-]{3,120}$ ]] && return 0
+    done
+    return 1
+  }
+
   case "$OP" in
     post_*) parsed=$(jq -r '.state // empty' "$CONTRACT" 2>/dev/null) || parsed="" ;;
     *)
@@ -653,13 +670,25 @@ case "$OP" in
     policy_integrity
     [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || auto_repair_or_deny contract_missing || deny "contract missing in live session$(recovery_hint contract_missing)" "$(wf_reason_code contract_missing)"
     receipt_gate "shell"
-    memory_bootstrap_required || deny "memory bootstrap receipt missing; complete G0/G1 bootstrap first" "$(wf_reason_code evidence_denied)"
+    if memory_bootstrap_command \
+      && [[ -z "$(jq -r '.governance.memory_bootstrap.at // empty' "$CONTRACT" 2>/dev/null)" ]]; then
+      allow "sanctioned memory bootstrap evidence setter" "ALLOW memory bootstrap evidence setter"
+      exit 0
+    fi
+    if operator_unblock_command; then
+      allow "host-authorized BLOCKED recovery command" "ALLOW operator unblock command"
+      exit 0
+    fi
+    if [[ "$CMD" == *"unblock-session.sh"* ]]; then
+      deny "BLOCKED recovery is allowed only through the host-authorized wrapper lane" "$(wf_reason_code breakglass_required)"
+    fi
     heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
     policy_integrity
     if [[ " $TERMINAL_STATES " == *" $STATE "* ]]; then
       shell_mutating "$CMD" && deny "mutating shell command not allowed in terminal state $STATE" "$(wf_reason_code mutating_state)"
     fi
     if shell_mutating "$CMD"; then
+      memory_bootstrap_required || deny "memory bootstrap receipt missing; complete G0/G1 bootstrap first" "$(wf_reason_code evidence_denied)"
       [[ " $WRITE_STATES " == *" $STATE "* ]] || \
         deny "shell mutation is allowed only in state(s): $WRITE_STATES (current: $STATE)" "$(wf_reason_code mutating_state)"
     fi
@@ -677,8 +706,10 @@ case "$OP" in
     receipt_gate "everything else"
     policy_integrity
     heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
-    memory_bootstrap_required || deny "memory bootstrap receipt missing; complete G0/G1 bootstrap first" "$(wf_reason_code evidence_denied)"
     class=$(guard_classify "$TOOL" "${ARG_TOKENS[@]}")
+    if [[ "$class" != "read" ]]; then
+      memory_bootstrap_required || deny "memory bootstrap receipt missing; complete G0/G1 bootstrap first" "$(wf_reason_code evidence_denied)"
+    fi
     if tool_is_write "$TOOL"; then
       [[ " $WRITE_STATES " == *" $STATE "* ]] || \
         deny "host write tool $TOOL is allowed only in state(s): $WRITE_STATES (current: $STATE)" "$(wf_reason_code mutating_state)"
@@ -743,7 +774,7 @@ case "$OP" in
     # as WF-BREAKGLASS. This is the only sanctioned path that may touch the
     # protected policy files.
     [[ "${WORKFLOW_OPERATOR_BREAKGLASS:-}" == "1" ]] || deny "policy edits require the host-only WORKFLOW_OPERATOR_BREAKGLASS=1 grant" "$(wf_reason_code breakglass_required)"
-    [[ "$STATE" != "UNKNOWN" ]] || deny "policy edit refused for unparseable envelope" "$(wf_reason_code contract_unparsed)"
+    [[ "$STATE" != "UNKNOWN" ]] || deny "policy edit refused for unparseable envelope$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     [[ -n "$REASON" ]] || deny "break-glass requires --reason" "$(wf_reason_code breakglass_required)"
     if [[ -n "${WORKFLOW_OPERATOR_BREAKGLASS_TS:-}" ]]; then
@@ -762,7 +793,7 @@ case "$OP" in
     receipt_gate "any delegation"
     [[ -f "$CONTRACT" ]] || auto_repair_or_deny contract_missing || deny "no contract for delegation$(recovery_hint contract_missing)" "$(wf_reason_code contract_missing)"
     policy_integrity
-    memory_bootstrap_required || deny "memory bootstrap receipt missing; complete G0/G1 bootstrap first" "$(wf_reason_code evidence_denied)" "$(wf_reason_code contract_missing)"
+    memory_bootstrap_required || deny "memory bootstrap receipt missing; run ctx_knowledge recall and scripts/record-evidence.sh --memory-bootstrap before delegating" "$(wf_reason_code evidence_denied)"
     args=(--contract "$CONTRACT" --agent "$AGENT")
     bash "$SCRIPT_DIR/state-guard.sh" "${args[@]}" >/dev/null 2>&1 || deny "agent $AGENT not permitted in $STATE" "$(wf_reason_code agent_denied)"
     loop_diff_hash=""
@@ -821,6 +852,10 @@ case "$OP" in
       policy_integrity
       resolve_evidence "$EVIDENCE" || deny "evidence $EVIDENCE does not resolve to an artifact" "$(wf_reason_code evidence_denied)"
       allow "$STATE==$TO (idempotent)" "ALLOW already-at-state $STATE -> $TO"
+    fi
+    if [[ "$TO" != "BLOCKED" \
+      && -z "$(jq -r '.governance.memory_bootstrap.at // empty' "$CONTRACT" 2>/dev/null)" ]]; then
+      deny "memory bootstrap receipt missing; run ctx_knowledge recall and scripts/record-evidence.sh --memory-bootstrap before transitioning" "$(wf_reason_code evidence_denied)"
     fi
     # COMPLETE is terminal (F-10): no edge leaves it except the single audited
     # continuation COMPLETE->INIT authorized by user override.

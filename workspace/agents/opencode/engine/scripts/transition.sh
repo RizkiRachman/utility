@@ -159,7 +159,7 @@ jq --arg to "$TO" --arg from "$FROM" --arg stamp "$stamp" --arg ts "$stamp" --ar
           reason: "blocked via transition.sh", issues: (.retry.issues // []),
           attempt: (.retry.attempt // 0)
         }]
-    elif $from == "BLOCKED" then .retry.blocked_at = null
+    elif $from == "BLOCKED" then .retry.blocked_at = null | .governance.user_override = false
     elif $from == "COMPLETE" and $to == "INIT" then
       .session.task_id = ""
       | .session.task_class = ""
