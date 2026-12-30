@@ -974,7 +974,7 @@
   },
   "allOf": [
     {
-      "description": "PLAN_SCORED score gate — requires score.combined at or above the configured pass threshold to proceed to EXECUTE.",
+      "description": "PLAN_SCORED score gate — PASS proceeds and RETRY remains valid in the configured retry band.",
       "if": {
         "properties": {
           "state": {
@@ -986,19 +986,36 @@
         ]
       },
       "then": {
-        "properties": {
-          "score": {
+        "oneOf": [
+          {
             "properties": {
-              "combined": {
-                "minimum": 70
+              "score": {
+                "properties": {
+                  "combined": {"minimum": 70},
+                  "verdict": {"const": "PASS"}
+                },
+                "required": ["combined", "verdict"]
               }
-            }
+            },
+            "required": ["score"]
+          },
+          {
+            "properties": {
+              "score": {
+                "properties": {
+                  "combined": {"minimum": 50, "maximum": 69},
+                  "verdict": {"const": "RETRY"}
+                },
+                "required": ["combined", "verdict"]
+              }
+            },
+            "required": ["score"]
           }
-        }
+        ]
       }
     },
     {
-      "description": "EXECUTE_SCORED score gate — requires score.combined at or above the configured pass threshold to proceed to REVIEW.",
+      "description": "EXECUTE_SCORED score gate — PASS proceeds and RETRY remains valid in the configured retry band.",
       "if": {
         "properties": {
           "state": {
@@ -1010,19 +1027,36 @@
         ]
       },
       "then": {
-        "properties": {
-          "score": {
+        "oneOf": [
+          {
             "properties": {
-              "combined": {
-                "minimum": 70
+              "score": {
+                "properties": {
+                  "combined": {"minimum": 70},
+                  "verdict": {"const": "PASS"}
+                },
+                "required": ["combined", "verdict"]
               }
-            }
+            },
+            "required": ["score"]
+          },
+          {
+            "properties": {
+              "score": {
+                "properties": {
+                  "combined": {"minimum": 50, "maximum": 69},
+                  "verdict": {"const": "RETRY"}
+                },
+                "required": ["combined", "verdict"]
+              }
+            },
+            "required": ["score"]
           }
-        }
+        ]
       }
     },
     {
-      "description": "REVIEW_SCORED score gate — requires score.combined at or above the configured pass threshold to proceed to COMPLETE.",
+      "description": "REVIEW_SCORED score gate — PASS proceeds and RETRY remains valid in the configured retry band.",
       "if": {
         "properties": {
           "state": {
@@ -1034,15 +1068,32 @@
         ]
       },
       "then": {
-        "properties": {
-          "score": {
+        "oneOf": [
+          {
             "properties": {
-              "combined": {
-                "minimum": 70
+              "score": {
+                "properties": {
+                  "combined": {"minimum": 70},
+                  "verdict": {"const": "PASS"}
+                },
+                "required": ["combined", "verdict"]
               }
-            }
+            },
+            "required": ["score"]
+          },
+          {
+            "properties": {
+              "score": {
+                "properties": {
+                  "combined": {"minimum": 50, "maximum": 69},
+                  "verdict": {"const": "RETRY"}
+                },
+                "required": ["combined", "verdict"]
+              }
+            },
+            "required": ["score"]
           }
-        }
+        ]
       }
     },
     {

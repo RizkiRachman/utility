@@ -162,6 +162,8 @@ jq --arg to "$TO" --arg from "$FROM" --arg stamp "$stamp" --arg ts "$stamp" --ar
       | .retry.escalation_trace = []
       | .lessons_learned = []
       | .governance.active_agent = ""
+      | .governance.memory_bootstrap = {at:"",context:"",handoff:""}
+      | .governance.user_override = false
       | .governance.judge_coverage = {entries:0,judge_backed:0,human_override:0,coverage_pct:0}
       | .governance.delegations_used = 0
       | .session.continuations = ((.session.continuations // []) + [$cont])

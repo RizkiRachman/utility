@@ -147,9 +147,19 @@
       "models": {
         "glm-5.3-flash": {
           "name": "GLM 5.3 Flash (executor + default; 1M ctx)"
-        },
-        "hy4-flash": {
-          "name": "HY4 Flash (light tier + executor fallback)"
+        }
+      }
+    },
+    "sandbase": {
+      "name": "sandbase",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.sandbase.ai/v1",
+        "apiKey": "sk-178c3ceb2f1f577d7f00f777fc2cdf8f46a9d6148d0f85f2dde62131bcb22cc8"
+      },
+      "models": {
+        "deepseek-v4.1-flash:free": {
+          "name": "deepseek-v4.1-flash-free"
         }
       }
     }
@@ -494,7 +504,7 @@
     "software-architect": {
       "description": "Strategic architecture advisor and independent design reviewer — trade-offs, system-level debugging, YAGNI enforcement. Read-only — no edits.",
       "mode": "subagent",
-      "model": "sumopod/hy4-flash",
+      "model": "sumopod/glm-5.3-flash",
       "steps": 60,
       "permissions": [
         {
@@ -683,7 +693,7 @@
     "quality-analyst": {
       "description": "Independent quality reviewer — code quality, edge cases, tests, performance, and DB/DevOps operability. Cross-model reviewer. Read-only — no edits.",
       "mode": "subagent",
-      "model": "sumopod/hy4-flash",
+      "model": "sumopod/glm-5.3-flash",
       "steps": 80,
       "permissions": [
         {
@@ -746,7 +756,7 @@
     "security-engineer": {
       "description": "Independent security reviewer — threat modeling, vulnerability assessment, secrets/trust-boundary review. Cross-model reviewer. Read-only — no edits.",
       "mode": "subagent",
-      "model": "sumopod/hy4-flash",
+      "model": "sumopod/glm-5.3-flash",
       "steps": 60,
       "permissions": [
         {
@@ -809,7 +819,7 @@
     "explorer": {
       "description": "Codebase search specialist for discovering unknowns. Read-only — no edits.",
       "mode": "subagent",
-      "model": "sumopod/hy4-flash",
+      "model": "sumopod/glm-5.3-flash",
       "steps": 30,
       "permissions": [
         {
@@ -872,7 +882,7 @@
     "librarian": {
       "description": "External documentation and library research specialist. Read-only — no edits.",
       "mode": "subagent",
-      "model": "sumopod/hy4-flash",
+      "model": "sumopod/glm-5.3-flash",
       "steps": 30,
       "permissions": [
         {
@@ -1215,7 +1225,7 @@
       ]
     },
     "explore": {
-      "model": "sumopod/hy4-flash",
+      "model": "sumopod/glm-5.3-flash",
       "permissions": [
         {
           "action": "edit",

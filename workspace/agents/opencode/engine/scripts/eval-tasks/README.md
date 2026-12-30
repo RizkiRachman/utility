@@ -1,8 +1,8 @@
 # Eval Tasks
 
-Fixed, deterministic evaluation tasks for the workflow-state engine (R2-15): 52 task scripts, T1 through T51, each a thin wrapper around an existing quality gate so the same checks that ship code also measure it.
+Fixed, deterministic evaluation tasks for the workflow-state engine (R2-15): each task is a thin wrapper around an existing quality gate so the same checks that ship code also measure it.
 
-![eval tasks](https://img.shields.io/badge/tasks-T1--T51-0969DA)
+![eval tasks](https://img.shields.io/badge/tasks-T1--T53-0969DA)
 
 Run the full set before a release and read the results next to the month-over-month trend in `session/eval-report.md` (produced by `metrics-aggregator.sh --mode monthly` from the `auto-score.sh` JSONL ledger).
 
@@ -76,6 +76,8 @@ Exit 0 = pass, non-zero = fail. Tasks are read-only over the working tree and sa
 | T49-record-evidence.sh | Sanctioned completion-evidence lane: required fields, derived coverage, atomic write, audit chain intact | `record-evidence.sh` |
 | T50-guard-path-allowlist.sh | Slash-style protected patterns match at path segment boundaries; judge-coverage lane stays invocable | `lib/guard-matcher.sh` |
 | T51-threshold-wording.sh | Schema score descriptions stay literal-free; recovery runbook stays documented | `contract.schema.json` + `doc/workflow/05-operations.md` |
+| T52-session-continuation.sh | COMPLETE-to-INIT continuation resets task scope and preserves session identity | `transition.sh` + continuation contract state |
+| T53-flow-policy.sh | Shell, tool, transition, and maintenance preflights share delivery, receipt, policy, and state gates | `workflow-controller.sh` + `plugins/opencode-workflow-guard/guard.js` |
 
 > Number collision, kept: two `T29-*` files exist (`T29-guard-hardening.sh`, `T29-mcp-boot-degrade.sh`) and both run in the glob loop; they gate different hardening work.
 

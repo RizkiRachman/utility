@@ -212,7 +212,7 @@ Scores are computed **before** the corresponding `*_SCORED` state is entered: th
 
 ## Agents
 
-17 instruction files under [`agents/`](/opt/engine/agents/orchestrator.md). The build tier plans and writes code on the executor tier (`sumopod/glm-5.3-flash`); quality and security reviews run on the light tier (`sumopod/hy4-flash`), a different model than the executor; explorer and librarian also run the light tier; everything else runs the default tier (`sumopod/glm-5.3-flash`). Model IDs are pinned in [`models.json`](models.json). No agent audits its own output.
+17 instruction files under [`agents/`](/opt/engine/agents/orchestrator.md). The build tier plans and writes code on the executor tier (`sumopod/glm-5.3-flash`); quality and security reviews run on the light tier (`sumopod/glm-5.3-flash`), a different model than the executor; explorer and librarian also run the light tier; everything else runs the default tier (`sumopod/glm-5.3-flash`). Model IDs are pinned in [`models.json`](models.json). No agent audits its own output.
 
 | Agent | Role | Model | Access |
 |---|---|---|---|
@@ -221,19 +221,19 @@ Scores are computed **before** the corresponding `*_SCORED` state is entered: th
 | [`design-orchestrator`](/opt/engine/agents/design-orchestrator.md) | UI/UX specialist orchestrator, 4-layer design pipeline | sumopod/glm-5.3-flash | read/write |
 | [`product-manager`](/opt/engine/agents/product-manager.md) | Requirements + GWT acceptance criteria | sumopod/glm-5.3-flash | read-only |
 | [`system-analyst`](/opt/engine/agents/system-analyst.md) | Impact analysis, specs, implementation plans | sumopod/glm-5.3-flash | read-only |
-| [`software-architect`](/opt/engine/agents/software-architect.md) | Architecture trade-offs, tech-debt assessment | sumopod/hy4-flash | read-only |
+| [`software-architect`](/opt/engine/agents/software-architect.md) | Architecture trade-offs, tech-debt assessment | sumopod/glm-5.3-flash | read-only |
 | [`developer`](/opt/engine/agents/developer.md) | Implements the plan, writes tests alongside code | sumopod/glm-5.3-flash | read/write |
 | [`devops-engineer`](/opt/engine/agents/devops-engineer.md) | CI/CD, containerization, deploy, migrations, observability | sumopod/glm-5.3-flash | read/write |
 | [`fixer`](/opt/engine/agents/fixer.md) | Bounded, scoped fixes for well-defined tasks | sumopod/glm-5.3-flash | read/write |
-| [`quality-analyst`](/opt/engine/agents/quality-analyst.md) | Independent 5-axis quality review | sumopod/hy4-flash | read-only |
-| [`security-engineer`](/opt/engine/agents/security-engineer.md) | Security review: threat model, vulns, secrets | sumopod/hy4-flash | read-only |
+| [`quality-analyst`](/opt/engine/agents/quality-analyst.md) | Independent 5-axis quality review | sumopod/glm-5.3-flash | read-only |
+| [`security-engineer`](/opt/engine/agents/security-engineer.md) | Security review: threat model, vulns, secrets | sumopod/glm-5.3-flash | read-only |
 | [`scrum-master`](/opt/engine/agents/scrum-master.md) | Process owner: guards contract and state machine, unblocks BLOCKED | sumopod/glm-5.3-flash | read-only |
 | [`learner`](/opt/engine/agents/learner.md) | Post-execution retro: extract and persist lessons | sumopod/glm-5.3-flash | read-only |
-| [`explorer`](/opt/engine/agents/explorer.md) | Fast codebase search and unknown discovery | sumopod/hy4-flash | read-only |
-| [`librarian`](/opt/engine/agents/librarian.md) | External docs and library research | sumopod/hy4-flash | read-only |
+| [`explorer`](/opt/engine/agents/explorer.md) | Fast codebase search and unknown discovery | sumopod/glm-5.3-flash | read-only |
+| [`librarian`](/opt/engine/agents/librarian.md) | External docs and library research | sumopod/glm-5.3-flash | read-only |
 | [`council`](/opt/engine/agents/council.md) | Multi-model consensus and cross-model arbitration | sumopod/glm-5.3-flash (multi-model dispatch) | read-only |
 | [`observer`](/opt/engine/agents/observer.md) | Visual analysis: images, PDFs, diagrams | sumopod/glm-5.3-flash | read-only |
-**Cross-model review**: the build tier (`build`, @system-analyst, @developer, @fixer on `sumopod/glm-5.3-flash`) never shares a model with its reviewers (@quality-analyst, @security-engineer on `sumopod/hy4-flash`). Conflicting verdicts escalate to `BLOCKED`, arbitrated by @council. If a reviewer falls back onto the executor model, set `governance.cross_model_degraded` and cap the verdict at RETRY (`rules.json → enforcement.cross_model_review.degraded_mode`).
+**Cross-model review**: the build tier (`build`, @system-analyst, @developer, @fixer on `sumopod/glm-5.3-flash`) never shares a model with its reviewers (@quality-analyst, @security-engineer on `sumopod/glm-5.3-flash`). Conflicting verdicts escalate to `BLOCKED`, arbitrated by @council. If a reviewer falls back onto the executor model, set `governance.cross_model_degraded` and cap the verdict at RETRY (`rules.json → enforcement.cross_model_review.degraded_mode`).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

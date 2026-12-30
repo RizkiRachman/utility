@@ -215,6 +215,12 @@ if [[ -f "$CONTRACT" ]]; then
   # post_* ops only append an audit event. No policy decision depends on the
   # schema verdict there, so skip python/jsonschema on the completion half of
   # every tool event. pre_* still validates and fails closed.
+  memory_bootstrap_required() {
+    [[ "$STATE" == "INIT" ]] && return 0
+    [[ -f "$CONTRACT" ]] || return 1
+    [[ "$(jq -r '.governance.memory_bootstrap.at // empty' "$CONTRACT" 2>/dev/null)" != "" ]]
+  }
+
   case "$OP" in
     post_*) parsed=$(jq -r '.state // empty' "$CONTRACT" 2>/dev/null) || parsed="" ;;
     *)
@@ -444,6 +450,18 @@ protected_shell_write() {
   return 0
 }
 
+# Shell commands have no tool/action object, so apply the same mutating-token
+# boundary match used for tool arguments. This closes state gates without
+# treating ordinary shell reads as mutations.
+shell_mutating() {
+  local cmd="$1" token
+  [[ -n "$MUTATING_TOKENS" ]] || return 1
+  for token in ${MUTATING_TOKENS//|/ }; do
+    [[ "$cmd" =~ (^|[^a-zA-Z0-9_-])${token}([^a-zA-Z0-9_-]|$) ]] && return 0
+  done
+  return 1
+}
+
 # F-01/F-10 policy integrity. Two layers:
 #   - governance.rules_sha256 is AUDIT metadata: stamped at INIT->PLAN by
 #     transition.sh, stamped here on first use, and re-stamped (audited) when
@@ -616,6 +634,20 @@ case "$OP" in
     fi
     [[ "$STATE" != "UNKNOWN" ]] || auto_repair_or_deny contract_unparsed || deny "contract unparseable$(recovery_hint contract_unparsed)" "$(wf_reason_code contract_unparsed)"
     state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
+    receipt_gate "maintenance"
+    heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
+    policy_integrity
+    [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || auto_repair_or_deny contract_missing || deny "contract missing in live session$(recovery_hint contract_missing)" "$(wf_reason_code contract_missing)"
+    receipt_gate "shell"
+    memory_bootstrap_required || deny "memory bootstrap receipt missing; complete G0/G1 bootstrap first" "$(wf_reason_code evidence_denied)"
+    heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
+    policy_integrity
+    if [[ " $TERMINAL_STATES " == *" $STATE "* ]]; then
+      shell_mutating "$CMD" && deny "mutating shell command not allowed in terminal state $STATE" "$(wf_reason_code mutating_state)"
+    fi
+    if shell_mutating "$CMD"; then
+      [[ -z "$MUTATING_STATES" || " $MUTATING_STATES " == *" $STATE "* ]] || deny "mutating shell command not allowed in state $STATE" "$(wf_reason_code mutating_state)"
+    fi
     kind=$(protected_shell_write "$CMD") && deny "protected artifact write via shell: $CMD" "$(wf_reason_code "$kind")"
     allow "shell ${CMD:0:80}" "ALLOW shell command" ;;
   post_shell)
@@ -628,6 +660,9 @@ case "$OP" in
     [[ "$CONTRACT_EXISTS" == true || ! -f "$SESSION_DIR/state.md" ]] || auto_repair_or_deny contract_missing || deny "contract missing in live session$(recovery_hint contract_missing)" "$(wf_reason_code contract_missing)"
     # G0 session isolation: receipt gate + runtime session-id binding.
     receipt_gate "everything else"
+    policy_integrity
+    heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
+    memory_bootstrap_required || deny "memory bootstrap receipt missing; complete G0/G1 bootstrap first" "$(wf_reason_code evidence_denied)"
     class=$(guard_classify "$TOOL" "${ARG_TOKENS[@]}")
     if tool_is_write "$TOOL" || [[ "$class" != "read" ]]; then
       [[ ${#TARGETS[@]} -gt 0 ]] || deny "missing --target for $TOOL" "$(wf_reason_code missing_arg)"
@@ -689,6 +724,8 @@ case "$OP" in
     # as WF-BREAKGLASS. This is the only sanctioned path that may touch the
     # protected policy files.
     [[ "${WORKFLOW_OPERATOR_BREAKGLASS:-}" == "1" ]] || deny "policy edits require the host-only WORKFLOW_OPERATOR_BREAKGLASS=1 grant" "$(wf_reason_code breakglass_required)"
+    [[ "$STATE" != "UNKNOWN" ]] || deny "policy edit refused for unparseable envelope" "$(wf_reason_code contract_unparsed)"
+    state_valid "$STATE" || deny "state $STATE not declared in rules.json" "$(wf_reason_code invalid_state)"
     [[ -n "$REASON" ]] || deny "break-glass requires --reason" "$(wf_reason_code breakglass_required)"
     if [[ -n "${WORKFLOW_OPERATOR_BREAKGLASS_TS:-}" ]]; then
       bg_now=$(date +%s)
@@ -705,6 +742,8 @@ case "$OP" in
     # G0 session isolation: receipt gate + runtime session-id binding.
     receipt_gate "any delegation"
     [[ -f "$CONTRACT" ]] || auto_repair_or_deny contract_missing || deny "no contract for delegation$(recovery_hint contract_missing)" "$(wf_reason_code contract_missing)"
+    policy_integrity
+    memory_bootstrap_required || deny "memory bootstrap receipt missing; complete G0/G1 bootstrap first" "$(wf_reason_code evidence_denied)" "$(wf_reason_code contract_missing)"
     args=(--contract "$CONTRACT" --agent "$AGENT")
     bash "$SCRIPT_DIR/state-guard.sh" "${args[@]}" >/dev/null 2>&1 || deny "agent $AGENT not permitted in $STATE" "$(wf_reason_code agent_denied)"
     loop_diff_hash=""
@@ -747,6 +786,7 @@ case "$OP" in
     allow "$AGENT" "AUDITED delegation agent=$AGENT" ;;
   pre_transition)
     heartbeat_ok || deny "guard heartbeat missing: workflow-guard plugin not armed" "$(wf_reason_code heartbeat_missing)"
+    receipt_gate "transition"
     [[ -n "$TO" ]] || deny "missing --to" "$(wf_reason_code missing_arg)"
     [[ -n "$AGENT" ]] || deny "agent identity required for transition" "$(wf_reason_code missing_arg)"
     [[ -n "$EVIDENCE" ]] || deny "evidence id required" "$(wf_reason_code missing_arg)"

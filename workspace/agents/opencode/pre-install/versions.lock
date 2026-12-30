@@ -1,17 +1,17 @@
 # resolved by populate-preinstall.sh (latest-at-populate-time; env overrides recorded as pins)
-opencode=2.3.2
+opencode=2.7.0
 opencode-arch=arm64
-opencode-platform=2.3.2
-context7=4.7.3
-lean-ctx=3.12.6
-mcp=2.3.0
+opencode-platform=2.7.0
+context7=4.9.21
+lean-ctx=3.12.31
+mcp=2.4.1
 mcp-server-fetch=2026.11.11
 ast-grep=0.51.3
-codebase-memory-mcp=0.12.1
+codebase-memory-mcp=0.13.0
 zod=4.6.7
-firecrawl-cli=1.30.0
+firecrawl-cli=1.32.0
 docker-cli=27.3.1
 apt-release=bookworm
 apt-arch=arm64
-apt-packages=12
-apt-debs=116
+apt-packages=13
+apt-debs=119

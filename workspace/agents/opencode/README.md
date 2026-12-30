@@ -71,7 +71,7 @@ Compose file: [`docker-compose.example.yaml`](../../../docker-compose.example.ya
 |---|---|---|---|
 | `OPENCODE_API_KEY` | Yes | `REPLACE_ME` | OpenCode auth + opencode model gateway (reviewer tier); written to `auth.json`, then unset from the env |
 | `OPENCODE_SERVER_PASSWORD` | No | (empty) | Auth key for OpenCode's own HTTP basic auth / pairing screen |
-| `SUMOPOD_API_KEY` | Yes | (empty) | Primary provider key. Executor tier runs `glm-5.3-flash`; light tier + fallback `hy4-flash` |
+| `SUMOPOD_API_KEY` | Yes | (empty) | Primary provider key. Executor tier runs `glm-5.3-flash`; light tier + fallback `glm-5.3-flash` |
 | `SUMOPOD_BASE_URL` | No | `https://ai.sumopod.com/v1` | Primary provider endpoint |
 | `SUMOPOD_BASE_MODEL` | No | `glm-5.3-flash` | Primary executor model id |
 | `SUMOPOD_BASE_MODEL_NAME` | No | `glm-5.3-flash` | Primary model display name |
@@ -113,9 +113,9 @@ Config files: `config/opencode.json` (V2-native schema: `agents`, `permissions` 
 | Tier | Model | Notes |
 |---|---|---|
 | Primary + executor (build, orchestrator, system-analyst, developer, fixer, all default agents) | sumopod/glm-5.3-flash | Live provider; set SUMOPOD_API_KEY; 1M ctx |
-| Light tier + reviewers (explorer, librarian, explore subagent, quality-analyst, security-engineer, software-architect, tier-2 judge) | sumopod/hy4-flash | Fast short-loop lookups; reviewers run a different model than the executor, so no agent audits its own model's output |
+| Light tier + reviewers (explorer, librarian, explore subagent, quality-analyst, security-engineer, software-architect, tier-2 judge) | sumopod/glm-5.3-flash | Fast short-loop lookups; reviewers run a different model than the executor, so no agent audits its own model's output |
 
-Reviewers never share the executor's model (glm-5.3-flash). If hy4-flash is unavailable and a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY (engine/rules/rules.json, enforcement.cross_model_review.degraded_mode). Model availability verified against the live sumopod and opencode gateway registries.
+Reviewers never share the executor's model (glm-5.3-flash). If glm-5.3-flash is unavailable and a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY (engine/rules/rules.json, enforcement.cross_model_review.degraded_mode). Model availability verified against the live sumopod and opencode gateway registries.
 
 ## Security Notes
 
