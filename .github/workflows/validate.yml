@@ -266,6 +266,9 @@ jobs:
       - name: Session layout and strict-deny env (blocking)
         working-directory: workspace/agents/opencode
         run: bash engine/scripts/eval-tasks/T38-session-layout-env.sh
+      - name: Sandbox session isolation (blocking)
+        working-directory: workspace/agents/opencode
+        run: bash engine/scripts/eval-tasks/T53-sandbox-session-isolation.sh
       - name: Runtime identity isolation (blocking)
         working-directory: workspace/agents/opencode
         run: bash engine/scripts/eval-tasks/T39-runtime-identity-isolation.sh

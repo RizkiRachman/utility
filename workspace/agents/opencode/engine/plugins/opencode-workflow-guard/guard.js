@@ -18,7 +18,7 @@ const isDelegateTool = (tool) => toolParts(tool).some((p) => p === "task" || p =
 const isGuardedTool = (tool) => toolParts(tool).some((p) => p === "edit" || p === "write" || p === "patch");
 
 // ── Policy (loaded once; defaults keep the guard armed without rules.json) ──
-const DEFAULT_PROTECTED = ["contract.json*", ".env", "!.env.example", ".env*", "opencode.json",
+const DEFAULT_PROTECTED = [".session-owner", "contract.json*", ".env", "!.env.example", ".env*", "opencode.json",
   ".session/", "session/", "sandbox/session/", "workflow-audit.jsonl", "tool-audit.jsonl", "scores.jsonl",
   "loop-state.json", "rules/"];
 const DEFAULT_OVERRIDES = { index_status: "read", index_repository: "mutate", remember: "mutate",
@@ -564,10 +564,96 @@ function shellEnvelopeWrite(cmd, layout) {
 // check needs no cross-session index and hard-codes no host. Only the own id
 // and the parent chain are allowed tokens.
 const SES_TOKEN_RE = /ses_[A-Za-z0-9_-]+/g;
-export function crossSessionRef(args, layout, includeCommand) {
+const PROJECT_PATH_KEYS = [
+  ...PATH_KEYS, "projectPath", "project_path", "projectRoot", "project_root", "root",
+  "cwd", "directory", "workdir", "working_directory",
+];
+const PROJECT_SCOPED_TOOLS = new Set([
+  "ctx_read", "ctx_glob", "ctx_search", "ctx_impact", "ctx_compose", "ctx_context",
+  "ctx_delta", "ctx_session",
+]);
+function sandboxLayout(base) {
+  const sessionId = process.env.OPENCODE_SESSION_ID || "";
+  if (!sesIdOk(sessionId)) return null;
+  const configuredRoot = process.env.OPENCODE_WORKSPACE
+    || process.env.OPENCODE_SANDBOX_ROOT
+    || process.env.WORKFLOW_SANDBOX_ROOT
+    || (process.env.WORKFLOW_SESSION_ROOT ? dirname(process.env.WORKFLOW_SESSION_ROOT) : "");
+  if (!configuredRoot) return null;
+  const root = resolve(configuredRoot);
+  const parentId = process.env.OPENCODE_PARENT_SESSION_ID || "";
+  const own = parentId && sesIdOk(parentId)
+    ? join(root, parentId, sessionId) : join(root, sessionId);
+  return { root, own, base: resolve(base || process.cwd()) };
+}
+
+function sandboxPathRef(value, layout, workflowDir) {
+  if (typeof value !== "string" || !value) return null;
+  const expanded = value
+    .replace(/\$\{?OPENCODE_WORKSPACE\}?/g, layout.root)
+    .replace(/\$\{?WORKFLOW_SANDBOX_ROOT\}?/g, layout.root);
+  const absolute = expanded.startsWith("/")
+    || expanded.startsWith("./")
+    || expanded.startsWith("../");
+  if (!absolute) return null;
+  const candidate = resolve(layout.base, expanded);
+  if (candidate !== layout.root && !candidate.startsWith(layout.root + sep)) return null;
+  if (workflowDir && (candidate === workflowDir || candidate.startsWith(workflowDir + sep))) return null;
+  return candidate === layout.own || candidate.startsWith(layout.own + sep) ? null : value;
+}
+
+function shellSandboxPathRef(command, layout, workflowDir) {
+  const expanded = String(command || "")
+    .replace(/\$\{?OPENCODE_WORKSPACE\}?/g, layout.root)
+    .replace(/\$\{?WORKFLOW_SANDBOX_ROOT\}?/g, layout.root);
+  const rootPattern = layout.root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const paths = expanded.match(new RegExp(`${rootPattern}(?:/[^\\s"'\\x60;&|]*)?`, "g")) || [];
+  for (const path of paths) {
+    const ref = sandboxPathRef(path, layout, workflowDir);
+    if (ref) return ref;
+  }
+  return null;
+}
+
+function unboundProjectPathRef(args, tool, layout) {
+  const projectTool = (name) => [...PROJECT_SCOPED_TOOLS].some((part) =>
+    String(name || "").toLowerCase().endsWith(`_${part}`)
+    || String(name || "").toLowerCase() === part);
+  const containsProjectTool = (value, depth = 0) => {
+    if (!value || typeof value !== "object" || depth > 4) return false;
+    return projectTool(value.name)
+      || (value.arguments && containsProjectTool(value.arguments, depth + 1));
+  };
+  if (!projectTool(tool) && !containsProjectTool(args)) return null;
+  const paths = [];
+  const collectPaths = (value, depth = 0) => {
+    if (!value || typeof value !== "object" || depth > 4) return;
+    for (const key of PROJECT_PATH_KEYS) {
+      const candidates = Array.isArray(value[key]) ? value[key] : [value[key]];
+      for (const candidate of candidates) if (typeof candidate === "string" && candidate) paths.push(candidate);
+    }
+    if (value.arguments && typeof value.arguments === "object") collectPaths(value.arguments, depth + 1);
+  };
+  collectPaths(args);
+  for (const value of paths) {
+    const expanded = value
+      .replace(/\$\{?OPENCODE_WORKSPACE\}?/g, layout.root)
+      .replace(/\$\{?WORKFLOW_SANDBOX_ROOT\}?/g, layout.root);
+    const path = resolve(layout.base, expanded);
+    if (path === layout.own || path.startsWith(layout.own + sep)) return null;
+  }
+  if (layout.base === layout.own || layout.base.startsWith(layout.own + sep)) return null;
+  return layout.root;
+}
+
+export function crossSessionRef(args, layout, includeCommand, base = process.cwd(), tool = "") {
   const own = basename(dirname(layout.contract));
   const parent = process.env.OPENCODE_PARENT_SESSION_ID || "";
   const allowed = new Set([own, parent].filter(Boolean));
+  const sandbox = sandboxLayout(base);
+  const workflowDir = resolve(dirname(layout.contract));
+  const unboundProject = sandbox && unboundProjectPathRef(args, tool, sandbox);
+  if (unboundProject) return unboundProject;
   const texts = [];
   const collect = (v) => {
     if (typeof v === "string" && v) texts.push(v);
@@ -575,12 +661,18 @@ export function crossSessionRef(args, layout, includeCommand) {
   };
   for (const k of PATH_KEYS) collect(args?.[k]);
   for (const k of GLOB_KEYS) collect(args?.[k]);
+  for (const k of ["cwd", "directory", "workdir", "working_directory"]) collect(args?.[k]);
   // Free-form glob patterns name folders directly: a foreign id token in
   // pattern is cross-session even though pattern is not a listed key.
   if (typeof args?.pattern === "string" && args.pattern) collect(args.pattern);
-  if (includeCommand) collect(args.command);
+  if (includeCommand) {
+    collect(args.command);
+    const deniedPath = sandbox && shellSandboxPathRef(args.command, sandbox, workflowDir);
+    if (deniedPath) return deniedPath;
+  }
   for (const text of texts) {
     for (const m of text.match(SES_TOKEN_RE) || []) if (!allowed.has(m)) return m;
+    if (sandbox && sandboxPathRef(text, sandbox, workflowDir)) return text;
   }
   return null;
 }
@@ -589,11 +681,12 @@ export function crossSessionRef(args, layout, includeCommand) {
 const SESSION_STATUS_TOOLS = new Set(["session_status", "workflow_session_status", "workflowguard_session_status", "workflow-guard_workflow_session_status", "workflow_guard_workflow_session_status"]);
 const isSessionStatusTool = (tool) => SESSION_STATUS_TOOLS.has(String(tool || "").toLowerCase());
 
-// Redacted verification: counts, integrity hashes and status flags only. No
-// paths beyond the envelope dir's basename, no file contents, no audit lines.
+// Redacted verification: counts and integrity hashes, plus the active
+// session's own sandbox path. No file contents or audit lines.
 export function sessionStatusReport(directory) {
   const base = directory || process.cwd();
   const layout = resolveSessionLayout(base);
+  const sandbox = sandboxLayout(base);
   const dir = dirname(layout.contract);
   const read = (name) => { try { return readFileSync(join(dir, name), "utf8"); } catch { return null; } };
   const hash = (text) => text === null ? null : createHash("sha256").update(text).digest("hex").slice(0, 12);
@@ -604,6 +697,7 @@ export function sessionStatusReport(directory) {
   const lines = (name) => (read(name) || "").split("\n").filter(Boolean).length;
   return {
     envelope: basename(dir),
+    sandbox_dir: sandbox?.own ?? null,
     contract_present: contractRaw !== null,
   contract_valid: contract !== null,
     state_present: stateRaw !== null,
@@ -849,7 +943,7 @@ export function refreshEngineArtifacts(layout) {
   return refreshed;
 }
 
-/** Create a missing envelope once per session; refresh engine files otherwise. */
+/** Bootstrap or verify the envelope and sandbox once per session. */
 export function ensureEnvelope(directory) {
   const layout = resolveSessionLayout(directory || process.cwd(), { writeContext: true });
   const key = layout.contract;
@@ -859,11 +953,15 @@ export function ensureEnvelope(directory) {
     );
   }
   if (ENSURED.has(key)) return layout;
+  const existed = existsSync(layout.contract);
+  const r = spawnSync(BOOTSTRAP_SCRIPT, [], { env: process.env, encoding: "utf8", timeout: 30000 });
+  if (r.status !== 0) {
+    throw new PolicyError("Workflow guard: envelope bootstrap failed; " + String(r.stderr || r.stdout || "").slice(-400));
+  }
   if (!existsSync(layout.contract)) {
-    const r = spawnSync(BOOTSTRAP_SCRIPT, [], { env: process.env, encoding: "utf8", timeout: 30000 });
-    if (r.status !== 0) {
-      throw new PolicyError("Workflow guard: envelope bootstrap failed; " + String(r.stderr || r.stdout || "").slice(-400));
-    }
+    throw new PolicyError("Workflow guard: bootstrap succeeded without creating the session envelope.");
+  }
+  if (!existed) {
     auditLine(layout, { ts: new Date().toISOString(), op: "envelope_bootstrap", status: "ok" });
   } else {
     refreshEngineArtifacts(layout);
@@ -887,7 +985,7 @@ export async function guardTool(directory, tool, args = {}) {
   if (!isSessionStatusTool(tool)) {
     // Cross-session references are denied first: the read-allow below must
     // never become a path to another tab's envelope.
-    if (crossSessionRef(args, layout, isShellTool(tool))) denySession();
+    if (crossSessionRef(args, layout, isShellTool(tool), base, tool)) denySession();
     if (sessionArtifactTarget(base, layout, args, tool)) {
       // Read/write split: every selector must be read-classified, including
       // nested selector tool names (ctx_call ctx_read ...). One non-read or
@@ -942,9 +1040,8 @@ export async function toolCompleted(directory, tool, args = {}, status = "comple
   }
 }
 
-// Keep shell work inside the active session envelope. The guard already
-// resolves the per-tab dir; inject it as the default cwd for shell tools so
-// clones and scratch land in the session instead of the shared workspace.
+// Keep shell work inside the active session sandbox. Bootstrap provisions
+// the per-session directory before shell tools are allowed to run.
 // An explicit cwd from the caller is respected. Called AFTER guardTool so the
 // injected path is not mistaken for a cross-session reference.
 export function scopeShellCwd(directory, tool, holder) {
@@ -954,7 +1051,8 @@ export function scopeShellCwd(directory, tool, holder) {
   if (!args) return null;
   if (["cwd", "directory", "workdir", "working_directory"]
     .some((k) => typeof args[k] === "string" && args[k])) return null;
-  const dir = dirname(resolveSessionLayout(directory || process.cwd()).contract);
+  const sandbox = sandboxLayout(directory || process.cwd());
+  const dir = sandbox?.own || dirname(resolveSessionLayout(directory || process.cwd()).contract);
   args.cwd = dir;
   return dir;
 }

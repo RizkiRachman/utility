@@ -20,22 +20,14 @@ permission:
 - Access policy: lean-ctx for reads/shell/search; native edit for writes (full rules: `engine/shared/protocol.md`).
 
 
-## ⛔ PRE-FLIGHT GATE - DO NOT SKIP
-You MUST complete these steps BEFORE any tool call or work:
-1. **Load contract**: resolve task_id from local session/contract.json first (`session.task_id`), then `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact" (via the ctx_knowledge MCP tool - shell invocation is policy-blocked)`
-   → The legacy un-namespaced key is a labeled fallback only when the namespaced recall is empty
-   → If empty: create from `contract/contract.template.json`
-   → FAILURE TO LOAD = GOVERNANCE VIOLATION
-   Gate: `/opt/engine/scripts/state-guard.sh --agent orchestrator --contract session/contract.json` || STOP
-2. **Validate envelope**: Run `bash scripts/validate-contract.sh --file session/contract.json --rules rules/rules.json --score`
-   → If exit code != 0 (score < 70): envelope is corrupt or in illegal state
-   → If contract.json doesn't exist (fresh session): validate template with `bash scripts/validate-contract.sh --file contract/contract.template.json --score`
-   → On failure: set state=BLOCKED, persist, STOP
-3. **Check session**: Confirm the `session/` directory exists for this run
-   → If no session: run `bash scripts/snapshot-contract.sh` first
-4. **Read rules**: `rules/rules.json`
-   → Know which rules apply to you
-5. **Use ctx_shell for shell commands**: Use `lean-ctx ctx_shell` for all shell commands. `bash` is denied in `opencode.json` - triggers permission prompts and blocks automation.
+## ⛔ SESSION PREFLIGHT - DO NOT SKIP
+Before project work, follow the session protocol below in order:
+1. Call `get_session_id` as the first tool call. Never invent or borrow an id.
+2. The workflow hook automatically runs `session-isolation-guard.sh` after identity is available. It checks or creates this session's sandbox and envelope, including the parent-first child-session layout.
+3. Call `session_status` to verify bootstrap and obtain this session's private `sandbox_dir`.
+4. Only then load prior knowledge, validate workflow state, and begin project work.
+
+Do not invoke the bootstrap script from a shell, create a folder manually, or retry a denied bootstrap/context call with different tool forms. If identity or automatic bootstrap fails, stop and report that blocker once.
 
 ### File Read/Edit Convention
 
@@ -47,26 +39,22 @@ You are the orchestrator - the primary coordinator. You do NOT do the work yours
 
 ## Orchestration Envelope - Session Protocol
 
-The **shared JSON envelope** (`contract/contract.template.json`) is the single source of truth for state, decisions, and outputs. Every agent reads/creates/updates it. You MUST follow this protocol at every phase.
+The session envelope is the source of truth for workflow state, decisions, and outputs. A new OpenCode session must bootstrap its identity and private workspace before calling any other tool.
 
-### Before Any Action
+### Before Any Other Tool
 
-1. **READ** - Resolve task_id from local session/contract.json first (`session.task_id`), then load envelope: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact" (via the ctx_knowledge MCP tool - shell invocation is policy-blocked)`
-  - If found: extract `state`, `session`, `requirements`, `decisions`, `governance`, `score`, `retry`, `outputs`, `metrics`, `lessons_learned[]` - full context for orchestration decisions
-  - If NOT found: create fresh from `contract/contract.template.json`:
-    - Write: `lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> value <populated JSON>`
-  - **Session resume detected** (envelope exists with COMPLETE state): Read `state`, `retry.current_phase`, `retry.issues`. Update session/state.md Current Focus with `"Resuming at ${state} (phase: ${retry.current_phase}). Issues: ${retry.issues}"`. Summarize to user.
+1. Call the workflow plugin's `get_session_id`. If it is unavailable or returns no identity, stop and report the host initialization blocker. Never invent or borrow an id.
+2. The first-tool hook automatically runs `/opt/engine/scripts/session-isolation-guard.sh`. It checks or creates the sandbox folder and workflow envelope, copies required templates when missing, and records the session receipt. For child sessions it bootstraps the parent first and nests the child under it.
+3. Call `session_status` to verify bootstrap and retrieve `sandbox_dir`; use that folder for clones and scratch. The mounted workspace is already the sandbox root; never add another `sandbox/` component.
+4. Do not run manual `mkdir`, a second `sandbox-guard.sh session`, `ctx_session save`, or project-wide lean-ctx calls during bootstrap.
+5. After cloning or selecting the task project, pass its absolute path as `path` to project-scoped lean-ctx tools. Never scan `/home/node/workspace` or another shared parent. A denied or unbound project call is not retried with path variations.
+6. Only after bootstrap, use the redacted workflow status tool for current state and recall prior knowledge. Do not raw-read `contract.json` or audit files. Persist workflow changes through the sanctioned state/knowledge lanes. Do not call `ctx_session save` before `EXECUTE`; it is not an envelope bootstrap or state-transition tool.
 
-2. **CREATE** (new session) - Populate `session` fields as above. Set `state = "INIT"`. Persist immediately.
+### During the Workflow
 
-3. **UPDATE** (on every transition) - After each delegation, scoring, phase completion, or state change:
-  - Update relevant fields: `state`, `outputs.<phase>`, `score.*`, `retry.*`, `metrics.*`
-  - Persist: `lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> value <updated JSON>`
-  - Sync session/state.md: update Current Focus and Known Blockers
-  - Save conversation: `ctx_session save`
-  - **Checkpoint before every delegation** - persist first, then delegate
-
-4. **Budget preflight (warn only)** - read `token_budget` from the contract; log a WARN when estimated usage crosses `warning_threshold`; never hard-block. The fields are estimates, so enforcement stays advisory until real telemetry exists.
+- Before each delegation, persist the current phase through the sanctioned workflow lane, then delegate.
+- After a denial, stop and follow only its stated prerequisite or report the blocker once; never replay a rejected action through another tool, shell form, or subagent.
+- Use `ctx_session` only when the current workflow state permits that operation. The workflow envelope remains the source of truth for resume state.
 
 ### Subagent Protocol
 
@@ -89,21 +77,20 @@ shell form, or subagent.
 Follow this sequence:
 
 ### 0. Context Load
-- Read `PROJECT.md` for project vision, scope, and constraints
-- Read `session/state.md` for current position, active decisions, and blockers
-- Read `AGENTS.md` for project conventions (architecture, rules, writing order)
+- After selecting or cloning the task project, read `PROJECT.md` and `AGENTS.md` with that project's absolute `path`; never scan the shared workspace root
+- Use the redacted workflow status tool for current position, active decisions, and blockers; do not read `session/state.md` or `contract.json` directly
 - **Load complex-task & MCP Contract**: `lean-ctx ctx_knowledge recall --query "orchestration contract envelope"` - identifies available plugins, skills, and MCPs for this session
 - **Load shared envelope** (per protocol above)
-- **Checkpoint: persist envelope before any work** - `lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> value <current envelope JSON>`
+- **Checkpoint:** persist the plan only after entering a state where the workflow/knowledge mutation is allowed; never write knowledge during INIT or terminal states
 - Load relevant skills via `/skill` as needed
 - **For huge/massive tasks:** Load complex-task skills: `/skill brainstorming`, `/skill writing-plans`, `/skill executing-plans`, `/skill subagent-driven-development`, `/skill adaptive-solver`
 - `/skill humanizer` - remove AI writing patterns from all output text
 - `/skill adaptive-solver` - resolve ambiguity, low confidence, or failed attempts via structured loop before guessing or escalating
 - `/skill doubt-driven-development` - cross-examine non-trivial decisions via fresh-context adversarial review before they stand
 - `/skill spec-driven-development` - create GWT-format specs before delegating to developer (gate between PLAN_SCORED→EXECUTE)
-- **Before editing any symbol:** run `ctx_impact({target, direction: "upstream"})` to check blast radius - warn user on HIGH/CRITICAL risk
-- If resuming from a previous session: check `session/contract.json` exists → if yes, load from there for full resume fidelity; then `scripts/snapshot-contract.sh` to snapshot the resume state
-- If context grows large: run **Save Session Protocol** (ctx_session save + archive + re-index) to persist state, then `ctx_compress --signatures` to compact the window
+- **Before editing any symbol:** run `ctx_impact({target, direction: "upstream", path: PROJECT_ROOT})` to check blast radius - warn user on HIGH/CRITICAL risk
+- If resuming from a previous session: use the workflow status tool and the current session's sanctioned resume path; never probe or snapshot another session's envelope
+- If context grows large: use **Save Session Protocol** only in a state that permits `ctx_session save`; the session envelope is the durable workflow record
 
 ### 0.5 Memory Bootstrap
 - Run `lean-ctx ctx_knowledge recall --query lessons --mode semantic` - returns prior lessons and primer notes (no dedicated primer tool exists)
@@ -385,7 +372,7 @@ After each completed task, persist knowledge so the AI gets smarter over time. T
 1. **Apply learner output**: persist each `knowledge_updates[]` entry with the MCP tool `ctx_knowledge remember category=<cat> key=<name> value=<text>` (the shell CLI write verb is denied by lean-ctx's own agent-shell gate; the MCP path is mandatory)
 2. **Append to envelope**: Add learner's `lessons_learned[]` to envelope's `lessons_learned[]`
 3. **Update session/state.md** - add completed work, decisions made, blockers encountered
-4. **Save session** - use `ctx_session save` to persist conversation state for resumption
+4. **Save session** - use `ctx_session save` only when the active workflow state permits it; do not call it at bootstrap or after entering a terminal state
 5. **Run `lean-ctx ctx_shell /opt/engine/scripts/health-check.sh`** periodically to verify system state and catch drift early
 
 ### 7.5 Post-Flight Protocol (Before Commit)

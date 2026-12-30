@@ -4,8 +4,8 @@
 # selector, nested selector tools included) are allowed; anything writing
 # into the envelope (write/patch tools, shell redirects, writer commands,
 # opaque shells) is denied, as is every cross-session token. Verification
-# flows through the workflow-guard session_status tool, which returns only
-# counts, integrity hashes and flags.
+# flows through the workflow-guard session_status tool, which returns counts,
+# integrity hashes, flags, and only the active session's sandbox path.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -65,7 +65,7 @@ if command -v node >/dev/null 2>&1; then
   ok "report has state" "$(printf '%s' "$report" | jq -r 'if (.state // "") | length > 0 then "true" else "false" end')" "true"
   ok "report has score row count" "$(printf '%s' "$report" | jq -r '.scores_rows')" "1"
   ok "report has hash prefix" "$(printf '%s' "$report" | jq -r '.contract_sha256_12 | length')" "12"
-  ok "report leaks no path" "$(printf '%s' "$report" | grep -qF "$D" && echo yes || echo no)" "no"
+  ok "report leaks no path without runtime workspace" "$(printf '%s' "$report" | grep -qF "$D" && echo yes || echo no)" "no"
 
   # Read/write split: a raw read of the own envelope is now allowed through
   # read-classified tools, while verification stays redacted.

@@ -242,7 +242,7 @@ See [`/opt/engine/doc/workflow.md`](/opt/engine/doc/workflow.md) for the canonic
 | **Read/edit files** | `lean-ctx ctx_read`/`ctx_edit` | Cached reads (~13 tok), safe search-and-replace edits |
 | **Shell commands** | `lean-ctx ctx_shell` | Compressed output, 95+ patterns, replaces bash |
 | **Persist decisions/knowledge** | `lean-ctx ctx_knowledge remember` | Cross-session persistence with embeddings |
-| **Save/resume sessions** | `lean-ctx ctx_session` | Survives OpenCode restarts |
+| **Save/resume sessions** | `lean-ctx ctx_session` | Use only after bootstrap and when the active workflow state permits it; it does not initialize session state |
 | **External library research** | `context7_query_docs` | Official docs lookups with code examples |
 | **Primary-source passages (issues, PRs, READMEs)** | `firecrawl_developer_search` | Keyless plugin search over raw sources; best for error hunting and API contract questions |
 | **Single arbitrary page** | fetch MCP (`fetch`) | Keyless one-off HTTP GET; zero-dependency fallback |
@@ -348,7 +348,7 @@ Users connect and prepare their own repositories and tell the agent what to do; 
 
 ```
 1. ctx_read / ctx_compose - understand the code first
-2. ctx_impact({target: "symbol", direction: "upstream"})   # blast radius
+2. ctx_impact({target: "symbol", direction: "upstream", path: PROJECT_ROOT})   # blast radius
 3. If HIGH/CRITICAL → warn user before proceeding
 ```
 
@@ -456,6 +456,7 @@ After major changes (merged work or resumed sessions), synchronize all state sys
 lean-ctx ctx_shell /opt/engine/scripts/snapshot-contract.sh
 
 # 4. Save conversation context (survives OpenCode restart)
+# Only after bootstrap, and only in a state where the workflow guard permits it:
 lean-ctx ctx_session save
 ```
 
@@ -487,13 +488,13 @@ Every orchestration session gets an isolated, self-contained envelope directory 
 <root>/<parent_id>/<ses_id>/        ← child sessions nest under the parent envelope
 ```
 
-The root is `WORKFLOW_SESSION_ROOT` (default: project root). Identity resolution: `OPENCODE_SESSION_ID` is required - no anonymous/shared fallback. If it is unavailable, call the plugin's `get_session_id` tool before any other tool; if that cannot return an identity, stop and report the host initialization blocker. Never invent or borrow an id. When `OPENCODE_SERVER_URL` is set the guard confirms the id against the OpenCode API and picks up `parentID` metadata. Ids must match `^[A-Za-z0-9_-]+$`; a missing or unsanitized id, an orphan chain (child outside the parent envelope), or a corrupt existing envelope is a fail-closed exit 2 - the guard never auto-repairs.
+The root is `WORKFLOW_SESSION_ROOT` (default: project root). Identity resolution: `OPENCODE_SESSION_ID` is required - no anonymous/shared fallback. The first call in a new OpenCode session must be the plugin's `get_session_id` tool. Do not call `ctx_session`, `ctx_impact`, shell mutation commands, or any other tool before identity is available. If identity discovery fails, stop and report the host initialization blocker; never invent or borrow an id. When `OPENCODE_SERVER_URL` is set the guard confirms the id against the OpenCode API and picks up `parentID` metadata. Ids must match `^[A-Za-z0-9_-]+$`; a missing or unsanitized id, an orphan chain (child outside the parent envelope), or a corrupt existing envelope is a fail-closed exit 2 - the guard never auto-repairs.
 
 #### G0 Bootstrap Ordering
 
 | Order | Step | Gate |
 |-------|--------|------|
-| 1 | `session-isolation-guard.sh` scaffolds the parent envelope first when nested, then the current envelope (verify-then-copy, never overwrite) and stamps both `session_bootstrap` receipts | exit 2 without a valid session identity |
+| 1 | The workflow hook runs `session-isolation-guard.sh` after `get_session_id`. It checks or creates the current sandbox, scaffolds the parent envelope first when nested, then the current envelope (verify-then-copy, never overwrite), and stamps both `session_bootstrap` receipts | exit 2 without a valid session identity |
 | 2 | Contract validation (`validate-contract.sh`) | schema + state gates |
 | 3 | Memory bootstrap (`ctx_knowledge` recall + receipt) | `governance.memory_bootstrap` |
 | 4 | Everything else (transitions, delegations, tool actions) | controller denies past-INIT envelopes without the `session_bootstrap` receipt |
@@ -502,7 +503,7 @@ The root is `WORKFLOW_SESSION_ROOT` (default: project root). Identity resolution
 
 | Event | Action |
 |-------|--------|
-| **New session** | Resolve identity with `get_session_id` if needed, then run `/opt/engine/scripts/session-isolation-guard.sh` first (G0); nested sessions get a parent contract with the child registered in `session.children` |
+| **New session** | Call `get_session_id`; the first-tool hook runs G0 automatically. Then call `session_status` for the private `sandbox_dir`; nested sessions get their own child folders and a parent contract with the child registered in `session.children` |
 | **State transition** | Update `<session-dir>/contract.json` → snapshot via `/opt/engine/scripts/snapshot-contract.sh` |
 | **Session end** (COMPLETE/BLOCKED) | Final snapshot → append summary to `<session-dir>/state.md` |
 
@@ -582,17 +583,18 @@ A live session (`state.md` present) with no contract fails closed. `pre_shell` /
 - `bash` and `snip` trigger permission prompts and block automation
 
 ### Sandbox (Playground)
-- **Pre-flight before any scratch write: determine whether the current workspace is already inside a sandbox.** Walk up from the cwd looking for a sandbox root: a directory named `sandbox` carrying its marker README or gitignore. Found one: work inside it and put the session folder directly beneath it. Detection ambiguous or no repo root above the cwd: assume you are already inside a sandbox and create nothing. Run `sandbox-guard.sh check` (engine `scripts/`) before the first scratch write of a session; it decides this mechanically.
-- **Deprecated for workflow state:** the session-slug/collision rules below predate G0 session isolation. Orchestration envelopes now live in per-session dirs resolved by `session-isolation-guard.sh` (`WORKFLOW_SESSION_ROOT/<ses_id>/`, nested under the parent id), not slug-derived sandbox folders - never scaffold a contract envelope through the sandbox path. Scratch work (probes, builds, screenshots) still uses the sandbox.
-- **Session folder comes first.** Create `<sandbox-root>/<session-slug>/` before any other scratch write; slug from the OpenCode session title (`opencode optimizer` → `opencode-optimizer`); on collision append a 4-character session-ID prefix. Every scratch path derives from that folder.
-- **Keep clones and scratch inside your own session folder, never at the shared workspace root.** Clone repositories, build throwaway artifacts, and write scratch files under the folder you resolved for this session. A clone placed at the workspace root is visible to every concurrent session and can be overwritten by another session's work.
+- **Bootstrap once before work.** After `get_session_id`, the first-tool hook runs `session-isolation-guard.sh` and verifies or creates the current session's sandbox folder and workflow envelope. Do not invoke the script from a shell, run `mkdir`, call `sandbox-guard.sh session`, or repeat sandbox creation during INIT.
+- **The mounted workspace is already the sandbox root.** Get `sandbox_dir` from `session_status` (`<workspace>/<session-id>`, or `<workspace>/<parent-id>/<session-id>` for a child). Never append another `sandbox/` component. The folder's `.session-owner` marker must match the runtime identity; a mismatch is a hard stop, not an invitation to choose another folder.
+- **Keep clones and scratch inside your own session folder.** Clone repositories to `<sandbox_dir>/<repo-name>`; all build and scratch outputs stay below `sandbox_dir`. The workflow envelope is separate and is the `dir` returned by the bootstrap command; do not clone into it or place workflow contracts in the scratch tree.
+- **Bind lean-ctx to the project clone.** After cloning, pass the clone's absolute path as `path` to project-scoped lean-ctx calls (including impact/search/index operations). Never ask lean-ctx to scan `/home/node/workspace` or another shared parent. If a tool reports that no project is bound or rejects the path, stop after that denial and report it; do not retry the same broad path or issue setup mutations.
+- **Do not repeat denied calls.** A `WorkflowPolicy`/lean-ctx denial is a stop signal. Read the reported state/path, use only the specifically named bootstrap/status route if applicable, and otherwise escalate once rather than replaying variations of the rejected command.
 - **Session isolation is absolute.** Agents run in parallel: another agent's session folder does not exist for you. No reads, no listings, no writes, no cleanup outside your own folder. Deleting another session's folder needs explicit user approval.
-- **Never create a nested sandbox inside a sandbox.** The recurring failure: an agent lands inside a sandbox tree, misreads the project root, and stacks a second sandbox level under the first. A stacked double-sandbox path is corruption; flatten it only with user approval.
-- All scratch work goes to `sandbox/<session-slug>/` at the project root: probes, clones, screenshots, throwaway builds, rendered tests. Not to repo paths, not to `/tmp`, not into another session's folder.
-- **Write only inside your own folder. Never write at `sandbox/` root.** Only `README.md`, `.gitignore`, and `.gitkeep` live there, and only those are tracked.
+- **Never create a nested sandbox inside a sandbox.** The bootstrap guard uses the runtime workspace root even when the current directory is inside a clone with its own `workspace/sandbox` placeholder.
+- Scratch work goes directly under the session-owned folder reported by `session-isolation-guard.sh`, not to `/tmp`, repo paths, another session's folder, or the shared workspace root.
+- **Write only inside your own folder.** The guard creates the session directory and ownership marker; all other writes must remain below that directory.
 - **Sandbox contents are never committed** (gitignored via the dedicated sandbox pattern). Promote anything durable to its project folder before COMPLETE.
 - **No secrets, tokens, credentials, certificates, or customer data.** Bind servers to `127.0.0.1`, use ports 4100-4999, stop them before finishing.
-- **Budget:** 200 MB and 7 days per session folder. Rules, naming, and prune commands: `sandbox/README.md`; machine-readable: `rules.json → enforcement.sandbox`; runtime guard: `sandbox-guard.sh` in engine `scripts/`.
+- **Budget:** 200 MB and 7 days per session folder. Rules, naming, and prune commands: `sandbox/README.md`; machine-readable: `rules.json → enforcement.sandbox` (200 MB and 7-day TTL, ports 4100-4999 on `127.0.0.1`).
 
 ### Communication
 - Explain tradeoffs, not just decisions

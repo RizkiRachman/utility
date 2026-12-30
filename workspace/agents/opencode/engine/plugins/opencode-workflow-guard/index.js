@@ -80,7 +80,7 @@ const v2 = {
           if (typeof editor.add !== "function") return;
           const tool = {
             name: "session_status",
-            description: "Redacted session-envelope verification: state, counts, integrity hashes, blocker flag. No file contents or paths.",
+            description: "Session verification: state, counts, integrity hashes, blocker flag, and this session's private sandbox directory.",
             input: { type: "object", properties: {}, additionalProperties: false },
             async execute() {
               return { content: JSON.stringify(sessionStatusReport(directory), null, 2) };

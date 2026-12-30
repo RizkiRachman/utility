@@ -45,16 +45,17 @@ usage() {
     cat <<EOF
 Usage: session-isolation-guard.sh [--session-dir PATH] [--json]
 
-Resolves the session identity, scaffolds the isolated session directory
-(contract.json, contract.schema.json, state.md, rules.json - verify then
-copy, never overwrite), verifies the envelope parses, and stamps the
-session_bootstrap receipt.
+Resolves the session identity, prepares its sandbox directory and isolated
+session envelope (verify then copy, never overwrite), verifies the envelope
+parses, and stamps the session_bootstrap receipt.
 
 Env:
   OPENCODE_SESSION_ID        session id (required)
   OPENCODE_PARENT_SESSION_ID optional parent id (nesting)
   OPENCODE_SERVER_URL        OpenCode API base for /session/<id> confirm
   OPENCODE_API_BASE          alias for OPENCODE_SERVER_URL
+  OPENCODE_WORKSPACE         sandbox root (session folder is created directly beneath it)
+  OPENCODE_SANDBOX_ROOT      explicit sandbox root
   WORKFLOW_SESSION_ROOT      session root (default: project root)
   WORKFLOW_SESSION_DIR       explicit session dir (flag --session-dir wins)
 EOF
@@ -62,7 +63,7 @@ EOF
 }
 
 # ─── Flags ───────────────────────────────────────────────────────────────────
-EXPLICIT_DIR="" JSON_MODE=0
+EXPLICIT_DIR="" JSON_MODE=0 SANDBOX_DIR=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --session-dir)
@@ -96,16 +97,16 @@ summary() {
     if [[ "$JSON_MODE" == 1 ]]; then
         jq -cn --arg status "$status" --arg ses "$ses" --arg parent "$parent" \
             --arg dir "$dir" --argjson copied "$copied" --arg receipt "$receipt" \
-            --arg canonical "$canonical" --arg canonical_status "$canonical_status" \
+            --arg sandbox "$SANDBOX_DIR" --arg canonical "$canonical" --arg canonical_status "$canonical_status" \
             '{status: $status, ses_id: $ses,
                parent_id: (if $parent == "" then null else $parent end),
-               dir: $dir, files_copied: $copied, receipt: $receipt,
+               dir: $dir, sandbox_dir: $sandbox, files_copied: $copied, receipt: $receipt,
                canonical_dir: (if $canonical == "" then null else $canonical end),
                canonical_status: (if $canonical_status == "" then null else $canonical_status end)}'
     else
-        printf 'SUMMARY status=%s ses_id=%s parent_id=%s dir=%s files_copied=%s receipt=%s canonical_dir=%s canonical_status=%s\n' \
-            "$status" "$ses" "${parent:-null}" "$dir" "${copied//[\" ]/}" "$receipt" \
-            "${canonical:-none}" "${canonical_status:-none}"
+        printf 'SUMMARY status=%s ses_id=%s parent_id=%s dir=%s sandbox_dir=%s files_copied=%s receipt=%s canonical_dir=%s canonical_status=%s\n' \
+            "$status" "$ses" "${parent:-null}" "$dir" "$SANDBOX_DIR" \
+            "${copied//[\" ]/}" "$receipt" "${canonical:-none}" "${canonical_status:-none}"
     fi
 }
 
@@ -240,7 +241,33 @@ if [[ -n "$PARENT_ID" ]]; then
     fi
 fi
 
-# ─── 4. Scaffolding (mkdir + lock + verify-then-copy) ────────────────────────
+# ─── 4. Prepare the session-owned sandbox before project work ────────────────
+# The runtime workspace is already the sandbox root. Create <root>/<ses_id>
+# (or <root>/<parent_id>/<ses_id> for a child) here so agents never need a
+# separate mkdir or a second sandbox level during INIT.
+SANDBOX_GUARD="$SCRIPT_DIR/sandbox-guard.sh"
+SANDBOX_ROOT="${OPENCODE_WORKSPACE:-${OPENCODE_SANDBOX_ROOT:-${WORKFLOW_SANDBOX_ROOT:-}}}"
+if [[ -z "$SANDBOX_ROOT" ]]; then
+    PROJECT_ROOT="$(resolve_project_root "$SCRIPT_DIR/..")"
+    if [[ -d "$PROJECT_ROOT/workspace/sandbox" ]]; then
+        SANDBOX_ROOT="$PROJECT_ROOT/workspace/sandbox"
+    else
+        SANDBOX_ROOT="$PROJECT_ROOT/sandbox"
+    fi
+fi
+[[ -f "$SANDBOX_GUARD" ]] || die 1 "session-isolation-guard: sandbox guard missing: $SANDBOX_GUARD"
+if sandbox_result=$(env OPENCODE_SESSION_ID="$SES_ID" OPENCODE_PARENT_SESSION_ID="$PARENT_ID" \
+    WORKFLOW_SESSION_ROOT="$ROOT" WORKFLOW_SANDBOX_ROOT="$SANDBOX_ROOT" \
+    bash "$SANDBOX_GUARD" session --json 2>&1); then
+    SANDBOX_DIR="$(printf '%s' "$sandbox_result" | jq -r '.dir // empty' 2>/dev/null)"
+    [[ -n "$SANDBOX_DIR" ]] || die 1 "session-isolation-guard: sandbox guard returned no session directory: $sandbox_result"
+    export OPENCODE_SANDBOX_DIR="$SANDBOX_DIR"
+else
+    sandbox_rc=$?
+    die "$sandbox_rc" "session-isolation-guard: sandbox workspace bootstrap failed: $sandbox_result"
+fi
+
+# ─── 5. Envelope scaffolding (mkdir + lock + verify-then-copy) ───────────────
 mkdir -p "$SESSION_DIR" || die 1 "session-isolation-guard: cannot create ${SESSION_DIR}"
 
 ENGINE_CONTRACT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)/contract"
@@ -389,7 +416,7 @@ else
     update_session_metadata "$SESSION_DIR" "$SES_ID" standalone
 fi
 
-# ─── 6. Canonical envelope scaffolding (I1, shadow-first) ────────────────────
+# ─── 7. Canonical envelope scaffolding (I1, shadow-first) ────────────────────
 # Only in derived mode: an explicit --session-dir / WORKFLOW_SESSION_DIR
 # override keeps legacy semantics and never claims the canonical pointer.
 # The canonical dir stores rules_sha256 (static rules are read-only at
