@@ -38,7 +38,7 @@ H2=2222222222222222222222222222222222222222222222222222222222222222
 mk_env() { # mk_env <dir> <ses_id> <state>
   local dir="$1" ses="$2" state="$3"
   OPENCODE_SESSION_ID="$ses" WORKFLOW_SESSION_ROOT="$ROOT" WORKFLOW_SESSION_DIR="$dir" bash "$G" >/dev/null 2>&1
-  jq --arg s "$state" '.state = $s' "$dir/contract.json" > "$dir/c.new" && mv "$dir/c.new" "$dir/contract.json"
+  jq --arg s "$state" '.state = $s | .governance.memory_bootstrap.at = "2026-01-01T00:00:00Z"' "$dir/contract.json" > "$dir/c.new" && mv "$dir/c.new" "$dir/contract.json"
 }
 
 # ── (a) chain 1: past-INIT envelope without receipt -> deny MISSING ─────────
@@ -61,7 +61,7 @@ ok "b audit inside session dir" "$(grep -c 'WF_SESSION_BOOTSTRAP_MISMATCH' "$D/w
 
 # ── (c)+(b2) chain 2: derived <root>/<ses_id>, no CONTRACT_FILE ─────────────
 OPENCODE_SESSION_ID=ses_der WORKFLOW_SESSION_ROOT="$ROOT" bash "$G" >/dev/null 2>&1
-jq '.state = "EXECUTE"' "$ROOT/ses_der/contract.json" > "$ROOT/ses_der/c.new" \
+jq '.state = "EXECUTE" | .governance.memory_bootstrap.at = "2026-01-01T00:00:00Z"' "$ROOT/ses_der/contract.json" > "$ROOT/ses_der/c.new" \
   && mv "$ROOT/ses_der/c.new" "$ROOT/ses_der/contract.json"
 # (c) matching receipt -> allow, audit inside the envelope dir.
 OPENCODE_SESSION_ID=ses_der WORKFLOW_SESSION_ROOT="$ROOT" \
@@ -94,7 +94,7 @@ ok "d reason code" "$(printf '%s' "$err" | grep -o 'WF_CONTRACT_MISSING' | head 
 # green even when an outer session identity leaks into the environment.
 SD="$D/legacy"; mkdir -p "$SD"
 cp "$ENGINE/contract/contract.template.json" "$SD/contract.json"
-jq '.state = "EXECUTE" | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "legacy-ses", parent_id: null, dir: $d, files_copied: [], engine_version: "0"}' \
+jq '.state = "EXECUTE" | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "legacy-ses", parent_id: null, dir: $d, files_copied: [], engine_version: "0"} | .governance.memory_bootstrap.at = "2026-01-01T00:00:00Z"' \
   --arg d "$SD" "$SD/contract.json" > "$SD/c.new" && mv "$SD/c.new" "$SD/contract.json"
 CONTRACT_FILE="$SD/contract.json" AUDIT_FILE="$SD/audit.jsonl" OPENCODE_SESSION_ID='../evil' \
   bash "$C" pre_delegation --agent developer --attempt-hash "$H1" >/dev/null 2>&1
@@ -140,7 +140,7 @@ if command -v node >/dev/null 2>&1; then
 else
   echo "SKIP f hook default-root branch (node unavailable)"
 fi
-jq '.state = "EXECUTE"' "$ALC" > "$ALC.new" && mv "$ALC.new" "$ALC"
+jq '.state = "EXECUTE" | .governance.memory_bootstrap.at = "2026-01-01T00:00:00Z"' "$ALC" > "$ALC.new" && mv "$ALC.new" "$ALC"
 OPENCODE_PROJECT_ROOT="$AL" OPENCODE_SESSION_ID=ses_aligned \
   env -u WORKFLOW_SESSION_ROOT -u WORKFLOW_SESSION_DIR -u CONTRACT_FILE \
   bash "$C" pre_delegation --agent developer --attempt-hash "$H2" >/dev/null 2>&1

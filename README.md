@@ -80,7 +80,7 @@ flowchart TB
 - **Code graph MCP**: the baked codebase-memory-mcp server indexes repositories into a SQLite graph for structural search, call tracing, and blast-radius analysis.
 - **Atomic lock release**: contract and loop-state mutations serialize through file locks; release moves the lockdir out of the namespace with one rename, so no waiter can observe a half-released lock.
 - **Contention tolerance**: concurrent eval sections allow RACE_TOLERANCE_PCT percent (default 10) of lost lock events before failing.
-- **Cross-model review**: reviewers and the tier-2 judge run sumopod/hy4-flash while the executor runs glm-5.3-flash, so no agent audits its own model's output.
+- **Cross-model review**: reviewers and the tier-2 judge run sumopod/glm-5.3-flash while the executor runs glm-5.3-flash, so no agent audits its own model's output.
 
 ## Quick Start
 

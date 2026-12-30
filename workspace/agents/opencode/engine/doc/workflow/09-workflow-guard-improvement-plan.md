@@ -69,7 +69,7 @@ The guard is already a strong design: fail-closed on a missing or unparseable co
 | Loop guard (C3) | 12 iterations; repeated attempt hash forces a changed approach |
 | Checkpoint (C4) | Warn and hard token thresholds; 20 delegations between checkpoints |
 | Memory policy (C5) | `knowledge-gate.sh write`; `dead_end` entries excluded from guidance |
-| Cross-model review | Reviewer `hy4-flash`, executor `glm-5.3-flash`; degraded fallback caps verdict at RETRY |
+| Cross-model review | Reviewer `glm-5.3-flash`, executor `glm-5.3-flash`; degraded fallback caps verdict at RETRY |
 
 ### 2.2 State machine
 
@@ -167,7 +167,7 @@ Each finding lists evidence, impact, and the recommended change.
 
 #### F-09 Reviewer and judge share a model
 
-- **Evidence:** The cross-model reviewer and the tier 2 judge both run on `hy4-flash`.
+- **Evidence:** The cross-model reviewer and the tier 2 judge both run on `glm-5.3-flash`.
 - **Impact:** The "independent" checks share blind spots, and a bias in one is repeated by the other.
 - **Recommendation:** Use a third model for the judge, or at least a different one from the reviewer. Where only two models are available, add machine-verified evidence (see I-01) to compensate.
 
@@ -287,7 +287,7 @@ Status of each finding and idea after the F-01 to F-12 implementation pass. Evid
 | F-06 | Fixed | `auto-score.sh` caps combined at the tier 1 subtotal below `tier1_floor` (70) and writes `tier1` into ledger rows; the controller's `ledger_phase_pass` rejects a scored edge whose row has `tier1` under the floor. Rows without `tier1` keep the legacy combined-only check. T29 section C. |
 | F-07 | Fixed | Layered classification: `tool_overrides` (e.g. `check_index_coverage: read`), then `read_suffixes` on the final name token (e.g. `index_status`), then mutating tokens in the tool name or action-like argument tokens, else unclassified. Matching uses boundary regexes, so host-prefixed names classify. `guard.js` forwards `args.action` / `args.operation` / `args.mode` as arg tokens. T27 and T29. |
 | F-08 | Fixed | `pre_maintenance` lane: `index_repository` allowed in `INIT`, `COMPLETE`, `BLOCKED`, capped at 2 allowed calls per session counted from audit rows; out-of-lane mutating calls re-route into the lane. T29 section B. |
-| F-09 | Fixed | Tier 2 judge pinned to `opencode/gemini-3.8-flash` in `models.json`, distinct from reviewers (`sumopod/hy4-flash`) and executor (`sumopod/glm-5.3-flash`). |
+| F-09 | Fixed | Tier 2 judge pinned to `opencode/gemini-3.8-flash` in `models.json`, distinct from reviewers (`sumopod/glm-5.3-flash`) and executor (`sumopod/glm-5.3-flash`). |
 | F-10 | Partial | `COMPLETE` is terminal (`except_states` on the `*` to `BLOCKED` edge plus `terminal_states`); `blocked_ttl_hours` explicit; delegation cap 40 per session; `tier1_floor` closes the averaging band. Confidence bands and remaining collisions left as-is. T29 section C. |
 | F-11 | Fixed | `workflow-audit.jsonl` rows are hash-chained (`prev_hash`, `hash` over the body); `audit_chain_ok` accepts legacy unchained rows only before the first chained row. |
 | F-12 | Deferred | One controller process per call stays. The spurious-denial half is addressed: the plugin distinguishes controller absent (fallback gates) from errored (fail closed for non-read, best-effort `post_*` audit). Latency work deferred until measured as a problem. |

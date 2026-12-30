@@ -706,12 +706,12 @@ function gateShell(layout, tool, args) {
     }
     return;
   }
-  // Controller errored: mutating shell paths fail closed.
+  // Controller errored: fail closed for every shell command. The protected
+  // shell fallback is only usable when the controller is absent, not when a
+  // controller call crashes or times out.
   if (fallbackState(layout) === "UNKNOWN") tryContractRestart(layout, "shell_unknown_state");
-  if (fallbackShellWrite(cmd)) {
-    throw new PolicyError("WorkflowPolicy: shell write to a protected artifact is blocked; use transition.sh");
-  }
   auditLine(layout, { ts: new Date().toISOString(), tool, status: "controller_errored", command: cmd.slice(0, 200) });
+  throw new PolicyError("WorkflowPolicy: controller unavailable; shell command fails closed (see session/workflow-audit.jsonl)");
 }
 
 function gateToolAction(layout, tool, args) {

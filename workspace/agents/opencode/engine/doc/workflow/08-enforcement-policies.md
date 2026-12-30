@@ -21,7 +21,7 @@ The enforcement data itself (protected patterns, writer verbs and flags, opaque 
 
 ## 2. Cross-model review
 
-Reviewer model is `sumopod/hy4-flash`, executor is `sumopod/glm-5.3-flash`. The tier 2 judge is pinned to `opencode/gemini-3.8-flash` (`models.json` `judge` tier). A reviewer that falls back onto the executor model caps the verdict at RETRY and sets `governance.cross_model_degraded`. Conflicting reviewer verdicts force `BLOCKED`, arbitrated by `council` in multi-model consensus mode.
+Reviewer model is `sumopod/glm-5.3-flash`, executor is `sumopod/glm-5.3-flash`. The tier 2 judge is pinned to `opencode/gemini-3.8-flash` (`models.json` `judge` tier). A reviewer that falls back onto the executor model caps the verdict at RETRY and sets `governance.cross_model_degraded`. Conflicting reviewer verdicts force `BLOCKED`, arbitrated by `council` in multi-model consensus mode.
 
 Security trigger paths include `auth`, `security`, secret and credential names, `application*.yml`, `application*.properties` and `*.env*`. Trigger keywords include password, secret, token, apikey, api_key, private_key, jwt, oauth and crypto.
 

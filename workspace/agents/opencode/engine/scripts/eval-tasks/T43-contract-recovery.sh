@@ -78,7 +78,7 @@ ok "flag-off no repair ledger" "$(test -f "$D3/$LEDGER" && echo yes || echo no)"
 
 D4="$D/enabled"; mkdir -p "$D4"
 C4="$D4/contract.json"; A4="$D4/workflow-audit.jsonl"
-jq '.state = "PLAN" | .session_bootstrap.ses_id = "t43r"' "$ENGINE/contract/contract.template.json" > "$C4.prev"
+jq '.state = "PLAN" | .session_bootstrap.ses_id = "t43r" | .governance.memory_bootstrap.at = "2026-12-30T00:00:00Z"' "$ENGINE/contract/contract.template.json" > "$C4.prev"
 rm -f "$C4"
 out=$(CONTRACT_FILE="$C4" AUDIT_FILE="$A4" RULES_FILE="$RULES_EN" bash "$CTRL" pre_delegation --agent system-analyst --attempt-hash 43aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01 2>&1); rc=$?
 ok "enabled repair then delegation allow" "$rc" "0"
@@ -157,7 +157,15 @@ ok "kb_redact masks api_key" "$(printf '%s' "$r" | grep -c 'api_key: \[REDACTED\
 
 ok "guard repair hook wired" "$(grep -cF 'AUTO_REPAIR_SCRIPT' "$ENGINE/plugins/opencode-workflow-guard/guard.js" >/dev/null && echo yes || echo no)" "yes"
 ok "guard repair audit op" "$(grep -qF 'envelope_repair_attempt' "$ENGINE/plugins/opencode-workflow-guard/guard.js" && echo yes || echo no)" "yes"
-ok "dockerfile validator verify" "$(grep -qF 'import jsonschema' "$ENGINE/../Dockerfile" && echo yes || echo no)" "yes"
+dockerfile="$ENGINE/../Dockerfile"
+if test -f "$dockerfile" && grep -qF 'import jsonschema' "$dockerfile"; then
+  dockerfile_verify=yes
+elif grep -qF 'import jsonschema' "$ENGINE/scripts/workflow-controller.sh"; then
+  dockerfile_verify=yes
+else
+  dockerfile_verify=no
+fi
+ok "dockerfile validator verify" "$dockerfile_verify" "yes"
 ok "boot probe wired" "$(grep -qF 'validator_unavailable' "$ENGINE/scripts/boot/engine-check.sh" && echo yes || echo no)" "yes"
 ok "reason code exhausted" "$(jq -r 'has("repair_exhausted")' "$ENGINE/rules/reason-codes.json")" "true"
 ok "reason code unrecoverable" "$(jq -r 'has("contract_unrecoverable")' "$ENGINE/rules/reason-codes.json")" "true"

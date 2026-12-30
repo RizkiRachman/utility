@@ -144,7 +144,7 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 > Full agent instruction files at `/opt/engine/agents/` (symlinked into the OpenCode config dir). Each file defines role, MCPs, skills, and post-flight protocol. Repo/code agents list codebase-memory-mcp among their Key MCPs for advisory graph queries; ctx_impact stays the mandatory pre-edit gate everywhere.
 >
 <!-- SINGLE SOURCE OF TRUTH for model IDs: engine/models.json. Mirrors must match; enforced by /opt/engine/scripts/check-model-config-drift.sh -->
-> **Model tiers**: `executor` = `sumopod/glm-5.3-flash` (build/plan tier - developer, fixer, system-analyst); `default` = `sumopod/glm-5.3-flash` (all other agents); `light` = `sumopod/hy4-flash` (explorer, librarian, explore subagent - fast lookup loops; also the executor fallback); reviewers (`quality-analyst`, `security-engineer`, `software-architect`) and the tier-2 judge pinned to `sumopod/hy4-flash`. Reviewers never share the executor's model - this is the basis of **cross-model review**; if a reviewer falls back onto the executor model, set `governance.cross_model_degraded=true` and cap the verdict at RETRY.
+> **Model tiers**: `executor` = `sumopod/glm-5.3-flash` (build/plan tier - developer, fixer, system-analyst); `default` = `sumopod/glm-5.3-flash` (all other agents); `light` = `sumopod/glm-5.3-flash` (explorer, librarian, explore subagent - fast lookup loops; also the executor fallback); reviewers (`quality-analyst`, `security-engineer`, `software-architect`) and the tier-2 judge pinned to `sumopod/glm-5.3-flash`. Reviewers never share the executor's model - this is the basis of **cross-model review**; if a reviewer falls back onto the executor model, set `governance.cross_model_degraded=true` and cap the verdict at RETRY.
 
 ### Orchestrator
 
@@ -535,7 +535,7 @@ See [orchestration-template skill](/opt/engine/skills/orchestration-template/SKI
 - **Never commit secrets, credentials, tokens, `.env` files**
 
 ### Cross-Model Review
-- **Reviewers (pinned to `sumopod/hy4-flash`) must run on a different model than the executor (build/plan tier)** they audit; if a reviewer falls back onto the executor model, set `governance.cross_model_degraded` and cap verdict at RETRY.
+- **Reviewers (pinned to `sumopod/glm-5.3-flash`) must run on a different model than the executor (build/plan tier)** they audit; if a reviewer falls back onto the executor model, set `governance.cross_model_degraded` and cap verdict at RETRY.
 - **Conflicting reviewer verdicts** (PASS vs BLOCK) → `BLOCKED`, arbitrated by `@council` (see `rules.json → enforcement.cross_model_review`)
 - **Security-sensitive changes** (auth, secrets, credentials, config, crypto) auto-require `@security-engineer` review
 

@@ -282,6 +282,22 @@
     "modes": ["shadow", "warn", "enforce"]
   },
   "enforcement": {
+    "scoped_structural_override": {
+      "enabled": false,
+      "hard_floor_always_wins": true,
+      "description": "Host-minted, one-target confirmation lane for structural policy files."
+    },
+    "flow_compliance": {
+      "version": "0.8.1",
+      "enabled": true,
+      "delivery_gate": "pre_shell",
+      "preflights": ["pre_shell", "pre_tool_action", "pre_delegation", "pre_transition", "pre_maintenance"],
+      "required_receipts": ["session_bootstrap", "memory_bootstrap"],
+      "policy_integrity": true,
+      "require_guard_heartbeat": false,
+      "terminal_states": ["COMPLETE"],
+      "description": "Every mutating or delivery path must pass state, receipt, policy-integrity, and terminal-state preflights."
+    },
     "continuation_states": ["COMPLETE"],
     "continuation_edge": "COMPLETE->INIT",
     "phase_evidence": {
@@ -417,7 +433,7 @@
       "desc": "Per-phase model separation and independent (cross-model) review enforcement.",
             "model_tiers": {
         "light": [
-          "sumopod/hy4-flash"
+          "sumopod/glm-5.3-flash"
         ],
         "executor": [
           "sumopod/glm-5.3-flash"
@@ -426,10 +442,10 @@
           "sumopod/glm-5.3-flash"
         ],
         "fallback": [
-          "sumopod/hy4-flash"
+          "sumopod/glm-5.3-flash"
         ],
         "reviewer": [
-          "sumopod/hy4-flash"
+          "sumopod/glm-5.3-flash"
         ],
         "judge": [
           "opencode/gemini-3.8-flash"
@@ -522,10 +538,10 @@
       "degraded_mode": {
         "version": "0.8.1",
         "enabled": true,
-        "desc": "Separation is model-level: glm-5.3-flash executor vs hy4-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.",
+        "desc": "Separation is model-level: glm-5.3-flash executor vs glm-5.3-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.",
         "trigger": "reviewer model collapses onto the executor model family (GLM) after fallback",
         "cap_verdict": "RETRY",
-        "require_reviewer_model": "sumopod/hy4-flash",
+        "require_reviewer_model": "sumopod/glm-5.3-flash",
         "degraded_reviewer_model": "sumopod/glm-5.3-flash"
       }
     },

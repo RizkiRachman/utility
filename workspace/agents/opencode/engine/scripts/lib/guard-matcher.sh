@@ -313,7 +313,7 @@ guard_writer_cmd() {
   [[ "$GUARD_WRITERS" == *" $first "* ]] && return 0
   case "$first" in
     sed | perl | awk)
-      [[ "$seg" =~ (^|[[:space:]])(-i(|\.[^[:space:]]*)|-inplace)([[:space:]]|$) ]] && return 0
+      [[ "$seg" =~ (^|[[:space:]])(-i([.][^[:space:]]*)?|-inplace)([[:space:]]|$) ]] && return 0
       ;;
     ln)
       [[ "$seg" =~ (^|[[:space:]])-sf([[:space:]]|$) ]] && return 0
@@ -348,19 +348,19 @@ guard_is_protected_path() {
   local resolved comp p
   [[ -n "$path" ]] || return 0
   if command -v realpath >/dev/null 2>&1; then
-    resolved=$(realpath -m -- "$path" 2>/dev/null) || return 0
-  else
-    resolved=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$path" 2>/dev/null) || return 0
+    resolved=$(realpath -m -- "$path" 2>/dev/null || true)
+  fi
+  if [[ -z "$resolved" ]]; then
+    resolved=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$path" 2>/dev/null || true)
   fi
   [[ -n "$resolved" ]] || return 0
   local -a comps=()
   IFS='/' read -r -a comps <<< "$resolved"
+
+  # Negations are decisive and evaluated before positive patterns.
   for p in "${patterns[@]}"; do
-    [[ -n "$p" ]] || continue
-    # A leading ! negates the entry: a matching path is explicitly allowed.
-    # Entries are evaluated in order; the first decisive match wins.
-    local neg=0
-    [[ "$p" == !* ]] && { neg=1; p="${p#!}"; }
+    [[ "$p" == !* ]] || continue
+    p="${p#!}"
     if [[ "$p" == */ ]]; then
       local -a pc=()
       IFS='/' read -r -a pc <<< "${p%/}"
@@ -371,16 +371,41 @@ guard_is_protected_path() {
         for ((j = 0; j < n; j++)); do
           [[ "${comps[$((i + j))]}" == "${pc[$j]}" ]] || { ok=0; break; }
         done
-        if [[ "$ok" == 1 ]]; then [[ "$neg" == 1 ]] && return 1 || return 0; fi
+        [[ "$ok" == 1 ]] && return 1
+      done
+    elif [[ "$p" == *[\*\?]* ]]; then
+      for comp in "${comps[@]}"; do
+        [[ "$comp" == $p ]] && return 1
+      done
+    else
+      for comp in "${comps[@]}"; do
+        [[ "$comp" == "$p" ]] && return 1
+      done
+    fi
+  done
+
+  for p in "${patterns[@]}"; do
+    [[ -n "$p" && "$p" != !* ]] || continue
+    if [[ "$p" == */ ]]; then
+      local -a pc=()
+      IFS='/' read -r -a pc <<< "${p%/}"
+      local n=${#pc[@]} i j ok
+      (( n > 0 )) || continue
+      for ((i = 0; i <= ${#comps[@]} - n; i++)); do
+        ok=1
+        for ((j = 0; j < n; j++)); do
+          [[ "${comps[$((i + j))]}" == "${pc[$j]}" ]] || { ok=0; break; }
+        done
+        if [[ "$ok" == 1 ]]; then return 0; fi
       done
     elif [[ "$p" == *[\*\?]* ]]; then
       for comp in "${comps[@]}"; do
         # shellcheck disable=SC2053
-        if [[ "$comp" == $p ]]; then [[ "$neg" == 1 ]] && return 1 || return 0; fi
+        if [[ "$comp" == $p ]]; then return 0; fi
       done
     else
       for comp in "${comps[@]}"; do
-        if [[ "$comp" == "$p" ]]; then [[ "$neg" == 1 ]] && return 1 || return 0; fi
+        if [[ "$comp" == "$p" ]]; then return 0; fi
       done
     fi
   done

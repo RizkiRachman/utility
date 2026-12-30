@@ -241,8 +241,9 @@ if [[ -n "$TARGET_TO" ]]; then
     echo -e "${YELLOW}[DRY-RUN] Edge: $EDGE${NC}"
   fi
   EDGE_SCORE_LT=$(echo "$EDGE" | jq -r ".score_lt // empty")
+  EDGE_REQUIRE_SCORE=$(echo "$EDGE" | jq -r ".require_score // empty")
   EDGE_REQ=$(echo "$EDGE" | jq -r ".requires // empty")
-  if [[ -n "$EDGE_SCORE_LT" || -n "$EDGE_REQ" ]] && [[ -z "$CONTRACT" || ! -f "$CONTRACT" ]]; then
+  if [[ -n "$EDGE_SCORE_LT" || -n "$EDGE_REQUIRE_SCORE" || -n "$EDGE_REQ" ]] && [[ -z "$CONTRACT" || ! -f "$CONTRACT" ]]; then
     echo -e "${RED}BLOCKED: edge $CURRENT_STATE -> $TARGET_TO carries gates but no contract file was provided${NC}" >&2
     exit 1
   fi
@@ -253,6 +254,13 @@ if [[ -n "$TARGET_TO" ]]; then
     EDGE_RETRY_OR=$(echo "$EDGE" | jq -r ".or_retry_exhausted // false")
     if (( ${ESC_SCORE%%.*} >= ${EDGE_SCORE_LT%%.*} )) && ! [[ "$EDGE_RETRY_OR" == "true" && $ESC_ATT -ge $ESC_MAX ]]; then
       echo -e "${RED}BLOCKED: escalation edge requires score < $EDGE_SCORE_LT (got $ESC_SCORE); use the RETRY path${NC}" >&2
+      exit 1
+    fi
+  fi
+  if [[ -n "$EDGE_REQUIRE_SCORE" && -f "$CONTRACT" ]]; then
+    EDGE_SCORE=$(jq -r ".score.combined // 0" "$CONTRACT")
+    if (( ${EDGE_SCORE%%.*} < ${EDGE_REQUIRE_SCORE%%.*} )); then
+      echo -e "${RED}BLOCKED: transition $CURRENT_STATE -> $TARGET_TO requires score >= $EDGE_REQUIRE_SCORE (got $EDGE_SCORE)${NC}" >&2
       exit 1
     fi
   fi

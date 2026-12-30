@@ -9,6 +9,7 @@ RULES="$ENGINE/rules/rules.json"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 C="$D/contract.json"
 cp "$ENGINE/contract/contract.template.json" "$C"
+jq '.session_bootstrap.ses_id = "t10-blocked-sla"' "$C" > "$C.new" && mv "$C.new" "$C"
 printf '# S\n\n## Current Focus\n\nT\n\n## Known Blockers\n\nN\n' > "$D/state.md"
 export CONTRACT_FILE="$C" RULES_FILE="$RULES"
 pass=0; fail=0

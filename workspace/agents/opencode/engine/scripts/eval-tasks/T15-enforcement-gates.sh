@@ -8,6 +8,7 @@ T="$ENGINE/scripts/transition.sh"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
 cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
+jq '.session_bootstrap.ses_id = "t15-enforcement-gates"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 cp "$ENGINE/rules/rules.json" "$D/rules.json"
 printf '# S\n\n## Current Focus\n\nT\n\n## Known Blockers\n\nN\n' > "$D/state.md"
 export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$D/rules.json"
