@@ -161,8 +161,8 @@ r=$(kb_redact 'password=hunter2 api_key: sk-123 token=abc')
 ok "kb_redact masks password" "$(printf '%s' "$r" | grep -c 'password=\[REDACTED\]')" "1"
 ok "kb_redact masks api_key" "$(printf '%s' "$r" | grep -c 'api_key: \[REDACTED\]')" "1"
 
-ok "guard repair hook wired" "$(grep -cF 'AUTO_REPAIR_SCRIPT' "$ENGINE/plugins/opencode-workflow-guard/guard.js" >/dev/null && echo yes || echo no)" "yes"
-ok "guard repair audit op" "$(grep -qF 'envelope_repair_attempt' "$ENGINE/plugins/opencode-workflow-guard/guard.js" && echo yes || echo no)" "yes"
+ok "guard restart fallback wired" "$(grep -qF 'tryContractRestart(layout, "fallback_unknown_state")' "$ENGINE/plugins/opencode-workflow-guard/guard.js" && echo yes || echo no)" "yes"
+ok "guard restart attempt audited" "$(grep -qF 'contract_restart_attempt' "$ENGINE/plugins/opencode-workflow-guard/guard.js" && echo yes || echo no)" "yes"
 dockerfile="$ENGINE/../Dockerfile"
 if test -f "$dockerfile" && grep -qF 'import jsonschema' "$dockerfile"; then
   dockerfile_verify=yes
