@@ -32,6 +32,7 @@ GUARD_MATCHER_VERSION="1.0.0"
 
 # Unconditional writer commands (writer + protected argument = deny).
 GUARD_WRITERS=" mv cp tee rm chmod chown ln dd truncate install rsync touch shred "
+GUARD_INTERPRETERS=" python python2 python3 node nodejs ruby perl "
 # Outcome vocabulary for the file-based foundation (doc/workflow/11).
 # Documentation of the vocabulary only: nothing branches on these constants
 # in this revision, and no deny behavior changes.

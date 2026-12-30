@@ -9,6 +9,10 @@ D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
 cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
 cp "$ENGINE/rules/rules.json" "$D/rules.json"
+jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  '.session_bootstrap = {at: $at, ses_id: "ses_t12"}
+   | .governance.memory_bootstrap = {at: $at, contract_recalled: true, lessons_found: 0}' \
+  "$D/contract.json" > "$D/contract.new" && mv "$D/contract.new" "$D/contract.json"
 export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$D/rules.json"
 pass=0; fail=0
 expect() {
@@ -17,6 +21,10 @@ expect() {
   [[ "$got" == "$want" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $label: expected $want, got $got"; }
 }
 if bash "$C" pre_shell >/dev/null 2>&1; then fail=$((fail+1)); echo "FAIL missing command"; else pass=$((pass+1)); fi
+jq '.state = "PLAN"' "$D/contract.json" > "$D/contract.new" && mv "$D/contract.new" "$D/contract.json"
+expect deny "ordinary write before EXECUTE" "echo hi > README.md"
+expect deny "ordinary sed before EXECUTE" "sed -i 's/a/b/' README.md"
+jq '.state = "EXECUTE"' "$D/contract.json" > "$D/contract.new" && mv "$D/contract.new" "$D/contract.json"
 expect allow "ordinary write"        "echo hi > README.md"
 expect allow "ordinary sed"          "sed -i 's/a/b/' README.md"
 expect allow "contract read"         "cat session/contract.json"

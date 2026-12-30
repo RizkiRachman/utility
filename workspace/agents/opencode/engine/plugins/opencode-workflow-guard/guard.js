@@ -29,6 +29,7 @@ const DEFAULT_SUFFIXES = ["status", "list", "get", "info", "stats", "health", "s
 const DEFAULT_MUTATING = ["manage_adr", "upsert", "delete", "remove", "remember", "forget", "save",
   "index", "ingest", "create", "update", "apply", "commit", "push", "sync", "reset", "set",
   "register", "import", "restore", "rename", "move"];
+const MUTATING_INTERPRETERS = new Set(["python", "python2", "python3", "node", "nodejs", "ruby", "perl"]);
 const DEFAULT_LANE = ["index_repository"];
 const CONTROLLER = process.env.WORKFLOW_CONTROLLER || "/opt/engine/scripts/workflow-controller.sh";
 const RULES = process.env.RULES_FILE || "/opt/engine/rules/rules.json";
@@ -56,6 +57,9 @@ let POLICY = {
   suffixes: DEFAULT_SUFFIXES,
   mutating: DEFAULT_MUTATING,
   lane: DEFAULT_LANE,
+  writeStates: [],
+  mutatingStates: [],
+  requireFullFlow: false,
 };
 try {
   const e = JSON.parse(readFileSync(RULES, "utf8")).enforcement || {};
@@ -69,6 +73,9 @@ try {
     mutating: [...new Set([...DEFAULT_MUTATING,
       ...(e.retrieval_and_kg_policy?.mutating_tool_tokens || [])])],
     lane: e.maintenance_lane?.allowed_tools?.length ? e.maintenance_lane.allowed_tools : DEFAULT_LANE,
+    writeStates: e.flow_compliance?.write_allowed_states || [],
+    mutatingStates: e.retrieval_and_kg_policy?.mutating_allowed_states || [],
+    requireFullFlow: e.flow_compliance?.require_full_flow === true,
   };
 } catch { /* defaults keep the fallback armed when rules.json is unavailable */ }
 
@@ -257,7 +264,20 @@ export function classifyTool(tool, argTokens = [], policy = POLICY) {
 }
 // Back-compat alias (T27/T5 probe the mutation predicate by name).
 const isMutatingMcpTool = (tool, argTokens) => classifyTool(tool, argTokens) === "mutate";
-// Back-compat name for the controller-absent shell verdict (T12 greps it).
+export function shellMutates(cmd, policy = POLICY) {
+  const command = String(cmd || "");
+  if (!command) return false;
+  for (const segment of splitSegments(command)) {
+    const first = segment.trim().split(/\s+/, 1)[0].split("/").pop();
+    if (isOpaque(segment) || writerCmd(segment) || MUTATING_INTERPRETERS.has(first)
+        || redirectTargets(segment).length) return true;
+  }
+  return (policy.mutating || []).some((token) =>
+    new RegExp(`(^|[^a-zA-Z0-9_-])${String(token).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-zA-Z0-9_-]|$)`, "i")
+      .test(command));
+}
+
+// Back-compat name for the controller-absent protected-artifact check.
 const fallbackShellWrite = (cmd) => shellVerdict(cmd) !== "WF_ALLOW";
 
 const argTokensOf = (args) => [args.action, args.operation, args.mode]
@@ -675,7 +695,7 @@ function tryContractRestart(layout, reason) {
 }
 
 /** Safety net when the deployed controller is absent (source checkout). */
-function fallbackGate(layout, tool, target) {
+function fallbackGate(layout, tool, target, argTokens = []) {
   let state = fallbackState(layout);
   // Contract unparseable: attempt bounded recovery once, then re-read before
   // deciding. Still unparseable -> fail closed below.
@@ -686,7 +706,18 @@ function fallbackGate(layout, tool, target) {
   auditLine(layout, entry);
   if (state === "BLOCKED") throw new PolicyError(`Workflow guard: contract state is BLOCKED; ${tool} disabled until user intervention.`);
   if (state === "UNKNOWN") throw new PolicyError(`Workflow guard: contract unparseable; ${tool} blocked.${recoveryHint("contract_unparsed")}`);
-  if ((isGuardedTool(tool) || classifyTool(tool) !== "read") && target && isProtectedPath(target)) {
+  if (!POLICY.requireFullFlow) throw new PolicyError("Workflow guard: full-flow enforcement is not configured; non-read action denied.");
+  const toolClass = classifyTool(tool, argTokens);
+  if (isGuardedTool(tool) && !POLICY.writeStates.includes(state)) {
+    throw new PolicyError(`Workflow guard: ${tool} can write artifacts only in ${POLICY.writeStates.join(", ")} (current: ${state}).`);
+  }
+  if (toolClass === "mutate" && !POLICY.mutatingStates.includes(state)) {
+    throw new PolicyError(`Workflow guard: ${tool} mutations are not allowed in ${state}.`);
+  }
+  if (toolClass === "unclassified" && !POLICY.writeStates.includes(state)) {
+    throw new PolicyError(`Workflow guard: unclassified tool ${tool} is allowed only in ${POLICY.writeStates.join(", ")} (current: ${state}).`);
+  }
+  if ((isGuardedTool(tool) || toolClass !== "read") && target && isProtectedPath(target)) {
     throw new PolicyError("Workflow guard: direct write to a protected workflow artifact blocked");
   }
 }
@@ -703,6 +734,15 @@ function gateShell(layout, tool, args) {
     if (fallbackState(layout) === "UNKNOWN") tryContractRestart(layout, "shell_unknown_state");
     if (fallbackShellWrite(cmd)) {
       throw new PolicyError("WorkflowPolicy: shell write to a protected artifact is blocked; use transition.sh");
+    }
+    if (shellMutates(cmd)) {
+      const state = fallbackState(layout);
+      if (!POLICY.requireFullFlow) {
+        throw new PolicyError("WorkflowPolicy: full-flow enforcement is not configured; shell mutation denied.");
+      }
+      if (!POLICY.writeStates.includes(state)) {
+        throw new PolicyError(`WorkflowPolicy: shell mutations are allowed only in ${POLICY.writeStates.join(", ")} (current: ${state}).`);
+      }
     }
     return;
   }
@@ -725,7 +765,7 @@ function gateToolAction(layout, tool, args) {
   if (r.kind === "ok") return;
   if (r.kind === "absent") {
     // Deployed controller missing (source checkout): plugin fallback keeps the gate.
-    for (const t of (targets.length ? targets : [null])) fallbackGate(layout, tool, t);
+    for (const t of (targets.length ? targets : [null])) fallbackGate(layout, tool, t, argTokens);
     return;
   }
   if (r.kind === "denied") {
@@ -887,7 +927,10 @@ export async function guardTool(directory, tool, args = {}) {
     throw new PolicyError(`WorkflowPolicy: controller unavailable; delegation by ${agent} fails closed (see session/workflow-audit.jsonl)`);
   }
 
-  if (isGuardedTool(tool) || classifyTool(tool, argTokensOf(args)) !== "read") {
+  const nestedReadCall = /(?:^|[_-])ctx_call$/i.test(String(tool || ""))
+    && typeof args.name === "string"
+    && classifyTool(args.name, argTokensOf(args.arguments)) === "read";
+  if (!nestedReadCall && (isGuardedTool(tool) || classifyTool(tool, argTokensOf(args)) !== "read")) {
     gateToolAction(layout, tool, args);
   }
 }

@@ -65,9 +65,15 @@ has "$ROOT/scripts/state-derive.sh" pointer_schema_ok
 FX="$WORK/fx"; mkdir -p "$FX/session/ses_test" "$FX/rules"
 cp "$ROOT/rules/rules.json" "$FX/rules.json"
 cp "$ROOT/contract/contract.template.json" "$FX/session/ses_test/contract.json"
+jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  '.state = "EXECUTE"
+   | .session_bootstrap = {at: $at, ses_id: "ses_test"}
+   | .governance.memory_bootstrap = {at: $at, contract_recalled: true, lessons_found: 0}' \
+  "$FX/session/ses_test/contract.json" > "$FX/session/ses_test/contract.new" \
+  && mv "$FX/session/ses_test/contract.new" "$FX/session/ses_test/contract.json"
 printf '{}\n' > "$FX/rules/x.json"
 FXAUD="$FX/session/ses_test/workflow-audit.jsonl"
-FBODY="$(jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{ts:$ts,op:"pre_tool_action",status:"deny",state:"INIT",detail:"code=WF_CONFIRMATION_REQUIRED target=rules/x.json",rule_id:"pre_tool_action",eval_ms:0,mode:"shadow",prev_hash:""}')"
+FBODY="$(jq -cn --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{ts:$ts,op:"pre_tool_action",status:"deny",state:"EXECUTE",detail:"code=WF_CONFIRMATION_REQUIRED target=rules/x.json",rule_id:"pre_tool_action",eval_ms:0,mode:"shadow",prev_hash:""}')"
 FHASH="$(printf '%s' "$FBODY" | sha256sum | cut -d' ' -f1)"
 printf '%s\n' "$(printf '%s' "$FBODY" | jq -c --arg h "$FHASH" '. + {hash:$h}')" > "$FXAUD"
 fxctl() {

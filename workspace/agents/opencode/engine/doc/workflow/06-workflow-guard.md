@@ -2,7 +2,7 @@
 
 # Workflow Guard Reference
 
-> Source: `rules.json` v0.8.0, `scripts/lib/guard-matcher.sh`, `scripts/workflow-controller.sh`, `plugins/opencode-workflow-guard/guard.js`.
+> Source: `rules.json` v0.8.2, `scripts/lib/guard-matcher.sh`, `scripts/workflow-controller.sh`, `plugins/opencode-workflow-guard/guard.js`.
 
 The workflow guard is the hard enforcement layer between an agent tool call and the tool itself. It audits every shell command, delegation, tool action and state transition. `pre_*` operations can deny; `post_*` operations only append audit records. Every deny carries a machine-readable reason code (`WF_*`).
 
@@ -83,9 +83,19 @@ Layered classification, in resolution order:
 1. An explicit `tool_overrides` entry on any name or action token wins. `check_index_coverage` is read even though its name carries a mutating suffix pattern.
 2. A `read_suffixes` match on the final name token wins over mutating name tokens, so `index_status`, `search_graph` and friends stay read.
 3. A mutating token in the tool name or in an action-like argument token marks the tool as mutating (`manage_adr`, `upsert`, `delete`, `remove`, `remember`, `forget`, `save`, `index`, `ingest` and the remaining configured tokens).
-4. Everything else is unclassified: audited, denied in terminal states, state-unrestricted otherwise.
+4. Everything else is unclassified: audited, denied outside the execution states, and denied in terminal states.
 
-Mutating tools are allowed only in `PLAN`, `PLAN_SCORED`, `EXECUTE`, `EXECUTE_SCORED`, `REVIEW`, `REVIEW_SCORED`, and denied in `INIT`, `BLOCKED` and the terminal state. Host write tools (`edit`, `write`, `patch`) are not state-gated outside terminal states.
+Every task follows the full state machine; task size and task-class labels do
+not bypass phases. Host write tools (`edit`, `write`, `patch`), unclassified
+non-read tools, and recognized shell mutations are allowed only in
+`enforcement.flow_compliance.write_allowed_states` (currently `EXECUTE`).
+Shell detection covers writer commands, in-place writer flags, output
+redirections, interpreter invocations, and configured mutating tokens.
+Classified MCP mutations follow the separate
+`enforcement.retrieval_and_kg_policy.mutating_allowed_states` allowlist so
+workflow persistence remains available. Read-only inspection remains available
+in planning and review. A denied operation must be retried only after the
+required transition, never through an alternate tool or shell form.
 
 `COMPLETE` is terminal: only read-classified tools flow through. Sanctioned post-completion writes use dedicated lanes (section 6).
 

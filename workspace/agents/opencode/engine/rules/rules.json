@@ -1,6 +1,6 @@
 {
   "$comment": "Model IDs are canonically defined in engine/models.json; this file mirrors them. Enforced by scripts/check-model-config-drift.sh.",
-  "version": "0.8.0",
+  "version": "0.8.2",
   "description": "State machine transitions, scoring thresholds, and validation gates for the Workflow State Engine.",
   "state_machine": {
     "version": "0.8.0",
@@ -288,15 +288,17 @@
       "description": "Host-minted, one-target confirmation lane for structural policy files."
     },
     "flow_compliance": {
-      "version": "0.8.1",
+      "version": "0.8.2",
       "enabled": true,
+      "require_full_flow": true,
+      "write_allowed_states": ["EXECUTE"],
       "delivery_gate": "pre_shell",
       "preflights": ["pre_shell", "pre_tool_action", "pre_delegation", "pre_transition", "pre_maintenance"],
       "required_receipts": ["session_bootstrap", "memory_bootstrap"],
       "policy_integrity": true,
       "require_guard_heartbeat": false,
       "terminal_states": ["COMPLETE"],
-      "description": "Every mutating or delivery path must pass state, receipt, policy-integrity, and terminal-state preflights."
+      "description": "Every task follows the full state machine. Host file writes and recognized shell mutations are allowed only in EXECUTE; classified MCP mutations follow their explicit state allowlist; every mutating or delivery path passes state, receipt, policy-integrity, and terminal-state preflights."
     },
     "continuation_states": ["COMPLETE"],
     "continuation_edge": "COMPLETE->INIT",

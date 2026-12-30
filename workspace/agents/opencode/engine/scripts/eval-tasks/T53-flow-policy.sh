@@ -22,6 +22,9 @@ ck "tool calls receipt gate" "$(grep -qF 'receipt_gate "everything else"' "$CTRL
 ck "transition calls policy integrity" "$(grep -qF 'policy_integrity' "$CTRL" && echo yes || echo no)" "yes"
 ck "shell terminal gate" "$(grep -qF 'TERMINAL_STATES' "$CTRL" && echo yes || echo no)" "yes"
 ck "shell mutating state gate" "$(grep -qF 'MUTATING_STATES' "$CTRL" && echo yes || echo no)" "yes"
+ck "full workflow required" "$(jq -r '.enforcement.flow_compliance.require_full_flow' "$RULES")" "true"
+ck "host writes limited to EXECUTE" "$(jq -r '.enforcement.flow_compliance.write_allowed_states | join(" ")' "$RULES")" "EXECUTE"
+ck "MCP mutation states explicit" "$(jq -r '.enforcement.retrieval_and_kg_policy.mutating_allowed_states | length > 0' "$RULES")" "true"
 
 echo "T53 flow policy: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]
