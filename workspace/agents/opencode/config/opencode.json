@@ -174,8 +174,8 @@
       "name": "kanari",
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": {
-        "baseURL": "{env:DEEPSEEK_BASE_URL}",
-        "apiKey": "{env:DEEPSEEK_API_KEY}"
+        "baseURL": "{env:KENARI_BASE_URL}",
+        "apiKey": "{env:KENARI_API_KEY}"
       },
       "models": {
         "deepseek-v4.1-flash-1214": {
