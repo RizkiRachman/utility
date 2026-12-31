@@ -37,6 +37,9 @@ services: # standalone dev compose: healthcheck and scheduler/maintenance parity
       SUMOPOD_BASE_URL: ${SUMOPOD_BASE_URL:-REPLACE_ME}
       SUMOPOD_BASE_MODEL: ${SUMOPOD_BASE_MODEL:-REPLACE_ME}
       SUMOPOD_BASE_MODEL_NAME: ${SUMOPOD_BASE_MODEL_NAME:-REPLACE_ME}
+      KENARI_API_KEY: ${KENARI_API_KEY:{env:KENARI_API_KEY}}
+      KENARI_BASE_URL: ${KENARI_BASE_URL:{env:KENARI_API_KEY}}
+      KENARI_BASE_MODEL: ${KENARI_BASE_MODEL:deepseek-v4.1-flash-1214}
       CONTEXT7_API_KEY: ${CONTEXT7_API_KEY:-REPLACE_ME}
       # Optional: keyless developer search works without it; alexandria + firecrawl-cli skills need it
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
