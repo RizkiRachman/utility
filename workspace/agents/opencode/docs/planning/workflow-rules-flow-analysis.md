@@ -1,7 +1,7 @@
 # Workflow Rules-Flow Analysis
 
 **Scope:** `workspace/agents/opencode/engine/` · Date: 2026-12-31
-Companion: [refactor-plan.md](./refactor-plan.md) · [model-tier-assignments.md](./model-tier-assignments.md)
+Companion: [refactor-plan.md](./refactor-plan.md) · [model-tier-assignments.md](./model-tier-assignments.md) · [flexible-workflow-policy.md](./flexible-workflow-policy.md)
 
 ## Current Architecture
 

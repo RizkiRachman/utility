@@ -1,6 +1,6 @@
 # Workflow Refactor Plan
 
-**Goal:** cut mid-process failure rate and structural overhead. Every change ships in shadow/warn mode before enforcing. Baseline: [workflow-rules-flow-analysis.md](./workflow-rules-flow-analysis.md).
+**Goal:** cut mid-process failure rate and structural overhead. Every change ships in shadow/warn mode before enforcing. Baseline: [workflow-rules-flow-analysis.md](./workflow-rules-flow-analysis.md); policy disposition: [flexible-workflow-policy.md](./flexible-workflow-policy.md); model tiers: [model-tier-assignments.md](./model-tier-assignments.md).
 
 ## Target Flow (5 states, scoring as gate predicate)
 
