@@ -41,3 +41,5 @@ Judge and reviewer share one model → strict 3-way separation (judge ≠ review
 `.phase_assignment.judge.model` mirrors `kanari/deepseek-v4.1-flash-1214`;
 
 **Sync rule:** `check-model-config-drift.sh` enforces `opencode.json` ↔ `rules.json` agreement. Any agent/model change updates BOTH files in one commit.
+
+**Provider settings (landed in #224):** `opencode.json` declares `kanari` with `baseURL: "{env:KENARI_BASE_URL}"` and `apiKey` from the VEIL placeholder scheme; `.env.template` / `docker-compose.example.yaml` carry the matching `KENARI_API_KEY` / `KENARI_BASE_URL` / `KENARI_BASE_MODEL` vars.

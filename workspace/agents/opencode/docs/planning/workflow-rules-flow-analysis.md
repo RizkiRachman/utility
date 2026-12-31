@@ -24,7 +24,7 @@ Preflight events: `pre_shell`, `pre_tool_action`, `pre_delegation`, `pre_transit
 | 4 | `pre_completion` checklist | Missing items found at the end | High |
 | 5 | Cross-model disagreement | Auto-BLOCKED + council | Medium |
 | 6 | ctx_impact HIGH | Mid-EXECUTE pause | Medium |
-| 7 | Shell pattern false positives | Retry; engine gate scripts absent from shell allowlist | Low |
+| 7 | Shell pattern false positives | Retry; engine gate scripts absent from shell allowlist | Low (allowlist entries landed in #224) |
 | 8 | loop-guard identical hash | Retry trap | Low |
 | 9 | BLOCKED 24h TTL advisory-only | Silent breach | Low |
 | 10 | 3 checkpoint states | Structural overhead | Medium |
@@ -36,7 +36,7 @@ Preflight events: `pre_shell`, `pre_tool_action`, `pre_delegation`, `pre_transit
 | Gate stacking | ~8 checks × 6 events; any single failure kills the run mid-flight |
 | Late evidence discovery | Exit requirements enforced at use-time, never declared at entry; `transition.sh` evidence requires `kind:value` format (default kinds `file,phase,ledger,manual`) — undocumented at the point of call |
 | State over-granularity | `*_SCORED` = score, then immediately transition onward |
-| Bootstrap ordering traps | `record-evidence.sh` resolves contract via `<project_root>/session/contract.json` regardless of `WORKFLOW_SESSION_DIR`; missing from shell allowlist by default; `WORKFLOW_SESSION_DIR` not honored |
+| Bootstrap ordering traps | `record-evidence.sh` resolves contract via `<project_root>/session/contract.json` regardless of `WORKFLOW_SESSION_DIR`; missing from shell allowlist by default (allowlist entries landed in #224); `WORKFLOW_SESSION_DIR` not honored (still open) |
 | Envelope loss | Session folder deletion leaves audit chain unstampable; every write denied including repair |
 | Retry loops | Denial without recovery path → variations → loop-guard → BLOCKED |
 

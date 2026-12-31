@@ -25,10 +25,10 @@ flowchart TD
 
 ### R7. Single-script bootstrap + operational fixes (FIRST — observed root cause)
 One script performs identity → isolation → contract scaffold → receipts in the correct order, stamping all receipts internally. Sub-fixes, all observed live:
-- `record-evidence.sh` must honor `WORKFLOW_SESSION_DIR` or the standard per-session envelope chain (currently resolves `<project_root>/session/contract.json`, i.e. `/opt/session/` inside the container)
-- All engine gate scripts (`record-evidence.sh`, `transition.sh`, …) must be in the **baked** `lean-ctx-config.toml` allowlist — agents cannot self-grant
-- Envelope deletion must be recoverable: the controller should fail-with-message naming the bootstrap script when the scaffold is missing (currently: `unable to stamp governance.rules_sha256` — opaque, denies even the repair path)
-- Interim mitigation already applied: `flow_compliance.write_allowed_states: ["PLAN","EXECUTE","REVIEW"]` (revert to `["EXECUTE"]` after R7) and `policy_integrity: false` until the manifest-stamp catch-22 is fixed
+- `record-evidence.sh` must honor `WORKFLOW_SESSION_DIR` or the standard per-session envelope chain (currently resolves `<project_root>/session/contract.json`, i.e. `/opt/session/` inside the container) — **still open**
+- All engine gate scripts (`record-evidence.sh`, `transition.sh`, …) must be in the **baked** `lean-ctx-config.toml` allowlist — agents cannot self-grant — **landed in #224** (record-evidence, unblock-session, continue-session, judge-coverage added)
+- Envelope deletion must be recoverable: the controller should fail-with-message naming the bootstrap script when the scaffold is missing (currently: `unable to stamp governance.rules_sha256` — opaque, denies even the repair path) — **still open**
+- Interim mitigation **landed in #224** (`rules.json flow_compliance 0.8.3`): `write_allowed_states: ["PLAN","EXECUTE","REVIEW"]` (revert to `["EXECUTE"]` after R7) and `policy_integrity: false` until the manifest-stamp catch-22 is fixed; the `interim_unblock` block records the revert condition (`R1+R7`)
 
 ### R1. Collapse checkpoint states into transition gates
 Delete `PLAN_SCORED`, `EXECUTE_SCORED`, `REVIEW_SCORED`; scoring becomes a predicate on the surviving edges: `PLAN →(score≥70 + ledger:PASS)→ EXECUTE`, etc. Update `rules.json §state_machine.transitions`; reuse `phase_evidence` on surviving edges. Fixes #10; halves transitions per cycle; removes the docs-only-work-needs-scored-ledger dead end observed live.
