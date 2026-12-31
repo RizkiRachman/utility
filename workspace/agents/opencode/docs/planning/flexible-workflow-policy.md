@@ -45,6 +45,9 @@ Companion: [workflow-rules-flow-analysis.md](./workflow-rules-flow-analysis.md) 
 | `retrieval_and_kg_policy.mutating_allowed_states` | Hard deny mutating MCP tools outside states | Soft: warn + phase gate on the tool lane |
 | `runtime_validation` hardening levels (soft 50 / medium 70 / hard 85) | `default_hardening: medium`, `block` on timeout | Map task class → hardening level (`docs` → soft, `standard` → medium, `security-critical` → hard) |
 | `runtime_timeout` (`block_on_violation`) | Block on scoring/delegation timeout | Warn + retry; block on repeat |
+| `agent_watchdog` (delegation timeout, parallel deadlock → serial, health check) | Detection + resolution | Keep; report as warning |
+| `memory_policy.write_gate` (`knowledge-gate.sh` required fields) | Hard gate on knowledge writes | Keep (evidence quality); denial returns the missing fields |
+| `resilience` (`mcp_retry`, `circuit_breaker`, health `on_failure: log_and_proceed`) | Retries + circuit breaker | Keep |
 | `cross_model_review` rule + `disagreement_policy` | Conflicting verdicts → `BLOCKED` + council | Keep the rule; disagreement → council advisory for standard tasks, `BLOCKED` only for security-critical |
 | `cross_model_review.degraded_mode` | Cap verdict at RETRY | Keep |
 | `continuation_states` / `continuation_edge` (`COMPLETE->INIT`) | Hard terminal guard | Keep |
@@ -56,7 +59,6 @@ Companion: [workflow-rules-flow-analysis.md](./workflow-rules-flow-analysis.md) 
 | `scoring.thresholds` (70 / 50 / 3 attempts) | Hard verdicts | Keep on the phase edge (R1); attempt cap returns guidance payload |
 | `scoring.tier1_floor` (70) + `tier1_only` | Tier1-only rows capped below PASS | Formalize the documented `tier1_only` human-override waiver (capped at 75, `coverage_pct=0` reported) (R5) |
 | `rollout.default_mode` (`shadow`) | Mode label only, never disables denial | Unchanged |
-| `resilience` (MCP retry, circuit breaker, health endpoint) | `log_and_proceed` | Keep |
 
 ## Task Classes
 
