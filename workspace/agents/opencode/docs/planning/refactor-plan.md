@@ -51,6 +51,31 @@ Persist deltas at phase exit, not only full snapshots; resume never redoes compl
 ### R8. One channel per rule
 Remove advisory text duplicating enforced behavior; each rule is instruction-only or gate-enforced, never both. **Size:** small · **Risk:** low.
 
+## Change Dependency Graph (implementation order)
+
+```mermaid
+flowchart LR
+    R7[R7 · single-script bootstrap<br/>+ record-evidence resolution<br/>+ recovery message] --> R4[R4 · recoverable denials<br/>missing · fix_command · recoverable]
+    R7 --> R1[R1 · collapse *_SCORED<br/>into transition predicates]
+    R1 --> R2[R2 · exit_requires at phase entry]
+    R1 --> R3[R3 · batch gates by phase]
+    R2 --> R4
+    R2 --> R5[R5 · targeted fix via missing_items<br/>+ tier1_only waiver]
+    R4 --> R5
+    R1 --> R6[R6 · idempotent phase-exit steps]
+    R4 --> R6
+    R7 --> R8[R8 · one channel per rule]
+    R3 --> R8
+    R5 --> DONE([5-state target flow])
+
+    subgraph landed[Landed in #224]
+      L1[write_allowed_states widened]
+      L2[policy_integrity false]
+      L3[allowlist entries for gate scripts]
+    end
+    L3 -.-> R7
+```
+
 ## Migration / Validation
 
 1. Implement in shadow/warn mode; compare deny/allow decisions against current controller logs (`workflow-audit.jsonl`).
