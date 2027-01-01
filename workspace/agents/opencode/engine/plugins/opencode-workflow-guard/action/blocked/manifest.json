@@ -1,0 +1,6 @@
+{
+  "state": "BLOCKED",
+  "allowWrite": false,
+  "exit": { "to": "INIT", "requireOverride": true },
+  "checks": []
+}

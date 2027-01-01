@@ -34,6 +34,9 @@ jobs:
             workspace/agents/opencode/engine/rules/rules.json \
             workspace/agents/opencode/engine/rules/rules.schema.json \
             workspace/agents/opencode/engine/opencode.json.template \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules.json \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/state.template.json \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/action/*/manifest.json \
             workspace/agents/opencode/config/opencode.json
           do
             echo "Parsing $f"
@@ -50,6 +53,11 @@ jobs:
                     workspace/agents/opencode/apt-install.sh \
                     workspace/agents/opencode/test-apt-offline.sh \
                     workspace/agents/opencode/engine/scripts/check-docker-context.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/wf \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/src/*/*.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/action/*/checks/*.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/action/common/*.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/test/*.sh \
                     workspace/certs/*.sh; do
             bash -n "$f"
           done
@@ -144,6 +152,10 @@ jobs:
       - name: Plugin registration (blocking)
         working-directory: workspace/agents/opencode
         run: bash engine/scripts/eval-tasks/T14-plugin-registration.sh
+
+      - name: Workflow guard engine tests (blocking)
+        working-directory: workspace/agents/opencode
+        run: bash engine/plugins/opencode-workflow-guard/test/run-tests.sh
 
       - name: Deployed config registration (blocking)
         working-directory: workspace/agents/opencode

@@ -1,0 +1,30 @@
+{
+  "version": "1.0",
+  "description": "workflow-guard engine rules: the six states, the legal edges, and what is protected.",
+  "threshold": 70,
+  "states": ["INIT", "PLAN", "EXECUTE", "REVIEW", "COMPLETE", "BLOCKED"],
+  "transitions": [
+    { "from": "INIT", "to": "PLAN", "requireScore": true },
+    { "from": "PLAN", "to": "EXECUTE", "requireScore": true },
+    { "from": "EXECUTE", "to": "REVIEW", "requireScore": true },
+    { "from": "REVIEW", "to": "COMPLETE", "requireScore": true },
+    { "from": "*", "to": "BLOCKED", "except": ["COMPLETE"] },
+    { "from": "BLOCKED", "to": "INIT", "requireOverride": true }
+  ],
+  "writeStates": ["EXECUTE"],
+  "protectedPaths": [
+    "state.json",
+    "audit.jsonl",
+    "rules.json",
+    "session/",
+    "plugins/opencode-workflow-guard/",
+    ".env",
+    ".env.*",
+    "docs/adr/",
+    "memos/"
+  ],
+  "tools": {
+    "write": ["edit", "write", "patch", "create", "delete"],
+    "shell": ["shell", "bash", "exec"]
+  }
+}

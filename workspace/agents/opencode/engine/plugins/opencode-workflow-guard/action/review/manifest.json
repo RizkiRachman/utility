@@ -1,0 +1,6 @@
+{
+  "state": "REVIEW",
+  "allowWrite": false,
+  "exit": { "to": "COMPLETE", "requireScore": true },
+  "checks": ["reviewVerdict.sh"]
+}
