@@ -4,7 +4,7 @@ Fixed, deterministic evaluation tasks for the workflow-state engine (R2-15): eac
 
 <p>
   <img alt="tasks: 57" src="https://img.shields.io/badge/tasks-57-0969DA">
-  <img alt="groups: 9 needs" src="https://img.shields.io/badge/groups-9%20needs-2d3142">
+  <img alt="groups: 7 needs" src="https://img.shields.io/badge/groups-7%20needs-2d3142">
   <img alt="mode: read-only" src="https://img.shields.io/badge/mode-read--only-1F883D">
 </p>
 
@@ -21,6 +21,7 @@ Run the full set before a release and read the results next to the month-over-mo
 7. [Scoring, telemetry, and evidence](#scoring-telemetry-and-evidence)
 8. [Platform and install](#platform-and-install)
 9. [Documentation and cross-references](#documentation-and-cross-references)
+10. [FAQ](#faq)
 
 ## Quick Start
 

@@ -31,7 +31,7 @@ Each skill is compatible with these agents depending on the target:
 
 | Agent | File Location |
 |-------|---------------|
-| OpenCode | `~/.config/opencode/skills/<name>/SKILL.md` (symlinked to `/opt/engine/skills/`) |
+| OpenCode | `~/.config/opencode/skills/<name>/SKILL.md` (copied from `/opt/engine/skills/` at container build) |
 | Claude Code | Project root `CLAUDE.md` or `instructions/<name>.md` |
 | Cursor | `.cursor/rules/<name>.mdc` |
 | Windsurf | `.windsurf/rules/<name>.md` |

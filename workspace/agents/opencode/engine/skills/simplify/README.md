@@ -28,5 +28,5 @@ packaged per the engine's skill conventions (`doc/skill-conventions.md`).
 
 ## Installation
 
-Bundled with the engine: this directory ships under `/opt/engine/skills/simplify/` and is symlinked into `~/.config/opencode/skills/` at container build. No separate installer step; rebuild the image to pick up changes.
+Bundled with the engine: this directory ships under `/opt/engine/skills/simplify/` and is copied into `~/.config/opencode/skills/` at container build. No separate installer step; rebuild the image to pick up changes.
 

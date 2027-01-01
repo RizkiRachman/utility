@@ -30,7 +30,7 @@ Single source of truth for all AI agents. Reference skills and usage guides for 
 | Concept | Description |
 |---------|-------------|
 | **Shared JSON Envelope** | `session/contract.json` - single source of truth for state, decisions, outputs, scoring |
-| **State Machine** | 8 forward-flow states + BLOCKED escalation; agents transition through the workflow via the envelope |
+| **State Machine** | 5 forward-flow states (`INIT -> PLAN -> EXECUTE -> REVIEW -> COMPLETE`) plus `BLOCKED` escalation; agents transition through the workflow via the envelope |
 | **Scoring Pipeline** | Three-tier scoring after every delegation (rule checks → LLM-as-judge → combined verdict) |
 | **Agent Delegation** | Orchestrator delegates to specialized scrum-team agents (product-manager, system-analyst, developer, devops-engineer, quality-analyst, security-engineer, scrum-master, …) |
 | **Cross-Model Review** | Reviewers run on a different model than executors; conflicting verdicts → BLOCKED, arbitrated by `council` |
@@ -629,7 +629,7 @@ Known platform gap: subagent spawn does not fall back automatically on provider 
 
 ## 7. Skills Reference
 
-All skills at `/opt/engine/skills/` (symlinked into the OpenCode config dir). Use `/skill <name>` for deep dives. Each skill directory contains a `SKILL.md` with full guidance.
+All skills at `/opt/engine/skills/` (copied into the OpenCode config dir at build). Use `/skill <name>` for deep dives. Each skill directory contains a `SKILL.md` with full guidance.
 
 | Skill | When to Load |
 |-------|-------------|

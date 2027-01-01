@@ -103,7 +103,7 @@ lean-ctx ctx_shell /opt/engine/scripts/snapshot-contract.sh   # seed/refresh ses
 
 ## Getting Started
 
-The engine ships **inside the container image**: the Dockerfile copies `engine/` to `/opt/engine/` and symlinks it into OpenCode's config directory (`~/.config/opencode/{agent.md,agents,skills,commands,usage,doc}` → `/opt/engine/*`). The contract and rules assets live with the workflow-guard plugin, which resolves them from its own directory.
+The engine ships **inside the container image**: the Dockerfile copies `engine/` to `/opt/engine/` and exposes it in OpenCode's config directory (`~/.config/opencode/{agent.md,agents,commands,usage,doc}` are symlinks to `/opt/engine/*`; `~/.config/opencode/skills/` is a copy so runtime skill refreshes cannot mutate shipped docs). The contract and rules assets live with the workflow-guard plugin, which resolves them from its own directory.
 
 ### Prerequisites
 

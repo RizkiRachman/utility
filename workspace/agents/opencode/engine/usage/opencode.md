@@ -385,7 +385,7 @@ Skills are reusable instruction files loaded on-demand via the `skill` tool.
 | Global | `~/.config/opencode/skills/<name>/SKILL.md` |
 | Claude compat | `.claude/skills/<name>/SKILL.md` or `~/.claude/skills/<name>/SKILL.md` |
 
-This project ships its skills at `/opt/engine/skills/` (symlinked into `~/.config/opencode/skills`).
+This project ships its skills at `/opt/engine/skills/` (copied into `~/.config/opencode/skills` at container build; the editor copy is refreshed from the image).
 
 ### 7.2 SKILL.md Format
 

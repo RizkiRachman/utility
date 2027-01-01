@@ -23,7 +23,7 @@
 | Concept | Description |
 |---------|-------------|
 | **Shared JSON Envelope** | `session/contract.json` -- per-session single source of truth for state, decisions, scoring, and outputs across all agents |
-| **State Machine** | 8 states: `INIT -> PLAN -> EXECUTE -> REVIEW -> COMPLETE` (+ `BLOCKED` escalation) |
+| **State Machine** | 5 forward-flow states: `INIT -> PLAN -> EXECUTE -> REVIEW -> COMPLETE` (+ `BLOCKED` escalation) |
 | **Scoring Pipeline** | Three-tier: Rule-based checks (Tier 1) -> LLM-as-Judge (Tier 2) -> Combined Verdict of PASS / RETRY / BLOCKED (Tier 3) |
 | **Scoring Thresholds** | PASS at or above the configured pass threshold, RETRY between escalation and pass thresholds (max 3 attempts), BLOCKED below the escalation threshold; effective values resolve per service type via `scripts/lib/score-threshold.sh` |
 | **17 Agent Types (scrum team)** | Orchestrator/lead (orchestrator), product (product-manager), process (scrum-master), planners (system-analyst, software-architect), implementers (developer, devops-engineer, fixer, design-orchestrator), reviewers (quality-analyst, security-engineer, learner), support (explorer, librarian, council, observer), bootstrap entrypoint (build) |
