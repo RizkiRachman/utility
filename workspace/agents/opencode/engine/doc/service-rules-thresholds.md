@@ -1,6 +1,6 @@
 # Service Type Rules Thresholds
 
-> **Canonical source: `plugins/opencode-workflow-guard/rules/rules.json` §`service_type_rules`.** The values below mirror rules.json; if they ever disagree, rules.json wins.
+> **Canonical source: `wf_rules_file` §`service_type_rules`.** The values below mirror rules.json; if they ever disagree, rules.json wins.
 
 ## Threshold Matrix
 

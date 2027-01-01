@@ -23,12 +23,12 @@ INIT → PLAN → EXECUTE → REVIEW → COMPLETE
 | REVIEW → COMPLETE | Score ≥ 70 | All gates passed, ship ready |
 | Any → BLOCKED | Score < 50 or attempt ≥ 3 | Escalated to user |
 
-Source of truth: `plugins/opencode-workflow-guard/rules/rules.json` §state_machine.transitions.
+Source of truth: `wf_rules_file` §state_machine.transitions.
 
 
 ## A2. Contract Envelope Structure
 
-The envelope is stored in lean-ctx knowledge under task-namespaced keys `orchestration-contract:<task_id>`. File: `plugins/opencode-workflow-guard/contract/contract.template.json`. Full schema at `plugins/opencode-workflow-guard/contract/contract.schema.json`.
+The envelope is stored in lean-ctx knowledge under task-namespaced keys `orchestration-contract:<task_id>`. File: `wf_contract_template`. Full schema at `wf_contract_schema`.
 
 ```json
 {

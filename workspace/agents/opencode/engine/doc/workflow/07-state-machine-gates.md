@@ -2,7 +2,7 @@
 
 # State Machine and Gate Reference
 
-> Source: `/opt/engine/plugins/opencode-workflow-guard/rules/rules.json` v0.8.0.
+> Source: `wf_rules_file` v0.8.0.
 
 ## 1. States
 
