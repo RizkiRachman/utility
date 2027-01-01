@@ -2,7 +2,7 @@
 
 # State Machine and Gate Reference
 
-> Source: `wf_rules_file` v0.8.0.
+> Source: `wf_rules_file` v0.8.2.
 
 ## 1. States
 

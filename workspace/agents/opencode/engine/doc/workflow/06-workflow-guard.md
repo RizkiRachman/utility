@@ -2,7 +2,7 @@
 
 # Workflow Guard Reference
 
-> Source: `rules.json` v0.8.2, `scripts/lib/guard-matcher.sh`, `scripts/workflow-controller.sh`, `plugins/opencode-workflow-guard/guard.js`.
+> Source: `rules.json` v0.8.2, `scripts/lib/guard-matcher.sh`, `scripts/workflow-controller.sh`, `plugins/opencode-workflow-guard/guard.js`. Rules and contract assets are plugin-owned and resolved through the accessors in `scripts/lib/plugin-assets.sh` (`wf_rules_file`, `wf_contract_template`, `wf_contract_schema`).
 
 The workflow guard is the hard enforcement layer between an agent tool call and the tool itself. It audits every shell command, delegation, tool action and state transition. `pre_*` operations can deny; `post_*` operations only append audit records. Every deny carries a machine-readable reason code (`WF_*`).
 
@@ -177,3 +177,19 @@ healthy envelope.
 
 `BLOCKED` is different: it is a valid state requiring user intervention, not
 automatic recovery. Its denial says so explicitly and carries no recovery hint.
+
+## 14. Plugin-owned guard engine (`wf`)
+
+The workflow-guard plugin ships a small bash engine beside the JavaScript guard,
+so the guard can be tested and A/B-switched without touching the controller.
+`wf` answers `check`, `transition`, `score`, `status`, and `init`; each call
+prints one JSON line, and `check` / `transition` print a `GuardDecision`
+(`allow`, `code`, `message`, `fix`) and exit 1 on a deny. Deny codes are
+`WRONG_STATE`, `PROTECTED`, `NOT_READY`, `BAD_ARG`.
+
+Set `WORKFLOW_ENGINE=wf` to route the OpenCode before-tool hook to `wf check`;
+anything else keeps the legacy `guard.js` path. `WORKFLOW_MODE` (`enforce`,
+`shadow`, `off`) and `WORKFLOW_AUDIT` (`all`, `deny`, `off`) control the engine
+behavior and its log. The engine reads and writes `state.json` plus a single
+`audit.jsonl` in `WF_STATE_DIR` (default `./session`). See the plugin README for
+the command and configuration tables.

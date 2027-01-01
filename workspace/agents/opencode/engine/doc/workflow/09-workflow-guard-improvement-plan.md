@@ -2,7 +2,7 @@
 
 # Workflow Guard: Findings and Improvement Plan
 
-> Basis: `rules.json` v0.8.0, `plugins/opencode-workflow-guard/guard.js` (as described in the reference docs), `scripts/workflow-controller.sh`, plus the State Machine, Enforcement Policy and Guard reference documents.
+> Basis: `rules.json` v0.8.2, `plugins/opencode-workflow-guard/guard.js` (as described in the reference docs), `scripts/workflow-controller.sh`, plus the State Machine, Enforcement Policy and Guard reference documents.
 >
 > Goals: make the workflow **consistent, effective, efficient, persistent, predictable**.
 >
