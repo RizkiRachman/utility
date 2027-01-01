@@ -222,7 +222,7 @@ Before accepting any sub-agent's output, verify:
 This skill operates within the orchestrator's state machine (`orchestrator`):
 
 ```text
-PLAN_SCORED ──→ EXECUTE ──→ [delegate phase] ──→ GATHER ──→ EXECUTE_SCORED
+PLAN ──→ EXECUTE ──→ [delegate phase] ──→ GATHER ──→ EXECUTE
                      │                              │
                      ▼                              ▼
                Split into units              Reconcile outputs
@@ -240,7 +240,7 @@ The orchestrator must update the orchestration contract after each delegation ro
 | Sub-agent launched | `metrics.agents_used[]` += agent name |
 | Sub-agent completed | `outputs.agent_reports[]` += agent's summary |
 | Reconciliation done | `outputs.code_changes[]` = merged results |
-| All quality gates pass | `state` → `EXECUTE_SCORED` |
+| All quality gates pass | `state` → `EXECUTE` |
 
 ### Agent State Contract
 

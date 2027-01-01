@@ -128,11 +128,11 @@ The controller is the single decision point. The guard hook forwards agent tool 
 |---|---|---|
 | `INIT` | Envelope scaffolded, nothing planned yet | product-manager |
 | `PLAN` | Requirements and implementation plan being produced | system-analyst |
-| `PLAN_SCORED` | Legacy checkpoint after plan scoring (deprecated edge) | orchestrator |
+| `PLAN` | Legacy checkpoint after plan scoring (deprecated edge) | orchestrator |
 | `EXECUTE` | Implementation in progress; the only state where file writes are allowed | developer |
-| `EXECUTE_SCORED` | Legacy checkpoint after implementation scoring (deprecated edge) | orchestrator |
+| `EXECUTE` | Legacy checkpoint after implementation scoring (deprecated edge) | orchestrator |
 | `REVIEW` | Independent quality and security review | quality-analyst |
-| `REVIEW_SCORED` | Legacy checkpoint after review scoring (deprecated edge) | orchestrator |
+| `REVIEW` | Legacy checkpoint after review scoring (deprecated edge) | orchestrator |
 | `COMPLETE` | Terminal state; all gates passed, knowledge persisted | learner |
 | `BLOCKED` | Escalated to the user; no forward movement until override | scrum-master |
 
@@ -140,7 +140,7 @@ The controller is the single decision point. The guard hook forwards agent tool 
 
 ### 4.2 Transitions
 
-The canonical flow is three scored edges plus the bootstrap edge. Scoring is a gate predicate on the edge, not a separate checkpoint state; the legacy `*_SCORED` edges remain in place as `deprecated` compatibility routes and accept the same score gate.
+The canonical flow is three scored edges plus the bootstrap edge. Scoring is a gate predicate on the edge, not a separate checkpoint state; a RETRY verdict leaves the envelope in the scored phase and re-scores it.
 
 | Edge | Score gate | Evidence kind | Additional requirement |
 |---|---|---|---|
@@ -148,18 +148,11 @@ The canonical flow is three scored edges plus the bootstrap edge. Scoring is a g
 | `PLAN -> EXECUTE` | at least threshold | `ledger` | latest PLAN ledger row is PASS |
 | `EXECUTE -> REVIEW` | at least threshold | `ledger` | latest EXECUTE ledger row is PASS |
 | `REVIEW -> COMPLETE` | at least threshold | `ledger` | REVIEW row judge-backed, completion evidence intact |
-| `PLAN -> PLAN_SCORED` | none | default | deprecated compatibility edge |
-| `PLAN_SCORED -> EXECUTE` | at least threshold | `ledger` | deprecated compatibility edge |
-| `EXECUTE -> EXECUTE_SCORED` | none | default | deprecated compatibility edge |
-| `EXECUTE_SCORED -> REVIEW` | at least threshold | `ledger` | deprecated compatibility edge |
-| `REVIEW -> REVIEW_SCORED` | none | default | deprecated compatibility edge |
-| `REVIEW_SCORED -> COMPLETE` | at least threshold | `ledger` | deprecated compatibility edge |
-| `<phase>_SCORED -> <phase>` | none | default | RETRY path, bounded by retry limits |
 | any state except `COMPLETE` -> `BLOCKED` | score below escalation threshold or retries exhausted | default | user intervention required |
 | `BLOCKED -> INIT` / `PLAN` / `EXECUTE` / `REVIEW` | none | `manual` | `governance.user_override=true`, host wrapper only |
 | `COMPLETE -> INIT` | none | `manual` | audited continuation through `scripts/continue-session.sh` |
 
-The effective numeric thresholds resolve per service type at validation time (contract-declared service rule, then `scoring.thresholds` in `rules/rules.json`, then the 70/50 fallbacks). Both the direct edge and the deprecated `*_SCORED` edge carry the same `require_score` in a coherent rules file; when a harness tunes only one, the legacy edge wins (`phase_score_threshold` in `scripts/workflow-controller.sh`).
+The effective numeric thresholds resolve per service type at validation time (contract-declared service rule, then `scoring.thresholds` in `rules/rules.json`, then the 70/50 fallbacks). Each scored edge carries its own `require_score`, resolved by `phase_score_threshold` in `scripts/workflow-controller.sh`.
 
 ### 4.3 Evidence IDs
 
@@ -699,15 +692,15 @@ A BLOCKED exit is legal only with `manual` evidence and `governance.user_overrid
 | orchestrator | all states | drives the state machine, delegates, scores, persists |
 | design-orchestrator | all states | UI/UX lane enforcing the four-layer design pipeline |
 | product-manager | INIT, PLAN | requirements and acceptance criteria |
-| system-analyst | INIT, PLAN, PLAN_SCORED | impact analysis, specs, implementation plans |
-| software-architect | INIT, PLAN, PLAN_SCORED, REVIEW | architecture trade-offs, independent design review |
-| developer | EXECUTE, EXECUTE_SCORED | implements the plan, writes tests alongside |
-| devops-engineer | EXECUTE, EXECUTE_SCORED, REVIEW | CI, containerization, deploy, migrations, observability |
+| system-analyst | INIT, PLAN | impact analysis, specs, implementation plans |
+| software-architect | INIT, PLAN, REVIEW | architecture trade-offs, independent design review |
+| developer | EXECUTE | implements the plan, writes tests alongside |
+| devops-engineer | EXECUTE, REVIEW | CI, containerization, deploy, migrations, observability |
 | fixer | EXECUTE | bounded scoped fixes |
-| quality-analyst | REVIEW, REVIEW_SCORED | five-axis quality review (reviewer model) |
-| security-engineer | REVIEW, REVIEW_SCORED | threat model, secrets, trust boundaries (reviewer model) |
+| quality-analyst | REVIEW | five-axis quality review (reviewer model) |
+| security-engineer | REVIEW | threat model, secrets, trust boundaries (reviewer model) |
 | scrum-master | all states, BLOCKED | process owner, gates, DoD, unblocking |
-| learner | REVIEW_SCORED, COMPLETE | post-execution retro, lessons, knowledge updates |
+| learner | REVIEW, COMPLETE | post-execution retro, lessons, knowledge updates |
 | explorer | all states | fast codebase search and unknowns discovery |
 | librarian | all states | external library documentation research |
 | council | all states | multi-model consensus and cross-model arbitration |

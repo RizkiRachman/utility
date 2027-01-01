@@ -73,9 +73,9 @@ ARCH=$(jq -r '.outputs.architecture // ""' "$CONTRACT_FILE" | head -c 500)
 SCOPE_INCLUDED=$(jq -r '.scope.included[] // empty' "$CONTRACT_FILE" 2>/dev/null || true)
 CODE_CHANGES=$(jq -r '.outputs.code_changes // [] | length' "$CONTRACT_FILE")
 
-state_rank=$(echo "$STATE" | awk '{for(i=0;i<10;i++){if($1=="INIT"){print 0;next} if($1=="PLAN"){print 1;next} if($1=="PLAN_SCORED"){print 2;next} if($1=="EXECUTE"){print 4;next} if($1=="EXECUTE_SCORED"){print 5;next} if($1=="REVIEW"){print 6;next} if($1=="REVIEW_SCORED"){print 7;next} if($1=="COMPLETE"){print 8;next} if($1=="BLOCKED"){print 9;next} next}{print 0}}')
-if [[ "$state_rank" -lt 5 ]]; then
-    log_info "State '$STATE' - architecture drift check deferred until EXECUTE_SCORED+"
+state_rank=$(echo "$STATE" | awk '{for(i=0;i<10;i++){if($1=="INIT"){print 0;next} if($1=="PLAN"){print 1;next} if($1=="EXECUTE"){print 2;next} if($1=="REVIEW"){print 3;next} if($1=="COMPLETE"){print 4;next} if($1=="BLOCKED"){print 5;next} next}{print 0}}')
+if [[ "$state_rank" -lt 3 ]]; then
+    log_info "State '$STATE' - architecture drift check deferred until REVIEW+"
     exit 0
 fi
 
@@ -94,7 +94,7 @@ else
     log_pass "Architecture spec present (${#ARCH} chars)"
 fi
 
-# Check 2: Code changes exist for EXECUTE_SCORED+
+# Check 2: Code changes exist for REVIEW+
 log_info "Checking code changes alignment..."
 if [[ "$CODE_CHANGES" -eq 0 && "$state_rank" -ge 5 ]]; then
     log_fail "outputs.code_changes is empty but state is $STATE"

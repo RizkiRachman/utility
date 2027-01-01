@@ -58,27 +58,21 @@ stateDiagram-v2
     direction LR
     [*] --> INIT
     INIT --> PLAN
-    PLAN --> PLAN_SCORED
-    PLAN_SCORED --> EXECUTE : score >= 70
-    EXECUTE --> EXECUTE_SCORED
-    EXECUTE_SCORED --> REVIEW : score >= 70
-    REVIEW --> REVIEW_SCORED
-    REVIEW_SCORED --> COMPLETE : score >= 70
+    PLAN --> EXECUTE : score >= 70
+    EXECUTE --> REVIEW : score >= 70
+    REVIEW --> COMPLETE : score >= 70
     COMPLETE --> [*]
     COMPLETE --> INIT : audited continuation (user override)
 
-    PLAN_SCORED --> BLOCKED : score < 50
-    EXECUTE_SCORED --> BLOCKED : score < 50
-    REVIEW_SCORED --> BLOCKED : score < 50
-    PLAN_SCORED --> EXECUTE : retry 50-69 (max 3)
-    EXECUTE_SCORED --> EXECUTE : retry 50-69 (max 3)
-    REVIEW_SCORED --> REVIEW : retry 50-69 (max 3)
+    PLAN --> BLOCKED : score < 50
+    EXECUTE --> BLOCKED : score < 50
+    REVIEW --> BLOCKED : score < 50
     BLOCKED --> INIT : user override (new task)
     BLOCKED --> PLAN : user override (resume planning)
     BLOCKED --> EXECUTE : user override (resume execution)
     BLOCKED --> REVIEW : user override (resume review)
 
-    note right of PLAN_SCORED
+    note right of PLAN
         Scoring tiers per transition:
         1. rule-based checks (deductions)
         2. LLM-as-judge (0-100)

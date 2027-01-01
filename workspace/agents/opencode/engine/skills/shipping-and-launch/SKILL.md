@@ -1,6 +1,6 @@
 ---
 name: shipping-and-launch
-description: End-to-end release orchestration - pre-launch verification, canary rollout, rollback planning, post-deploy smoke tests, and stakeholder communication. Invoked by the orchestrator orchestrator when contract.state transitions to EXECUTE_SCORED → REVIEW, and feeds into COMPLETE.
+description: End-to-end release orchestration - pre-launch verification, canary rollout, rollback planning, post-deploy smoke tests, and stakeholder communication. Invoked by the orchestrator orchestrator when contract.state transitions to EXECUTE → REVIEW, and feeds into COMPLETE.
 ---
 
 # Shipping & Launch
@@ -335,4 +335,4 @@ The **learner** agent picks up from COMPLETE - it extracts lessons, gotchas, and
 
 ---
 
-*Last updated: 2026-06-16. Designed for the orchestrator orchestrator's EXECUTE_SCORED → REVIEW → COMPLETE pipeline. Works with `contract.json` state machine, `quality-analyst` review output, and `learner` post-release learning.*
+*Last updated: 2026-06-16. Designed for the orchestrator orchestrator's EXECUTE → REVIEW → COMPLETE pipeline. Works with `contract.json` state machine, `quality-analyst` review output, and `learner` post-release learning.*

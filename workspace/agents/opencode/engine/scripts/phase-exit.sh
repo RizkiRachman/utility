@@ -73,18 +73,14 @@ fi
 
 TASK_ID="$(jq -r '.session.task_id // empty' "$CONTRACT" 2>/dev/null || true)"
 
-# Phase score threshold mirrors the controller: prefer the legacy scored edge
-# when it disagrees with the collapsed canonical edge (both carry the same
-# value in a coherent rules file; a harness may tune one of them).
-threshold="$(jq -r --arg p "$PHASE" --arg s "${PHASE}_SCORED" '
+# Phase score threshold mirrors the controller: the scored phase is the
+# `from` of the canonical transition carrying a numeric require_score.
+threshold="$(jq -r --arg p "$PHASE" '
   [ .state_machine.transitions[]
-    | select((.from == $p or .from == $s) and (.require_score | type == "number"))
-    | {from: .from, score: .require_score} ] as $edges
-  | ([$edges[].score] | unique) as $vals
+    | select(.from == $p and (.require_score | type == "number"))
+    | .require_score ] as $vals
   | if ($vals | length) == 1 then ($vals[0] | tostring)
-    elif ($edges | map(select(.from == $s)) | length) > 0
-      then ($edges | map(select(.from == $s)) | .[0].score | tostring)
-    elif ($edges | length) > 0 then ($edges | .[0].score | tostring)
+    elif ($vals | length) > 1 then ($vals[0] | tostring)
     else "70" end
 ' "$RULES" 2>/dev/null || echo 70)"
 [[ "$threshold" =~ ^[0-9]+$ ]] || threshold=70

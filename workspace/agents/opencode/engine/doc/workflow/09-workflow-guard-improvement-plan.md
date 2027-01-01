@@ -73,7 +73,7 @@ The guard is already a strong design: fail-closed on a missing or unparseable co
 
 ### 2.2 State machine
 
-`INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE`, with `BLOCKED` reachable from any state. Each `*_SCORED` gate needs a combined score of at least 70. `BLOCKED` exits only through a manual override.
+`INIT → PLAN → EXECUTE → REVIEW → COMPLETE`, with `BLOCKED` reachable from any state. Each scored edge needs a combined score of at least 70. `BLOCKED` exits only through a manual override.
 
 ### 2.3 Scoring
 
@@ -143,7 +143,7 @@ Each finding lists evidence, impact, and the recommended change.
   2. Per-server class (for example `context7` and `fetch` are read-only; `lean-ctx` and `codebase-memory-mcp` are mixed).
   3. Read-suffix as the final token (`status`, `list`, `get`, `info`, `stats`, `health`, `search`, `query`, `trace`).
   4. Mutating token in the name or in the `action`, `operation` or `mode` argument.
-  5. Unclassified: audited and allowed in `PLAN` to `REVIEW_SCORED`, denied in `INIT`, `COMPLETE` and `BLOCKED`.
+  5. Unclassified: audited and allowed in `PLAN` to `REVIEW`, denied in `INIT`, `COMPLETE` and `BLOCKED`.
   - Add a CI check that enumerates live MCP tools and fails on anything unclassified. See [Appendix A](#appendix-a-mcp-tool-classification-proposal).
 
 #### F-08 No maintenance lane in COMPLETE
@@ -156,9 +156,9 @@ Each finding lists evidence, impact, and the recommended change.
 
 #### F-05 Learner circularity
 
-- **Evidence:** `REVIEW_SCORED → COMPLETE` requires a verified learning record. The learner owns `COMPLETE`. Memory-writing tools (`remember`, `save`, `upsert`) are denied in `COMPLETE`. **(verify)**
+- **Evidence:** `REVIEW → COMPLETE` requires a verified learning record. The learner owns `COMPLETE`. Memory-writing tools (`remember`, `save`, `upsert`) are denied in `COMPLETE`. **(verify)**
 - **Impact:** Either the learning record is written earlier than the learner's state, or the learner cannot write at all. Both undermine the persistence goal.
-- **Recommendation:** Run the learner in `REVIEW_SCORED`, or route its writes through the `knowledge-gate.sh` sanctioned lane from F-08. Document which one is the intended design.
+- **Recommendation:** Run the learner in `REVIEW`, or route its writes through the `knowledge-gate.sh` sanctioned lane from F-08. Document which one is the intended design.
 
 #### F-06 Averaging hides deterministic failures
 

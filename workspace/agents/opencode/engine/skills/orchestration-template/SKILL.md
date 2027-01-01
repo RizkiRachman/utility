@@ -107,7 +107,7 @@ When resuming (envelope found with COMPLETE state):
 ## State Machine
 
 ```text
-INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE
+INIT → PLAN → EXECUTE → REVIEW → COMPLETE
 
                                                                                        ↘
 
@@ -116,9 +116,9 @@ BLOCKED (any phase) → user intervention → retry with guidance → back to fa
 ```
 ### Transition Rules
 
-- `PLAN_SCORED → EXECUTE` - only if `score.combined ≥ 70`
+- `PLAN → EXECUTE` - only if `score.combined ≥ 70`
 
-- `EXECUTE_SCORED → REVIEW` - only if `score.combined ≥ 70`
+- `EXECUTE → REVIEW` - only if `score.combined ≥ 70`
 
 - Any phase → `BLOCKED` - if `score.combined < 50` OR `retry.attempt ≥ 3`
 

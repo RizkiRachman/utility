@@ -15,13 +15,13 @@ This part maps all 17 agents (scrum team) to their contract states, MCPs, and sk
 | **design-orchestrator** | all states | lean-ctx, context7 | design-exemplar, ui-ux-pro-max, design-taste-frontend, impeccable | plan UI → enforce 4-layer pipeline → gate |
 | **product-manager** | INIT, PLAN | lean-ctx, context7 | business-analyst, brainstorming, writing-plans | intent → GWT criteria → scope |
 | **scrum-master** | all, BLOCKED | lean-ctx | orchestration-template, audit-observability, adaptive-solver | audit → enforce → unblock |
-| **system-analyst** | INIT, PLAN, PLAN_SCORED | lean-ctx | brainstorming, writing-plans, doubt-driven-development | analyze → plan/spec |
-| **software-architect** | INIT, PLAN, PLAN_SCORED, REVIEW | lean-ctx | system-analyst, java-developer | independent design review |
-| **developer** | EXECUTE, EXECUTE_SCORED | lean-ctx | test-driven-development, software-developer | implement spec → tests |
-| **devops-engineer** | EXECUTE, EXECUTE_SCORED, REVIEW | lean-ctx | devops-expert, observability-and-instrumentation | pipeline → deploy → rollback |
+| **system-analyst** | INIT, PLAN | lean-ctx | brainstorming, writing-plans, doubt-driven-development | analyze → plan/spec |
+| **software-architect** | INIT, PLAN, REVIEW | lean-ctx | system-analyst, java-developer | independent design review |
+| **developer** | EXECUTE | lean-ctx | test-driven-development, software-developer | implement spec → tests |
+| **devops-engineer** | EXECUTE, REVIEW | lean-ctx | devops-expert, observability-and-instrumentation | pipeline → deploy → rollback |
 | **fixer** | EXECUTE | lean-ctx | systematic-debugging | bounded fix |
-| **quality-analyst** | REVIEW, REVIEW_SCORED | lean-ctx | code-review-and-quality, qa-expert, security-expert | review 5 axes |
-| **security-engineer** | REVIEW, REVIEW_SCORED | lean-ctx | security-expert, code-review-and-quality | threat model → verdict |
+| **quality-analyst** | REVIEW | lean-ctx | code-review-and-quality, qa-expert, security-expert | review 5 axes |
+| **security-engineer** | REVIEW | lean-ctx | security-expert, code-review-and-quality | threat model → verdict |
 | **explorer** | PLAN, REVIEW | lean-ctx | (exploration) | read-only code map |
 | **librarian** | any | context7 | (research) | docs/library lookup |
 | **council** | any (high-stakes) | lean-ctx | (multi-LLM consensus) | council_session → consensus → report |
@@ -120,11 +120,11 @@ The pipeline shows the hierarchy: `agent.md` is loaded by every agent at session
 | Phase | Agent | Primary Tools | Skills Loaded |
 |---|---|---|---|
 | INIT → PLAN | product-manager → system-analyst | ctx_impact, ctx_compose, context7 | business-analyst, brainstorming, writing-plans, doubt-driven-development |
-| PLAN_SCORED | orchestrator (+ software-architect review) | lean-ctx (scoring), lean-ctx (persist) | spec-driven-development (SDD gate) |
+| PLAN | orchestrator (+ software-architect review) | lean-ctx (scoring), lean-ctx (persist) | spec-driven-development (SDD gate) |
 | EXECUTE | developer (+ devops-engineer, fixer) | ctx_impact, lean-ctx (write) | test-driven-development, devops-expert, observability-and-instrumentation |
-| EXECUTE_SCORED | orchestrator | lean-ctx (scoring) | doubt-driven-development (DDD gate), over-engineering check |
+| EXECUTE | orchestrator | lean-ctx (scoring) | doubt-driven-development (DDD gate), over-engineering check |
 | REVIEW | quality-analyst + security-engineer | lean-ctx (read), lean-ctx (impact) | code-review-and-quality, qa-expert, security-expert |
-| REVIEW_SCORED | orchestrator (+ scrum-master DoD gate) | lean-ctx (scoring + persist) | verification-before-completion |
+| REVIEW | orchestrator (+ scrum-master DoD gate) | lean-ctx (scoring + persist) | verification-before-completion |
 | COMPLETE | learner | lean-ctx (knowledge), lean-ctx (detect) | verification-before-completion, software-developer |
 | BLOCKED | scrum-master | lean-ctx (audit), ctx_impact | orchestration-template, adaptive-solver, audit-observability |
 

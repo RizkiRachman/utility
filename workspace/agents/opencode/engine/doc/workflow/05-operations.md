@@ -99,7 +99,7 @@ Reference: `skills/audit-observability/SKILL.md`. Load: `skill({name: "audit-obs
 
 Three pillars of orchestration observability:
 
-**1. State Contract Transitions** - Tracks every envelope state change: `INIT → PLAN → PLAN_SCORED → ... → COMPLETE` or `BLOCKED`. Records transition timestamps and duration, score at transition time, which agent triggered the transition, escalation events and retry count. Useful for detecting stalled workflows, infinite retry loops, or unexpected state regressions.
+**1. State Contract Transitions** - Tracks every envelope state change: `INIT → PLAN → ... → COMPLETE` or `BLOCKED`. Records transition timestamps and duration, score at transition time, which agent triggered the transition, escalation events and retry count. Useful for detecting stalled workflows, infinite retry loops, or unexpected state regressions.
 
 **2. Score Analytics** - Aggregates scoring pipeline results over time: Tier 1 (rule-based) subtotals per phase, Tier 2 (LLM-as-judge) scores and rationales, combined verdict distribution (PASS / RETRY / BLOCKED), score trends (improving, degrading, or oscillating), and blast radius penalty frequency. Score analytics feed into the metrics.* contract fields.
 
@@ -159,7 +159,7 @@ bash scripts/auto-score.sh --file contract.json --rules rules.json --score-only 
 bash scripts/auto-score.sh --file session/contract.json --rules rules/rules.json --judge-file session/judge-result.json
 ```
 
-`--persist-score` writes the computed `score` block (combined, verdict, rules, judge, tier1_only) into the envelope under the same lock as the ledger append. It requires `--phase` and is rejected with `--tier 2`. Use it before entering a `*_SCORED` state so `score.combined` is never left at 0 while the state says the phase is scored:
+`--persist-score` writes the computed `score` block (combined, verdict, rules, judge, tier1_only) into the envelope under the same lock as the ledger append. It requires `--phase` and is rejected with `--tier 2`. Use it whenever a phase is scored so `score.combined` is never left at 0 when the edge gate reads it:
 
 ```bash
 bash scripts/auto-score.sh --file session/contract.json --rules rules/rules.json --phase PLAN --judge-file session/judge-result.json --persist-score
@@ -200,7 +200,7 @@ bash scripts/drift-detect.sh --verbose                   # Show all field values
 ```bash
 bash scripts/contract-restart.sh --contract session/contract.json --check   # decision only
 bash scripts/contract-restart.sh --contract session/contract.json --agent guard --reason envelope-restart
-bash scripts/retry-step.sh --contract session/contract.json --phase PLAN_SCORED
+bash scripts/retry-step.sh --contract session/contract.json --reason "plan rejected"
 ```
 
 ### Prototype Mode & Uncertainty Routing
@@ -316,7 +316,7 @@ lean-ctx indexes the codebase as a knowledge graph. Current index stats: 1675 sy
 **0 execution flows registered**: lean-ctx auto-detects execution flows when entry points are annotated. Currently no orchestration paths are mapped as lean-ctx processes. All lifecycle paths (INIT→PLAN→…→COMPLETE) are documented in Part A but not yet machine-annotated.
 
 **Future work** - Add lean-ctx execution flow annotations to:
-- **Orchestration lifecycle**: INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE
+- **Orchestration lifecycle**: INIT → PLAN → EXECUTE → REVIEW → COMPLETE
 - **Scoring pipeline**: Delegation → Tier 1 rules → Tier 2 LLM judge → Tier 3 verdict → state transition
 - **Escalation flow**: BLOCKED → persist → user intervention → resume with retry guidance
 
@@ -389,14 +389,14 @@ writers for their scenarios; run them from the repository root.
 | Restart cap reached, no valid snapshot, or the guard is fully fail-closed | `scripts/contract-recover.sh` |
 | Envelope parses and reads BLOCKED | neither script - BLOCKED never rewinds; leaving it needs a manual user override |
 
-### scripts/retry-step.sh - bounded one-state rollback
+### scripts/retry-step.sh - guided retry for a failed scored phase
 
-Rolls a failed scored phase back exactly one state (PLAN_SCORED → PLAN,
-EXECUTE_SCORED → EXECUTE, REVIEW_SCORED → REVIEW), records the issue in
-retry.phase_issues, bumps retry.attempt, refreshes contract.mirror.json, and
-lets scripts/failure-loop.sh pick the strategy. The attempt hash (state +
-score + reason) must change between attempts: an identical hash exits 2 with
-no write.
+Keeps a failed scored phase (PLAN, EXECUTE or REVIEW) in place and re-scores
+it: records the issue in retry.phase_issues, bumps retry.attempt, refreshes
+contract.mirror.json, and lets scripts/failure-loop.sh pick the strategy. No
+state change happens on this path; only a spent retry budget moves the
+envelope to BLOCKED. The attempt hash (state + score + reason) must change
+between attempts: an identical hash exits 2 with no write.
 
 ```bash
 bash scripts/retry-step.sh --reason "integration tests failed: ..." --type test

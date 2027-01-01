@@ -159,7 +159,7 @@ else pass=$((pass+1)); fi
 # supported; a writer whose revision view is stale must be denied before
 # any write. Shadow-master coordination is a later design, not a gate here.
 stale_rev=$(( $(jq -r '.revision // 0' "$D/contract.json") - 1 ))
-if bash "$T" --to PLAN_SCORED --agent orchestrator --evidence "file:$D/state.md" --expect-revision "$stale_rev" >/dev/null 2>&1; then
+if bash "$T" --to EXECUTE --agent orchestrator --evidence "file:$D/state.md" --expect-revision "$stale_rev" >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL stale-revision writer was allowed to update"
 else
   pass=$((pass+1))

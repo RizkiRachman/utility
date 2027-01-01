@@ -75,38 +75,34 @@ expect_eq "journal commit line" "1" \
 tail -n 1 "$D/audit.jsonl" | jq -e '.mode == "shadow"' >/dev/null 2>&1 && ok || bad "audit mode shadow"
 
 # 7. --expect-revision mismatch: STALE_REVISION, non-zero exit, no write.
-out=$(bash "$T" --to PLAN_SCORED --agent orchestrator --evidence "file:$D/state.md" --expect-revision 99 2>&1); rc=$?
+#    Under the 6-state machine the forward edge out of PLAN is the score-gated
+#    PLAN->EXECUTE, so the CAS probe uses the always-legal escalation edge
+#    (the fixture already carries retry.attempt=3).
+out=$(bash "$T" --to BLOCKED --agent orchestrator --evidence "file:$D/state.md" --expect-revision 99 2>&1); rc=$?
 [[ $rc -ne 0 ]] && ok || bad "stale revision exited zero"
 printf '%s' "$out" | grep -q "STALE_REVISION" && ok || bad "STALE_REVISION not reported"
 expect_eq "state unchanged after stale" "PLAN" "$(jq -r '.state' "$D/contract.json")"
 expect_eq "revision unchanged after stale" "2" "$(jq -r '.revision' "$D/contract.json")"
 
 # 8. Matching --expect-revision succeeds (CAS write).
-bash "$T" --to PLAN_SCORED --agent orchestrator --evidence "file:$D/state.md" --expect-revision 2 >/dev/null 2>&1 \
+bash "$T" --to BLOCKED --agent orchestrator --evidence "file:$D/state.md" --expect-revision 2 >/dev/null 2>&1 \
   && ok || bad "matching expect-revision failed"
 expect_eq "revision after CAS write" "3" "$(jq -r '.revision' "$D/contract.json")"
-# The schema gates *_SCORED states on score.combined >= 70. Real flows enter
-# PLAN_SCORED through persist-contract with a real score; the fixture mirrors
-# that so the following pre_transition calls validate cleanly.
-jq '.score.combined = 60' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
+expect_eq "state after CAS write" "BLOCKED" "$(jq -r '.state' "$D/contract.json")"
 
 # 9. Idempotency: a committed key blocks the second attempt with ALREADY_APPLIED.
-# The escalation edge requires retries exhausted and the unblock edge requires
-# governance.user_override=true (state-guard N3); the fixture sets both.
-jq '.retry.attempt = 3' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
-bash "$T" --to BLOCKED --agent orchestrator --evidence "file:$D/state.md" >/dev/null 2>&1 \
-  && ok || bad "transition to BLOCKED failed"
+#    BLOCKED recovery needs governance.user_override=true (state-guard N3);
+#    the fixture sets it, and the manual: evidence is the only kind the
+#    BLOCKED->PLAN edge accepts.
 jq '.governance.user_override = true' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
-bash "$T" --to PLAN --agent orchestrator --evidence manual:operator-approved >/dev/null 2>&1 \
-  && ok || bad "BLOCKED recovery failed"
-out=$(bash "$T" --to PLAN_SCORED --agent orchestrator --evidence "file:$D/state.md" --idempotency-key k1 2>&1); rc=$?
+out=$(bash "$T" --to PLAN --agent orchestrator --evidence manual:operator-approved --idempotency-key k1 2>&1); rc=$?
 [[ $rc -eq 0 ]] && ok || bad "first keyed transition failed: $out"
 expect_eq "keyed commit stored" "1" \
   "$(jq -s '[.[] | select(type == "object" and .op == "commit" and .idempotency_key == "k1")] | length' "$JOURNAL")"
-out=$(bash "$T" --to PLAN_SCORED --agent orchestrator --evidence "file:$D/state.md" --idempotency-key k1 2>&1); rc=$?
+out=$(bash "$T" --to PLAN --agent orchestrator --evidence manual:operator-approved --idempotency-key k1 2>&1); rc=$?
 [[ $rc -eq 0 ]] && ok || bad "duplicate key exited non-zero: $out"
 printf '%s' "$out" | grep -q "ALREADY_APPLIED" && ok || bad "ALREADY_APPLIED not reported"
-expect_eq "state unchanged after duplicate" "PLAN_SCORED" "$(jq -r '.state' "$D/contract.json")"
+expect_eq "state unchanged after duplicate" "PLAN" "$(jq -r '.state' "$D/contract.json")"
 expect_eq "one commit for key" "1" \
   "$(jq -s '[.[] | select(type == "object" and .op == "commit" and .idempotency_key == "k1")] | length' "$JOURNAL")"
 

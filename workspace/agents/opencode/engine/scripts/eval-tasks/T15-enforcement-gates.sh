@@ -30,7 +30,6 @@ else pass=$((pass+1)); fi
 jq --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.governance.memory_bootstrap.at=$t' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 trans PLAN "file:$D/state.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL INIT->PLAN"; }
 jq '.score.combined=70 | .score.verdict="PASS"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
-trans PLAN_SCORED "file:$D/state.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL PLAN->PLAN_SCORED"; }
 if trans EXECUTE "file:$D/state.md"; then fail=$((fail+1)); echo "FAIL scored edge accepted file"; else pass=$((pass+1)); fi
 printf '%s\n' '{malformed ledger row' '{"phase":"PLAN","task_id":"task-old","combined":100,"verdict":"PASS","tier1_only":false}' > "$D/scores.jsonl"
 if trans EXECUTE "ledger:PASS"; then fail=$((fail+1)); echo "FAIL stale task ledger evidence accepted"; else pass=$((pass+1)); fi
@@ -43,12 +42,17 @@ if trans EXECUTE "ledger:PASS"; then fail=$((fail+1)); echo "FAIL below-threshol
 printf '%s\n' '{"phase":"PLAN","task_id":"task-current","combined":85,"verdict":"RETRY"}' >> "$D/scores.jsonl"
 if trans EXECUTE "ledger:PASS"; then fail=$((fail+1)); echo "FAIL latest retry ledger row ignored"; else pass=$((pass+1)); fi
 printf '%s\n' '{"phase":"PLAN","task_id":"task-current","combined":85,"verdict":"PASS"}' >> "$D/scores.jsonl"
+jq '(.state_machine.transitions[] | select(.from=="PLAN" and .to=="EXECUTE") | .require_score)=90' "$D/rules.json" > "$D/r.new" && mv "$D/r.new" "$D/rules.json"
+# Also tune the legacy checkpoint edge when the rules file still carries it
+# (9-state rules.json); phase_score_threshold prefers that edge when present,
+# so tuning only one side leaves the threshold unchanged.
 jq '(.state_machine.transitions[] | select(.from=="PLAN_SCORED" and .to=="EXECUTE") | .require_score)=90' "$D/rules.json" > "$D/r.new" && mv "$D/r.new" "$D/rules.json"
 if allow pre_transition --to EXECUTE --agent orchestrator --evidence ledger:PASS; then
   fail=$((fail+1)); echo "FAIL configured score threshold ignored"
 else pass=$((pass+1)); fi
 printf '%s\n' '{"phase":"PLAN","task_id":"task-current","combined":90,"verdict":"PASS"}' >> "$D/scores.jsonl"
 allow pre_transition --to EXECUTE --agent orchestrator --evidence ledger:PASS && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL configured threshold rejected qualifying score"; }
+jq '(.state_machine.transitions[] | select(.from=="PLAN" and .to=="EXECUTE") | .require_score)=70' "$D/rules.json" > "$D/r.new" && mv "$D/r.new" "$D/rules.json"
 jq '(.state_machine.transitions[] | select(.from=="PLAN_SCORED" and .to=="EXECUTE") | .require_score)=70' "$D/rules.json" > "$D/r.new" && mv "$D/r.new" "$D/rules.json"
 printf '%s\n' '{"phase":"PLAN","task_id":"task-current","combined":85,"verdict":"PASS"}' >> "$D/scores.jsonl"
 trans EXECUTE "ledger:PASS" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL scored edge rejected ledger"; }
@@ -66,13 +70,13 @@ WORKFLOW_OPERATOR_OVERRIDE=1 WORKFLOW_SESSION_DIR="$D" CONTRACT_FILE="$D/contrac
 ok "unblock consumes user override" "$(jq -r '.governance.user_override' "$D/contract.json")" false
 
 # 3b. Retry exhaustion, not only low score, makes BLOCKED escalation legal.
-jq '.state="EXECUTE_SCORED" | .score.combined=60 | .retry.attempt=3 | .retry.max_attempts=3' "$D/contract.json" > "$D/exhausted.json"
+jq '.state="EXECUTE" | .score.combined=60 | .retry.attempt=3 | .retry.max_attempts=3' "$D/contract.json" > "$D/exhausted.json"
 if bash "$ENGINE/scripts/state-guard.sh" --agent orchestrator --contract "$D/exhausted.json" --to BLOCKED >/dev/null 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL exhausted retries denied BLOCKED"; fi
 jq '.retry.attempt=1' "$D/exhausted.json" > "$D/retries-left.json"
 if bash "$ENGINE/scripts/state-guard.sh" --agent orchestrator --contract "$D/retries-left.json" --to BLOCKED >/dev/null 2>&1; then fail=$((fail+1)); echo "FAIL retry-left escalation accepted"; else pass=$((pass+1)); fi
 
 # 3c. A schema-invalid current contract cannot transition, even with valid evidence.
-jq '.state="PLAN_SCORED" | .score.combined=0' "$D/contract.json" > "$D/invalid-phase.json"
+jq '.state="PLAN" | .score.combined=150' "$D/contract.json" > "$D/invalid-phase.json"
 if CONTRACT_FILE="$D/invalid-phase.json" bash "$T" --to EXECUTE --agent orchestrator --evidence "file:$D/state.md" >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL schema-invalid contract transitioned"
 else pass=$((pass+1)); fi

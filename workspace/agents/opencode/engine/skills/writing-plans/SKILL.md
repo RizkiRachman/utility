@@ -13,7 +13,7 @@ Creates structured, actionable implementation plans from requirements. Every pla
 - Requirements are gathered but not yet sequenced into tasks
 - Need to scope work before delegating to developers or subagents
 - Orchestrator needs to populate `outputs.plan` in the contract envelope
-- Before any execution phase in the state machine (`PLAN` → `PLAN_SCORED` → `EXECUTE`)
+- Before any execution phase in the state machine (`PLAN` → `PLAN` → `EXECUTE`)
 
 ## Plan Format - Required Section Structure
 

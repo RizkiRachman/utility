@@ -1,27 +1,25 @@
 #!/usr/bin/env bash
 # =============================================================================
-# retry-step.sh — Bounded one-state rollback for a failed scored phase
+# retry-step.sh — Guided retry for a failed scored phase
 #
-# Rolls a *_SCORED envelope back exactly one state through transition.sh (the
-# only sanctioned state writer):
-#     PLAN_SCORED → PLAN          EXECUTE_SCORED → EXECUTE
-#     REVIEW_SCORED → REVIEW
+# A RETRY verdict leaves the envelope in the scored phase and re-scores it, so
+# the guidance path changes no state. Only a spent budget escalates:
+#     PLAN | EXECUTE | REVIEW  ->  BLOCKED
 #
 # What it does per invocation:
 #   1. Reads state/retry bookkeeping from the contract.
 #   2. Computes the attempt hash (state + score + reason) and delegates the
 #      strategy decision to failure-loop.sh. The hash must CHANGE between
-#      attempts — an identical hash refuses the rollback (CHANGE_APPROACH).
+#      attempts — an identical hash refuses the retry (CHANGE_APPROACH).
 #   3. RETRY_WITH_GUIDANCE: appends the issue to retry.phase_issues,
 #      increments retry.attempt, refreshes contract.mirror.json under the
-#      shared lock, writes an issue-evidence file, then rolls the state back
-#      via transition.sh with a deterministic idempotency key.
+#      shared lock, and writes an issue-evidence file. The state stays put.
 #   4. BLOCKED: when the failure loop reports the budget spent (BLOCKED
 #      strategy), records the issue and transitions to BLOCKED via
 #      transition.sh (which stamps blocked_at + escalation_trace).
 #   5. Re-runs envelope validation as a post-condition. Scoring itself is NOT
-#      re-run here — the rolled-back phase re-executes and is re-scored by
-#      the normal flow with the NEW attempt hash, never a stale one.
+#      re-run here — the same phase is re-executed and re-scored by the
+#      normal flow with the NEW attempt hash, never a stale one.
 #
 # Exit codes:
 #   0 = rollback applied (directive JSON on stdout)
@@ -95,12 +93,12 @@ VERDICT=$(jq -r '.score.verdict // "INIT"' "$CONTRACT")
 [[ "$ATTEMPT" =~ ^[0-9]+$ ]] || { echo "retry-step.sh: retry.attempt is not numeric" >&2; exit 5; }
 [[ "$MAX" =~ ^[1-9][0-9]{0,14}$ ]] || { echo "retry-step.sh: retry.max_attempts is not a positive integer" >&2; exit 5; }
 
-# Rollback map: exactly one state back, *_SCORED states only.
+# Retryable states: the three scored phases. A RETRY verdict keeps the
+# envelope in the scored phase and re-scores it.
 case "$STATE" in
-    PLAN_SCORED)    PREV="PLAN";    PHASE="PLAN" ;;
-    EXECUTE_SCORED) PREV="EXECUTE"; PHASE="EXECUTE" ;;
-    REVIEW_SCORED)  PREV="REVIEW";  PHASE="REVIEW" ;;
-    *) echo "{\"action\":\"error\",\"reason\":\"state $STATE has no one-state rollback (only *_SCORED states are retryable)\"}"; exit 5 ;;
+    PLAN|EXECUTE|REVIEW)
+        PHASE="$STATE"; PREV="$STATE" ;;
+    *) echo "{\"action\":\"error\",\"reason\":\"state $STATE is not a scored phase (only PLAN, EXECUTE, REVIEW are retryable)\"}"; exit 5 ;;
 esac
 NEW_ATTEMPT=$((ATTEMPT + 1))
 
@@ -202,14 +200,15 @@ fi
 contract_lock_release
 
 # --- Sanctioned state change -------------------------------------------------
+# Only the budget-spent path moves. A guided retry stays in the scored phase.
 if $blocked_path; then
     TARGET_STATE="BLOCKED"
+    IDEM_KEY="retry-${TARGET_STATE,,}-${STATE}-${BLOCK_ATTEMPT}-${HASH:0:12}"
+    CONTRACT_FILE="$CONTRACT" bash "$SCRIPT_DIR/transition.sh" --to "$TARGET_STATE" \
+        --agent "$AGENT" --evidence "file:$ISSUE_FILE" --idempotency-key "$IDEM_KEY" || exit 1
 else
-    TARGET_STATE="$PREV"
+    TARGET_STATE="$STATE"
 fi
-IDEM_KEY="retry-${TARGET_STATE,,}-${STATE}-${BLOCK_ATTEMPT}-${HASH:0:12}"
-CONTRACT_FILE="$CONTRACT" bash "$SCRIPT_DIR/transition.sh" --to "$TARGET_STATE" \
-    --agent "$AGENT" --evidence "file:$ISSUE_FILE" --idempotency-key "$IDEM_KEY" || exit 1
 
 # --- Post-condition: envelope must still validate ----------------------------
 VC_RC=0

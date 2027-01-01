@@ -27,9 +27,9 @@ permission:
    → Extract: `requirements.*`, `governance.*`, `outputs.code_changes[]`
    → If empty → create from `contract.json` template
    Gate: `/opt/engine/scripts/state-guard.sh --agent quality-analyst --contract session/contract.json` || STOP
-2. **Validate state**: Must be one of: REVIEW, REVIEW_SCORED
-   → Expected states: `["REVIEW", "REVIEW_SCORED"]` (per rules.json agent_states)
-   → If wrong state → STOP, report "Contract state is ${state}, expected one of: REVIEW, REVIEW_SCORED"
+2. **Validate state**: Must be one of: REVIEW
+   → Expected states: `["REVIEW"]` (per rules.json agent_states)
+   → If wrong state → STOP, report "Contract state is ${state}, expected one of: REVIEW"
 3. **Read rules.json**: Understand what rules to check against
 4. Use `lean-ctx ctx_shell` for all shell commands; `bash` is denied (shared protocol section 3).
 
