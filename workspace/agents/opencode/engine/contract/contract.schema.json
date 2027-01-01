@@ -397,6 +397,16 @@
             "type": "string"
           }
         },
+        "exit_requires": {
+          "description": "R2: evidence a phase must prove before leaving it, declared up front and checked in one pass by scripts/phase-exit.sh. Keys are phase names (PLAN, EXECUTE, REVIEW); values are evidence kinds: ledger:PASS, judge_backed, memory_bootstrap, learning_record, phase:<NAME>, file:<PATH>. Absent keys fall back to rules.enforcement.exit_requires, then built-in defaults.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
         "user_override": {
           "type": "boolean",
           "default": false,

@@ -65,6 +65,18 @@
       ]
     },
     "previous_blockers": [],
+    "exit_requires": {
+      "PLAN": [
+        "ledger:PASS"
+      ],
+      "EXECUTE": [
+        "ledger:PASS"
+      ],
+      "REVIEW": [
+        "ledger:PASS",
+        "judge_backed"
+      ]
+    },
     "user_override": false,
     "permissions_violated": false,
     "blast_radius_acknowledged": false,
