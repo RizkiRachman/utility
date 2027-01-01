@@ -4,7 +4,7 @@
 # contract-migrate.sh — Migrate contract JSON files between versions
 #
 # Reads a contract file, detects its version, and migrates it to a target
-# version using plugins/opencode-workflow-guard/contract/contract.template.json as the reference structure.
+# version using the contract template (wf_contract_template) as the reference structure.
 #
 # Usage:
 #   ./scripts/contract-migrate.sh --file session/br/contract.json
@@ -78,7 +78,7 @@ OPTIONS
 
 DESCRIPTION
     Migrates contract JSON files from one version to another using
-    plugins/opencode-workflow-guard/contract/contract.template.json as the reference for the target structure.
+    the contract template (wf_contract_template) as the reference for the target structure.
 
     The --from version is auto-detected from the file's contract_version
     field if not specified. The --to version defaults to the version in

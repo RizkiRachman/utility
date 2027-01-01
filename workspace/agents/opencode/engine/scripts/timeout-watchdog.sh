@@ -73,7 +73,7 @@ Exit codes:
   1   Process timed out or deadlock detected
   2   Error (missing args, invalid PID, etc.)
 
-Config loaded from: plugins/opencode-workflow-guard/rules/rules.json → agent_watchdog.delegation_timeout_ms
+Config loaded from: $(wf_rules_file) → agent_watchdog.delegation_timeout_ms
   Logs written to: <output-dir>/watchdog.log
 
 Examples:

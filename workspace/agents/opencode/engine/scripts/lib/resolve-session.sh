@@ -70,7 +70,7 @@ wf_rules_file() {
         p="$(getPolicyRules 2>/dev/null || true)"
         if [[ -n "$p" ]]; then printf '%s\n' "$p"; return 0; fi
     fi
-    printf '%s\n' "${WF_RULES_FILE:-$WF_ROOT/plugins/opencode-workflow-guard/rules/rules.json}"
+    printf '%s\n' "${WF_RULES_FILE:-$(wf_plugin_asset rules/rules.json 2>/dev/null || true)}"
 }
 
 # wf_rules_sha256 — sha256 of the live rules file; empty when unavailable.

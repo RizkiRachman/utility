@@ -25,7 +25,7 @@
 #                        the canonical asset location for this root.
 #   parent pointer       <root>/sessions/parents/parent_ses_<id>.json —
 #                        {session_id, contract_path, rules_sha256 (64 hex
-#                        of plugins/opencode-workflow-guard/rules/rules.json)), created_at, updated_at}.
+#                        of the rules asset, wf_rules_file)), created_at, updated_at}.
 #                        Write-once, idempotent by rules_sha256, never
 #                        deleted. This is the SOURCE OF TRUTH.
 #   active-session.json  DEMOTED to a compatibility hint ("role":

@@ -89,7 +89,7 @@ Adaptive Strategy:
     Attempt 3+:  3x timeout, 2s backoff + exponential + jitter
     If all fail: escalate (exit 2)
 
-Config loaded from: plugins/opencode-workflow-guard/rules/rules.json → scoring.thresholds.*, agent_watchdog.delegation_timeout_ms
+Config loaded from: $(wf_rules_file) → scoring.thresholds.*, agent_watchdog.delegation_timeout_ms
 Logs written to: session/retry.log
 
 Examples:

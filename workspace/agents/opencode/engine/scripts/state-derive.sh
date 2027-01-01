@@ -25,7 +25,7 @@
 #              compatibility tier. No deployment path is ever hardcoded.
 #
 #   Template   Read from the canonical asset path only
-#              (<engine-root>/plugins/opencode-workflow-guard/contract/contract.template.json); it is
+#              (wf_contract_template); it is
 #              never copied into a runtime session dir.
 #
 #   Signals    stdout tags: WF_CONTRACT_MISSING (fail closed: no WAL,
@@ -35,7 +35,7 @@
 #              missing input / 4 integrity violation.
 #
 #   Parent     <root>/sessions/parents/parent_ses_<id>.json carries
-#              rules_sha256, which must equal sha256(plugins/opencode-workflow-guard/rules/rules.json).
+#              rules_sha256, which must equal sha256(wf_rules_file).
 #              Parent ids are validated ^[A-Za-z0-9_-]{1,128}$ before any
 #              path use, and --out must resolve inside <root>/sessions/
 #              (the legacy <root>/session/ shadow tier is tolerated).

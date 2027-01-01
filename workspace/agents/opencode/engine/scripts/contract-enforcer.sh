@@ -47,13 +47,10 @@ DRY_RUN=0
 VERBOSE=0
 JSON_OUTPUT=0
 
-# Resolve rules.json: --rules flag > plugin accessor > /opt/engine fallback
+# Resolve rules.json through the plugin accessor (--rules overrides)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/plugin-assets.sh"
-RULES_FILE="$(ls "$(wf_rules_file)" 2>/dev/null || true)"
-if [[ -z "$RULES_FILE" && -f /opt/engine/plugins/opencode-workflow-guard/rules/rules.json ]]; then
-    RULES_FILE="/opt/engine/plugins/opencode-workflow-guard/rules/rules.json"
-fi
+RULES_FILE="$(wf_rules_file 2>/dev/null || true)"
 
 parse_args() {
     while [[ $# -gt 0 ]]; do
@@ -223,7 +220,7 @@ mcp_enforce_agent_state() {
         return 1
     fi
     if [[ -z "$RULES_FILE" || ! -f "$RULES_FILE" ]]; then
-        log_fail "rules.json not found (tried --rules, plugin accessor, /opt/engine/plugins/opencode-workflow-guard/rules/rules.json)"
+        log_fail "rules.json not found (tried --rules and the plugin accessor wf_rules_file)"
         return 1
     fi
     local current_state

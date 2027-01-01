@@ -24,6 +24,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/paths.sh"  # N1: session state lives with the project
+source "${SCRIPT_DIR}/lib/plugin-assets.sh"
 PROJECT_ROOT="$(resolve_project_root "${SCRIPT_DIR}/..")"
 
 # ── Config ──────────────────────────────────────────────────────────────────
@@ -438,7 +439,7 @@ main() {
         echo "   Status: ❌ No valid snapshots available for restoration."
         echo ""
         log_fail "No valid snapshots available for restoration."
-        echo "   Manual repair needed. Initialize from plugins/opencode-workflow-guard/contract/contract.template.json"
+        echo "   Manual repair needed. Initialize from $(wf_contract_template)"
         exit 1
     fi
 
@@ -494,7 +495,7 @@ main() {
         echo "   Status: ❌ No valid snapshots available for restoration."
         echo ""
         log_fail "No valid snapshots available for restoration."
-        echo "   Manual repair needed. Initialize from plugins/opencode-workflow-guard/contract/contract.template.json"
+        echo "   Manual repair needed. Initialize from $(wf_contract_template)"
         exit 1
     fi
 
@@ -537,7 +538,7 @@ main() {
         exit 0
     else
         log_fail "Restored contract is invalid — something went wrong."
-        log_info "Try manual restore or initialize from plugins/opencode-workflow-guard/contract/contract.template.json"
+        log_info "Try manual restore or initialize from $(wf_contract_template)"
         exit 1
     fi
 }

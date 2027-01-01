@@ -18,7 +18,7 @@
 #      scored state that is already invalid) is skipped so recovery cannot loop
 #      on the same defect.
 #   5. Template restart: no valid snapshot — restart from
-#      plugins/opencode-workflow-guard/contract/contract.template.json at INIT, preserving session.task_id,
+#      the contract template (wf_contract_template) at INIT, preserving session.task_id,
 #      session_bootstrap.ses_id, and service_type extracted from the torn
 #      envelope.
 #

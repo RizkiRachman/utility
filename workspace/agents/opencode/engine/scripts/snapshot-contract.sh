@@ -75,8 +75,8 @@ BEHAVIOR
 
 SOURCE FILES
     session/contract.json              (live state)
-    plugins/opencode-workflow-guard/contract/contract.template.json    (seed template)
-    plugins/opencode-workflow-guard/contract/state.template.md         (seed template)
+    wf_contract_template               (seed contract template)
+    wf_state_template                  (seed state template)
 
 EXIT CODES
     0   Snapshot created successfully

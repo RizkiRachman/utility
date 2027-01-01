@@ -140,7 +140,7 @@ EXIT CODES
     2   BLOCKED or error
 
 EXAMPLES
-    scripts/auto-score.sh --file plugins/opencode-workflow-guard/contract/contract.template.json --rules plugins/opencode-workflow-guard/rules/rules.json
+    scripts/auto-score.sh --file session/contract.json --rules "$(wf_rules_file)"
     scripts/auto-score.sh --file session/contract.json --score-only
     scripts/auto-score.sh --file contract.json --tier 1
     scripts/auto-score.sh --file contract.json --dry-run
