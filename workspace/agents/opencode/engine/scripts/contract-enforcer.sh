@@ -132,7 +132,7 @@ validate_contract() {
     local errors=0
     local state
     state=$(jq -r '.state // "UNKNOWN"' "$CONTRACT_FILE")
-    local valid_states="INIT PLAN PLAN_SCORED EXECUTE EXECUTE_SCORED REVIEW REVIEW_SCORED COMPLETE BLOCKED"
+    local valid_states="INIT PLAN EXECUTE REVIEW COMPLETE BLOCKED"
     if ! echo "$valid_states" | grep -qw "$state"; then
         log_fail "Invalid state: $state"
         errors=$((errors + 1))

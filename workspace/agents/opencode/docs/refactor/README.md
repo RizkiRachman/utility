@@ -1,13 +1,16 @@
-# Flexible workflow refactor — remaining hard-floor patch
+# Six-state migration — hard-floor patch
 
-The refactor lands in two parts because four of the files it changes are on the
-workflow guard's hard floor (`WF_HARD_FLOOR_PATTERNS`, never overridable from a
-guarded session): `engine/rules/rules.json`, `engine/scripts/workflow-controller.sh`,
-`engine/scripts/record-evidence.sh`, `engine/plugins/opencode-workflow-guard/guard.js`.
+The six-state machine (R1) and the three review gaps land as one patch spec
+because every file they touch is on the workflow guard's hard floor
+(`WF_HARD_FLOOR_PATTERNS`, never overridable from a guarded session):
+`engine/rules/rules.json`, `engine/scripts/workflow-controller.sh`,
+`engine/scripts/auto-score.sh`, `engine/scripts/state-guard.sh`,
+`engine/scripts/contract-enforcer.sh`, `engine/scripts/loop-guard.sh`,
+`session/state.example.md`.
 
-Everything else ships in this PR: `scripts/bootstrap-session.sh`, `scripts/lib/session-chain.sh`,
-`scripts/phase-exit.sh`, `contract.schema.json` + `contract.template.json` (`governance.exit_requires`),
-the lean-ctx allowlist entries, `scripts/tests/test-refactor.sh`, and the CI step that runs it.
+`contract.schema.json`, `agent.md` and the workflow docs already describe the
+six states (`INIT, PLAN, EXECUTE, REVIEW, COMPLETE, BLOCKED`); this spec moves
+the runtime rules and scripts onto the same machine.
 
 ## Apply on the host (unguarded shell, repo root)
 
@@ -23,30 +26,66 @@ Then verify:
 ```bash
 cd workspace/agents/opencode
 jq -e . engine/rules/rules.json >/dev/null
-bash -n engine/scripts/workflow-controller.sh engine/scripts/record-evidence.sh
-node --check engine/plugins/opencode-workflow-guard/guard.js
-bash engine/scripts/tests/test-refactor.sh   # was 2 skipped, becomes 40 passed / 0 skipped
+jq -r '.state_machine.states | join(",")' engine/rules/rules.json   # INIT,PLAN,EXECUTE,REVIEW,COMPLETE,BLOCKED
+jq -r '.state_machine.transitions | length' engine/rules/rules.json # 10
+bash -n engine/scripts/workflow-controller.sh engine/scripts/auto-score.sh \
+  engine/scripts/state-guard.sh engine/scripts/contract-enforcer.sh engine/scripts/loop-guard.sh
+bash engine/scripts/check-cross-references.sh
+bash engine/scripts/check-conventions.sh
 ```
 
 ## What the spec changes
 
-- `rules.json` — R1 canonical direct edges (`PLAN->EXECUTE`, `EXECUTE->REVIEW`,
-  `REVIEW->COMPLETE`, `require_score: 70`) with matching `phase_evidence`; the
-  `*_SCORED` edges stayed as `"deprecated": true` compatibility paths for one
-  release and are now removed (the scored phase holds its own verdict); the 0.8.3
-  `interim_unblock` block is retired (`write_allowed_states: ["EXECUTE"]`,
-  `policy_integrity: true`); `enforcement.denial_payload` and
-  `enforcement.exit_requires` are declared.
-- `workflow-controller.sh` — `phase_score_threshold` accepts the collapsed edge
-  and the deprecated checkpoint edge, preferring the legacy value when a harness
-  tunes only one (keeps T15 green); `deny()` prints a second stderr line
-  `WF_DENIAL: {code, missing, fix_command, recoverable}` after the unchanged
-  `WorkflowPolicy[OP][CODE]: ...` line.
-- `record-evidence.sh` — honors `WORKFLOW_SESSION_DIR` before falling back to the
-  project session dir.
-- `guard.js` — forwards the `WF_DENIAL` line into `PolicyError` when present.
+### 1. Six states, ten transitions (`rules.json`)
 
-Verified in a scratch checkout of `b03b76e` with the spec applied: `test-refactor`
-40/0/0, `test-transitions` 5/0, `test-gate9f` 4/0, `test-governance` 10/0,
-T15 33/0, T53 9/0, T34 23/0, T41 12/0, T5 48/0, T44 33/0. `T31` fails the same
-6 cases on the unpatched tree (pre-existing).
+`INIT → PLAN → EXECUTE → REVIEW → COMPLETE`, `* → BLOCKED`,
+`BLOCKED → {INIT,PLAN,EXECUTE,REVIEW}`, `COMPLETE → INIT`. The three
+`*_SCORED` checkpoint states are gone, together with their edges, their
+`phase_evidence` rows, their `mutating_allowed_states` entries, their
+`state_agent_map` / `phase_assignment` / `agent_states` entries. A RETRY now
+re-scores the phase in place: the score gate lives on the exit edge
+(`require_score: 70`), checked against the ledger by the controller.
+
+Residue removed from the scripts: `phase_score_threshold` no longer prefers a
+legacy `${phase}_SCORED` edge (it reads the phase's own exit edge only),
+`resolve_evidence` uses `phase="$FROM"` instead of `phase="${FROM%_SCORED}"`,
+`auto-score.sh validate_score_phase` derives the scoring phases from the
+`require_score` edges instead of stripping `_SCORED`, and the state lists in
+`state-guard.sh`, `contract-enforcer.sh` and `state.example.md` drop the
+checkpoint states.
+
+### 2. Honest `WF_POLICY_TAMPER` denial payload (`workflow-controller.sh`)
+
+`denial_fix_command` had no `WF_POLICY_TAMPER` case, so a policy-tamper denial
+advertised the generic `state-guard.sh --agent …` hint, and `denial_payload`
+hardcoded `recoverable:true`. Both are now truthful: the tamper case prints a
+host-action hint, and the payload carries `recoverable:false` for it.
+
+### 3. Policy-manifest refresh on a rules change (`workflow-controller.sh`)
+
+`policy_integrity` re-stamped `governance.rules_sha256` when `rules.json`
+changed mid-session but never re-stamped `policy-manifest.json`, so a
+legitimate engine update denied as `policy manifest tamper detected: <file>`
+for the rest of the session. A rules-sha change now sets `refresh_manifest`,
+which re-stamps the manifest through the existing first-use block and audits
+`policy_manifest_refresh`.
+
+### 4. Judge artifact without a host file write (`auto-score.sh`)
+
+`--judge-file` required a readable regular file (`/dev/fd/*` from process
+substitution was rejected), which deadlocked `PLAN → EXECUTE`: the judge
+artifact could not be created in the one state where the gate needs it.
+`--judge-file -` reads the artifact from stdin and `--judge-file 'inline:{...}'`
+accepts it inline; both are materialized into a private temp file that is
+removed on exit. A missing path still fails with a clear message.
+
+### Test fixture
+
+`eval-tasks/T15-enforcement-gates.sh` no longer tunes the legacy
+`PLAN_SCORED → EXECUTE` edge; it tunes `PLAN → EXECUTE` only, which is what the
+six-state machine carries.
+
+## Rollback
+
+`git checkout -- workspace/agents/opencode/engine workspace/agents/opencode/session/state.example.md`
+restores every patched file; the spec is additive and idempotent per op.

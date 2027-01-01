@@ -185,20 +185,14 @@ phase_evidence_ok() {
 
 phase_score_threshold() {
   local phase="$1"
-  # R1: the score gate lives on the edge. A coherent rules file carries the
-  # same require_score on the collapsed edge (${phase} -> next phase) and on
-  # the deprecated checkpoint edge (${phase}_SCORED -> next phase). When a
-  # harness tunes only the legacy edge (T15), the legacy value wins so both
-  # sides of the rollout agree.
-  jq -er --arg direct "$phase" --arg legacy "${phase}_SCORED" '
+  # R1 (6-state): the score gate lives on the phase's exit edge
+  # (${phase} -> next phase). There is no *_SCORED checkpoint state.
+  jq -er --arg direct "$phase" '
     [.state_machine.transitions[]
-      | select((.from == $direct or .from == $legacy) and (.require_score | type == "number"))
-      | {from: .from, score: .require_score}] as $edges
-    | ([$edges[].score] | unique) as $vals
+      | select(.from == $direct and (.require_score | type == "number"))
+      | .require_score] as $scores
+    | ($scores | unique) as $vals
     | if ($vals | length) == 1 then $vals[0]
-      elif ($edges | map(select(.from == $legacy)) | length) > 0 then
-        ($edges | map(select(.from == $legacy)) | .[0].score)
-      elif ($edges | length) > 0 then $edges[0].score
       else error("missing or ambiguous score threshold") end
   ' "$RULES" 2>/dev/null
 }
@@ -413,6 +407,8 @@ denial_fix_command() {
       printf 'run the write inside EXECUTE: bash %s/transition.sh --to EXECUTE --agent %s --evidence ledger:PASS' "$SCRIPT_DIR" "${AGENT:-orchestrator}" ;;
     WF_CONTRACT_MISSING|WF_CONTRACT_UNPARSEABLE|WF_CONTRACT_UNRECOVERABLE)
       recovery_command "${AGENT:-orchestrator}" contract_unparsed ;;
+    WF_POLICY_TAMPER)
+      printf 'host action, not agent-recoverable: an engine policy artifact changed or cannot be verified; compare the engine scripts against %s/policy-manifest.json' "$SESSION_DIR" ;;
     WF_EVIDENCE_INVALID)
       printf 'bash %s/phase-exit.sh --phase %s --contract %s  # lists every missing exit requirement' "$SCRIPT_DIR" "${FROM:-PLAN}" "$CONTRACT" ;;
     *)
@@ -430,8 +426,14 @@ denial_payload() {
   missing="${msg%% Recovery: *}"
   [[ "$(jq -r '.enforcement.denial_payload.enabled // false' "$RULES" 2>/dev/null || echo false)" == "true" ]] || return 0
   fix="$(denial_fix_command "$code")"
-  payload="$(jq -cn --arg code "$code" --arg missing "$missing" --arg fix "$fix" \
-    '{code:$code, missing:$missing, fix_command:$fix, recoverable:true}' 2>/dev/null)"
+  # Honest recoverability: a policy tamper is a host action; the agent cannot
+  # retry its way out of it, so the payload must not advertise recoverable:true.
+  local recoverable=true
+  case "$code" in
+    WF_POLICY_TAMPER) recoverable=false ;;
+  esac
+  payload="$(jq -cn --arg code "$code" --arg missing "$missing" --arg fix "$fix" --argjson rec "$recoverable" \
+    '{code:$code, missing:$missing, fix_command:$fix, recoverable:$rec}' 2>/dev/null)"
   [[ -n "$payload" ]] || payload="{\"code\":\"$code\",\"recoverable\":true}"
   printf 'WF_DENIAL: %s\n' "$payload"
 }
@@ -523,7 +525,7 @@ resolve_evidence() {
       ;;
     ledger)
       [[ -f "$ledger" && -n "$task_id" && "$val" == "PASS" ]] || return 1
-      phase="${FROM%_SCORED}"
+      phase="$FROM"
       ledger_phase_pass "$ledger" "$task_id" "$phase"
       ;;
     manual) [[ -n "$val" && ( "$FROM" == "BLOCKED" || "$TO" == "BLOCKED" || ( "$FROM" == "COMPLETE" && "$TO" == "INIT" ) ) ]] ;;
@@ -578,7 +580,7 @@ shell_mutating() {
 #   - the runtime policy manifest gates ENGINE SCRIPTS: stamped on first use,
 #     verified at every transition, tamper = deny.
 policy_integrity() {
-  local rules_sha have rel f recorded actual manifest="$SESSION_DIR/policy-manifest.json" mline
+  local rules_sha have rel f recorded actual manifest="$SESSION_DIR/policy-manifest.json" mline refresh_manifest=0
   if command -v sha256sum >/dev/null 2>&1; then
     rules_sha=$(sha256sum "$RULES" | cut -d' ' -f1)
   else
@@ -604,12 +606,16 @@ policy_integrity() {
     audit policy_stamp allow "stamped governance.rules_sha256 on first use"
   elif [[ "$have" != "$rules_sha" ]]; then
     _stamp_rules_sha || true
-    audit policy_rules_changed allow "rules.json changed mid-session; sha re-stamped as audit metadata"
+    # #2: rules.json changed mid-session. The shipped engine scripts normally
+    # change with it, so the runtime policy manifest must be re-stamped too;
+    # otherwise a legitimate release update denies as manifest tamper.
+    refresh_manifest=1
+    audit policy_rules_changed allow "rules.json changed mid-session; sha re-stamped and policy manifest refresh scheduled"
   fi
   local -a mfiles=()
   mapfile -t mfiles < <(jq -r '.enforcement.policy_manifest.files[]?' "$RULES" 2>/dev/null)
   [[ ${#mfiles[@]} -gt 0 ]] || return 0
-  if [[ ! -f "$manifest" ]]; then
+  if [[ ! -f "$manifest" || "$refresh_manifest" -eq 1 ]]; then
     mline=$(jq -n --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{generated_at:$ts,scripts:{}}')
     for rel in "${mfiles[@]}"; do
       # Same resolution as the verify loop below, so absolute entries (eval
@@ -621,7 +627,11 @@ policy_integrity() {
     done
     printf '%s\n' "$mline" > "${manifest}.tmp" && mv "${manifest}.tmp" "$manifest" \
       || deny "unable to stamp policy manifest" "$(wf_reason_code policy_tamper)"
-    audit policy_manifest_stamp allow "stamped runtime policy manifest on first use"
+    if [[ "$refresh_manifest" -eq 1 ]]; then
+      audit policy_manifest_refresh allow "re-stamped runtime policy manifest after rules.json changed"
+    else
+      audit policy_manifest_stamp allow "stamped runtime policy manifest on first use"
+    fi
     return 0
   fi
   for rel in "${mfiles[@]}"; do

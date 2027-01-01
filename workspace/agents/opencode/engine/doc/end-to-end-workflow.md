@@ -288,7 +288,7 @@ bash scripts/auto-score.sh --file "$CONTRACT" --rules rules/rules.json \
   --phase PLAN --judge-file /path/to/judge.json
 ```
 
-Exit codes: `0` PASS, `1` RETRY, `2` BLOCKED. Omit `--judge-file` and the row is marked `tier1_only`; a tier-1-only row cannot satisfy a judge-backed gate. `--tier 2` exports the judge prompt; `--persist-score` requires `--phase`.
+Exit codes: `0` PASS, `1` RETRY, `2` BLOCKED. Omit `--judge-file` and the row is marked `tier1_only`; a tier-1-only row cannot satisfy a judge-backed gate. `--tier 2` exports the judge prompt; `--persist-score` requires `--phase`. `--judge-file -` reads the judge artifact from stdin and `--judge-file 'inline:{...}'` accepts it inline, so scoring never requires a host file write.
 
 4. Record judge coverage and the decision:
 

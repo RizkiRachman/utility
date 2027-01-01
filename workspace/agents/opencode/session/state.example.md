@@ -18,7 +18,7 @@ None.
 |-----------|---------|-------|-------|------|---------|
 | 2026-11-01T09:14:02Z | sess-20261101-a1b2 | INIT | - | 3f9c1a2 | Session initialised from contract.template.json |
 | 2026-11-01T09:20:37Z | sess-20261101-a1b2 | PLAN | - | 7d21e8b | Plan produced by @system-analyst (5 tasks, 2 parallel-eligible) |
-| 2026-11-01T09:24:10Z | sess-20261101-a1b2 | PLAN_SCORED | 84 | 91ac04f | Plan accepted (score ≥ 70), spec gate passed |
+| 2026-11-01T09:24:10Z | sess-20261101-a1b2 | EXECUTE | 84 | 91ac04f | Plan accepted (score ≥ 70), spec gate passed |
 | 2026-11-01T09:31:55Z | sess-20261101-a1b2 | EXECUTE | - | c48b771 | Developer shards A/B dispatched (max_parallel_agents: 2) |
 
 Append-only. Each transition row is written by `scripts/snapshot-contract.sh`.

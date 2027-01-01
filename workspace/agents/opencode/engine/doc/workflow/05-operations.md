@@ -153,6 +153,8 @@ bash scripts/auto-persist.sh --triggered-by developer     # Tag the source agent
 
 `--tier 2` exports judge-prompt JSON only; it does not calculate a score or write a ledger row. The prompt carries `requirements.goal`, `acceptance_criteria`, and `constraints` without flattening their structure. To score an external judge result, use the default tiers with `--judge-file`. The result must be a JSON object with a numeric `score` from 0 to 100; optional `rationale`, `missing_items`, and `model` fields must have the expected types. Invalid artifacts fail without emitting a score or ledger row. `--judge-file` is rejected with `--tier 1` and prompt-export mode rather than silently ignored.
 
+`--judge-file` also accepts `-` (read the artifact from stdin) and `inline:<json>`. Both are materialized into a private temp file and removed on exit, so a scoring run never needs a host file write in a state that forbids one.
+
 ```bash
 bash scripts/auto-score.sh --file session/contract.json --rules rules/rules.json
 bash scripts/auto-score.sh --file contract.json --rules rules.json --score-only   # Just the number

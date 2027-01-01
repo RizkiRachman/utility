@@ -4,68 +4,62 @@
     "ops": [
       {
         "type": "replace",
-        "find": "      {\n        \"from\": \"PLAN\",\n        \"to\": \"PLAN_SCORED\",\n        \"require_score\": null\n      },",
-        "with": "      {\n        \"from\": \"PLAN\",\n        \"to\": \"EXECUTE\",\n        \"require_score\": 70,\n        \"canonical\": true,\n        \"description\": \"R1: scoring is a gate predicate on the edge, not a checkpoint state; phase_evidence requires ledger:PASS\"\n      },\n      {\n        \"from\": \"PLAN\",\n        \"to\": \"PLAN_SCORED\",\n        \"require_score\": null,\n        \"deprecated\": true\n      },",
+        "find": "      {\n        \"from\": \"PLAN\",\n        \"to\": \"PLAN_SCORED\",\n        \"require_score\": null,\n        \"deprecated\": true\n      },\n      {\n        \"from\": \"PLAN_SCORED\",\n        \"to\": \"EXECUTE\",\n        \"require_score\": 70\n      },\n      {\n        \"from\": \"EXECUTE\",\n        \"to\": \"REVIEW\",\n        \"require_score\": 70,\n        \"canonical\": true,\n        \"description\": \"R1: collapsed EXECUTE_SCORED gate; phase_evidence requires ledger:PASS\"\n      },\n      {\n        \"from\": \"EXECUTE\",\n        \"to\": \"EXECUTE_SCORED\",\n        \"require_score\": null,\n        \"deprecated\": true\n      },\n      {\n        \"from\": \"EXECUTE_SCORED\",\n        \"to\": \"REVIEW\",\n        \"require_score\": 70\n      },\n      {\n        \"from\": \"REVIEW\",\n        \"to\": \"COMPLETE\",\n        \"require_score\": 70,\n        \"canonical\": true,\n        \"description\": \"R1: collapsed REVIEW_SCORED gate; phase_evidence requires ledger:PASS\"\n      },\n      {\n        \"from\": \"REVIEW\",\n        \"to\": \"REVIEW_SCORED\",\n        \"require_score\": null,\n        \"deprecated\": true\n      },\n      {\n        \"from\": \"REVIEW_SCORED\",\n        \"to\": \"COMPLETE\",\n        \"require_score\": 70\n      },\n",
+        "with": "      {\n        \"from\": \"EXECUTE\",\n        \"to\": \"REVIEW\",\n        \"require_score\": 70,\n        \"canonical\": true,\n        \"description\": \"R1: scoring is a gate predicate on the edge; phase_evidence requires ledger:PASS\"\n      },\n      {\n        \"from\": \"REVIEW\",\n        \"to\": \"COMPLETE\",\n        \"require_score\": 70,\n        \"canonical\": true,\n        \"description\": \"R1: scoring is a gate predicate on the edge; phase_evidence requires ledger:PASS\"\n      },\n",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "      {\n        \"from\": \"EXECUTE\",\n        \"to\": \"EXECUTE_SCORED\",\n        \"require_score\": null\n      },",
-        "with": "      {\n        \"from\": \"EXECUTE\",\n        \"to\": \"REVIEW\",\n        \"require_score\": 70,\n        \"canonical\": true,\n        \"description\": \"R1: collapsed EXECUTE_SCORED gate; phase_evidence requires ledger:PASS\"\n      },\n      {\n        \"from\": \"EXECUTE\",\n        \"to\": \"EXECUTE_SCORED\",\n        \"require_score\": null,\n        \"deprecated\": true\n      },",
+        "find": "      {\n        \"from\": \"PLAN_SCORED\",\n        \"to\": \"PLAN\",\n        \"requires\": \"retry_allowed\",\n        \"description\": \"RETRY: re-plan with feedback\"\n      },\n      {\n        \"from\": \"EXECUTE_SCORED\",\n        \"to\": \"EXECUTE\",\n        \"requires\": \"retry_allowed\",\n        \"description\": \"RETRY: re-execute with feedback\"\n      },\n      {\n        \"from\": \"REVIEW_SCORED\",\n        \"to\": \"REVIEW\",\n        \"requires\": \"retry_allowed\",\n        \"description\": \"RETRY: re-review with feedback\"\n      },\n",
+        "with": "",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "      {\n        \"from\": \"REVIEW\",\n        \"to\": \"REVIEW_SCORED\",\n        \"require_score\": null\n      },",
-        "with": "      {\n        \"from\": \"REVIEW\",\n        \"to\": \"COMPLETE\",\n        \"require_score\": 70,\n        \"canonical\": true,\n        \"description\": \"R1: collapsed REVIEW_SCORED gate; phase_evidence requires ledger:PASS\"\n      },\n      {\n        \"from\": \"REVIEW\",\n        \"to\": \"REVIEW_SCORED\",\n        \"require_score\": null,\n        \"deprecated\": true\n      },",
+        "find": "      \"INIT\",\n      \"PLAN\",\n      \"PLAN_SCORED\",\n      \"EXECUTE\",\n      \"EXECUTE_SCORED\",\n      \"REVIEW\",\n      \"REVIEW_SCORED\",\n      \"COMPLETE\",\n      \"BLOCKED\"\n",
+        "with": "      \"INIT\",\n      \"PLAN\",\n      \"EXECUTE\",\n      \"REVIEW\",\n      \"COMPLETE\",\n      \"BLOCKED\"\n",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "    \"phase_evidence\": {\n      \"PLAN_SCORED->EXECUTE\": \"ledger\",",
-        "with": "    \"phase_evidence\": {\n      \"PLAN->EXECUTE\": \"ledger\",\n      \"EXECUTE->REVIEW\": \"ledger\",\n      \"REVIEW->COMPLETE\": \"ledger\",\n      \"PLAN_SCORED->EXECUTE\": \"ledger\",",
+        "find": "      \"REVIEW->COMPLETE\": \"ledger\",\n      \"PLAN_SCORED->EXECUTE\": \"ledger\",\n      \"EXECUTE_SCORED->REVIEW\": \"ledger\",\n      \"REVIEW_SCORED->COMPLETE\": \"ledger\",\n",
+        "with": "      \"REVIEW->COMPLETE\": \"ledger\",\n",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "    \"continuation_edge\": \"COMPLETE->INIT\",\n    \"phase_evidence\": {",
-        "with": "    \"continuation_edge\": \"COMPLETE->INIT\",\n    \"denial_payload\": {\n      \"enabled\": true,\n      \"description\": \"R4: every controller denial prints a second stderr line 'WF_DENIAL: {code, missing, fix_command, recoverable}' after the unchanged 'WorkflowPolicy[OP][CODE]: msg' first line.\"\n    },\n    \"exit_requires\": {\n      \"PLAN\": [\n        \"ledger:PASS\"\n      ],\n      \"EXECUTE\": [\n        \"ledger:PASS\"\n      ],\n      \"REVIEW\": [\n        \"ledger:PASS\",\n        \"judge_backed\"\n      ],\n      \"description\": \"R2: evidence a phase must prove before leaving it. Checked in one pass by scripts/phase-exit.sh; a contract may declare its own governance.exit_requires.<PHASE>.\"\n    },\n    \"phase_evidence\": {",
+        "find": "        \"PLAN\",\n        \"PLAN_SCORED\",\n        \"EXECUTE\",\n        \"EXECUTE_SCORED\",\n        \"REVIEW\",\n        \"REVIEW_SCORED\"\n",
+        "with": "        \"PLAN\",\n        \"EXECUTE\",\n        \"REVIEW\"\n",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "      \"write_allowed_states\": [\n        \"PLAN\",\n        \"EXECUTE\",\n        \"REVIEW\"\n      ],",
-        "with": "      \"write_allowed_states\": [\n        \"EXECUTE\"\n      ],",
+        "find": "        \"INIT\": \"product-manager\",\n        \"PLAN\": \"system-analyst\",\n        \"PLAN_SCORED\": \"orchestrator\",\n        \"EXECUTE\": \"developer\",\n        \"EXECUTE_SCORED\": \"orchestrator\",\n        \"REVIEW\": \"quality-analyst\",\n        \"REVIEW_SCORED\": \"orchestrator\",\n        \"COMPLETE\": \"learner\",\n",
+        "with": "        \"INIT\": \"product-manager\",\n        \"PLAN\": \"system-analyst\",\n        \"EXECUTE\": \"developer\",\n        \"REVIEW\": \"quality-analyst\",\n        \"COMPLETE\": \"learner\",\n",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "      \"policy_integrity\": false,",
-        "with": "      \"policy_integrity\": true,",
+        "find": "        \"PLAN_SCORED\": {\n          \"owner\": \"orchestrator\",\n          \"tier\": \"executor\",\n          \"reviewers\": [\n            \"software-architect\"\n          ]\n        },\n        \"EXECUTE\": {\n          \"owner\": \"developer\",\n          \"tier\": \"executor\"\n        },\n        \"EXECUTE_SCORED\": {\n          \"owner\": \"orchestrator\",\n          \"tier\": \"executor\",\n          \"reviewers\": [\n            \"software-architect\"\n          ]\n        },\n        \"REVIEW\": {\n",
+        "with": "        \"EXECUTE\": {\n          \"owner\": \"developer\",\n          \"tier\": \"executor\"\n        },\n        \"REVIEW\": {\n",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "      \"interim_unblock\": {\n        \"reason\": \"Bootstrap ordering traps (analysis heat-map #1) deadlocked agents: envelope loss left rules_sha256 unstampable, denying writes and repair alike; docs-only work was denied PLAN->EXECUTE for lacking a scored ledger row.\",\n        \"changes\": [\n          \"write_allowed_states widened to PLAN/EXECUTE/REVIEW so legitimate phase work (including docs) is not write-gated behind a scored ledger\",\n          \"policy_integrity disabled until the manifest-stamp catch-22 is fixed (R7 in docs/planning/refactor-plan.md); re-enable with R7\",\n          \"Revert both to write_allowed_states=[EXECUTE] and policy_integrity=true when refactor-plan R1+R7 land\"\n        ],\n        \"tracked_by\": \"workspace/agents/opencode/docs/planning/refactor-plan.md (R7)\"\n      },\n      \"description\": \"Every task follows the full state machine. Host file writes and recognized shell mutations are allowed in PLAN/EXECUTE/REVIEW (interim; EXECUTE-only after R7); classified MCP mutations follow their explicit state allowlist; every mutating or delivery path passes state, receipt, and terminal-state preflights.\"",
-        "with": "      \"description\": \"Every task follows the full state machine. Host file writes and recognized shell mutations are allowed in EXECUTE only (0.8.3 interim_unblock retired with R1+R7); classified MCP mutations follow their explicit state allowlist; every mutating or delivery path passes state, receipt, and terminal-state preflights.\"",
+        "find": "        \"REVIEW_SCORED\": {\n          \"owner\": \"orchestrator\",\n          \"tier\": \"executor\"\n        },\n        \"COMPLETE\": {\n",
+        "with": "        \"COMPLETE\": {\n",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "        \"fallback\": [\n          \"kanari/glm-5.3-flash\"\n        ],",
-        "with": "        \"fallback\": [\n          \"sumopod/glm-5.3-flash\"\n        ],",
+        "find": "    \"system-analyst\": [\n      \"INIT\",\n      \"PLAN\",\n      \"PLAN_SCORED\"\n    ],\n    \"software-architect\": [\n      \"INIT\",\n      \"PLAN\",\n      \"PLAN_SCORED\",\n      \"REVIEW\"\n    ],\n    \"developer\": [\n      \"EXECUTE\",\n      \"EXECUTE_SCORED\"\n    ],\n    \"devops-engineer\": [\n      \"EXECUTE\",\n      \"EXECUTE_SCORED\",\n      \"REVIEW\"\n    ],\n    \"quality-analyst\": [\n      \"REVIEW\",\n      \"REVIEW_SCORED\"\n    ],\n    \"security-engineer\": [\n      \"REVIEW\",\n      \"REVIEW_SCORED\"\n    ],\n",
+        "with": "    \"system-analyst\": [\n      \"INIT\",\n      \"PLAN\"\n    ],\n    \"software-architect\": [\n      \"INIT\",\n      \"PLAN\",\n      \"REVIEW\"\n    ],\n    \"developer\": [\n      \"EXECUTE\"\n    ],\n    \"devops-engineer\": [\n      \"EXECUTE\",\n      \"REVIEW\"\n    ],\n    \"quality-analyst\": [\n      \"REVIEW\"\n    ],\n    \"security-engineer\": [\n      \"REVIEW\"\n    ],\n",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "        \"require_reviewer_model\": \"sumopod/glm-5.3-flash\",",
-        "with": "        \"require_reviewer_model\": \"kanari/deepseek-v4.1-flash-1214\",",
-        "count": 1
-      },
-      {
-        "type": "replace",
-        "find": "        \"desc\": \"Separation is model-level: glm-5.3-flash executor vs glm-5.3-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.\",",
-        "with": "        \"desc\": \"Separation is model-level: glm-5.3-flash executor vs deepseek-v4.1-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.\",",
+        "find": "    \"learner\": [\n      \"REVIEW_SCORED\",\n      \"COMPLETE\"\n    ],\n",
+        "with": "    \"learner\": [\n      \"COMPLETE\"\n    ],\n",
         "count": 1
       }
     ]
@@ -75,42 +69,152 @@
     "ops": [
       {
         "type": "replace",
-        "find": "phase_score_threshold() {\n  local phase=\"$1\"\n  jq -er --arg from \"${phase}_SCORED\" '\n    [.state_machine.transitions[]\n      | select(.from == $from and (.require_score | type == \"number\"))\n      | .require_score]\n    | unique\n    | if length == 1 then .[0] else error(\"missing or ambiguous score threshold\") end\n  ' \"$RULES\" 2>/dev/null\n}",
-        "with": "phase_score_threshold() {\n  local phase=\"$1\"\n  # R1: the score gate lives on the edge. A coherent rules file carries the\n  # same require_score on the collapsed edge (${phase} -> next phase) and on\n  # the deprecated checkpoint edge (${phase}_SCORED -> next phase). When a\n  # harness tunes only the legacy edge (T15), the legacy value wins so both\n  # sides of the rollout agree.\n  jq -er --arg direct \"$phase\" --arg legacy \"${phase}_SCORED\" '\n    [.state_machine.transitions[]\n      | select((.from == $direct or .from == $legacy) and (.require_score | type == \"number\"))\n      | {from: .from, score: .require_score}] as $edges\n    | ([$edges[].score] | unique) as $vals\n    | if ($vals | length) == 1 then $vals[0]\n      elif ($edges | map(select(.from == $legacy)) | length) > 0 then\n        ($edges | map(select(.from == $legacy)) | .[0].score)\n      elif ($edges | length) > 0 then $edges[0].score\n      else error(\"missing or ambiguous score threshold\") end\n  ' \"$RULES\" 2>/dev/null\n}",
+        "find": "  # R1: the score gate lives on the edge. A coherent rules file carries the\n  # same require_score on the collapsed edge (${phase} -> next phase) and on\n  # the deprecated checkpoint edge (${phase}_SCORED -> next phase). When a\n  # harness tunes only the legacy edge (T15), the legacy value wins so both\n  # sides of the rollout agree.\n  jq -er --arg direct \"$phase\" --arg legacy \"${phase}_SCORED\" '\n    [.state_machine.transitions[]\n      | select((.from == $direct or .from == $legacy) and (.require_score | type == \"number\"))\n      | {from: .from, score: .require_score}] as $edges\n    | ([$edges[].score] | unique) as $vals\n    | if ($vals | length) == 1 then $vals[0]\n      elif ($edges | map(select(.from == $legacy)) | length) > 0 then\n        ($edges | map(select(.from == $legacy)) | .[0].score)\n      elif ($edges | length) > 0 then $edges[0].score\n      else error(\"missing or ambiguous score threshold\") end\n  ' \"$RULES\" 2>/dev/null\n",
+        "with": "  # R1 (6-state): the score gate lives on the phase's exit edge\n  # (${phase} -> next phase). There is no *_SCORED checkpoint state.\n  jq -er --arg direct \"$phase\" '\n    [.state_machine.transitions[]\n      | select(.from == $direct and (.require_score | type == \"number\"))\n      | .require_score] as $scores\n    | ($scores | unique) as $vals\n    | if ($vals | length) == 1 then $vals[0]\n      else error(\"missing or ambiguous score threshold\") end\n  ' \"$RULES\" 2>/dev/null\n",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "# deny REASON [REASON_CODE]: stable reason codes travel on stderr and in the\n# audit record so agents can rank and trend denials (I-05).\ndeny() {\n  local msg=\"$1\" code=\"${2:-WF_UNKNOWN}\"\n  echo \"WorkflowPolicy[$OP][$code]: $msg\" >&2\n  audit \"$OP\" deny \"code=$code $msg\" 2>/dev/null || true\n  exit 1\n}",
-        "with": "denial_fix_command() {\n  local code=\"$1\"\n  case \"$code\" in\n    WF_SESSION_BOOTSTRAP_MISSING|WF_SESSION_BOOTSTRAP_MISMATCH)\n      printf 'bash %s/bootstrap-session.sh --json' \"$SCRIPT_DIR\" ;;\n    WF_PROTECTED_TARGET|WF_SHELL_WRITE|WF_REDIRECT_PROTECTED|WF_OPAQUE_SHELL|WF_MUTATING_STATE|WF_UNCLASSIFIED_STATE)\n      printf 'run the write inside EXECUTE: bash %s/transition.sh --to EXECUTE --agent %s --evidence ledger:PASS' \"$SCRIPT_DIR\" \"${AGENT:-orchestrator}\" ;;\n    WF_CONTRACT_MISSING|WF_CONTRACT_UNPARSEABLE|WF_CONTRACT_UNRECOVERABLE)\n      recovery_command \"${AGENT:-orchestrator}\" contract_unparsed ;;\n    WF_EVIDENCE_INVALID)\n      printf 'bash %s/phase-exit.sh --phase %s --contract %s  # lists every missing exit requirement' \"$SCRIPT_DIR\" \"${FROM:-PLAN}\" \"$CONTRACT\" ;;\n    *)\n      printf 'bash %s/state-guard.sh --agent %s  # inspect the reported constraint' \"$SCRIPT_DIR\" \"${AGENT:-orchestrator}\" ;;\n  esac\n}\n# R4: every denial also carries a machine-readable recovery payload on its own\n# line. The first line stays byte-identical (the guard reads the [CODE] token\n# from it and pins its wording); this line is additive.\ndenial_payload() {\n  local code=\"$1\" msg=\"$2\" fix payload missing\n  # Keep the human recovery hint out of the payload: a caller that parses\n  # the deny line for the Recovery command (T55) must see exactly one\n  # command, never the JSON-escaped copy of the same hint.\n  missing=\"${msg%% Recovery: *}\"\n  [[ \"$(jq -r '.enforcement.denial_payload.enabled // false' \"$RULES\" 2>/dev/null || echo false)\" == \"true\" ]] || return 0\n  fix=\"$(denial_fix_command \"$code\")\"\n  payload=\"$(jq -cn --arg code \"$code\" --arg missing \"$missing\" --arg fix \"$fix\" \\\n    '{code:$code, missing:$missing, fix_command:$fix, recoverable:true}' 2>/dev/null)\"\n  [[ -n \"$payload\" ]] || payload=\"{\\\"code\\\":\\\"$code\\\",\\\"recoverable\\\":true}\"\n  printf 'WF_DENIAL: %s\\n' \"$payload\"\n}\n# deny REASON [REASON_CODE]: stable reason codes travel on stderr and in the\n# audit record so agents can rank and trend denials (I-05).\ndeny() {\n  local msg=\"$1\" code=\"${2:-WF_UNKNOWN}\"\n  echo \"WorkflowPolicy[$OP][$code]: $msg\" >&2\n  denial_payload \"$code\" \"$msg\" >&2\n  audit \"$OP\" deny \"code=$code $msg\" 2>/dev/null || true\n  exit 1\n}",
+        "find": "      phase=\"${FROM%_SCORED}\"\n",
+        "with": "      phase=\"$FROM\"\n",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "    WF_EVIDENCE_INVALID)\n      printf 'bash %s/phase-exit.sh --phase %s --contract %s  # lists every missing exit requirement' \"$SCRIPT_DIR\" \"${FROM:-PLAN}\" \"$CONTRACT\" ;;\n",
+        "with": "    WF_POLICY_TAMPER)\n      printf 'host action, not agent-recoverable: an engine policy artifact changed or cannot be verified; compare the engine scripts against %s/policy-manifest.json' \"$SESSION_DIR\" ;;\n    WF_EVIDENCE_INVALID)\n      printf 'bash %s/phase-exit.sh --phase %s --contract %s  # lists every missing exit requirement' \"$SCRIPT_DIR\" \"${FROM:-PLAN}\" \"$CONTRACT\" ;;\n",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "  fix=\"$(denial_fix_command \"$code\")\"\n  payload=\"$(jq -cn --arg code \"$code\" --arg missing \"$missing\" --arg fix \"$fix\" \\\n    '{code:$code, missing:$missing, fix_command:$fix, recoverable:true}' 2>/dev/null)\"\n",
+        "with": "  fix=\"$(denial_fix_command \"$code\")\"\n  # Honest recoverability: a policy tamper is a host action; the agent cannot\n  # retry its way out of it, so the payload must not advertise recoverable:true.\n  local recoverable=true\n  case \"$code\" in\n    WF_POLICY_TAMPER) recoverable=false ;;\n  esac\n  payload=\"$(jq -cn --arg code \"$code\" --arg missing \"$missing\" --arg fix \"$fix\" --argjson rec \"$recoverable\" \\\n    '{code:$code, missing:$missing, fix_command:$fix, recoverable:$rec}' 2>/dev/null)\"\n",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "  local rules_sha have rel f recorded actual manifest=\"$SESSION_DIR/policy-manifest.json\" mline\n",
+        "with": "  local rules_sha have rel f recorded actual manifest=\"$SESSION_DIR/policy-manifest.json\" mline refresh_manifest=0\n",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "  elif [[ \"$have\" != \"$rules_sha\" ]]; then\n    _stamp_rules_sha || true\n    audit policy_rules_changed allow \"rules.json changed mid-session; sha re-stamped as audit metadata\"\n  fi\n",
+        "with": "  elif [[ \"$have\" != \"$rules_sha\" ]]; then\n    _stamp_rules_sha || true\n    # #2: rules.json changed mid-session. The shipped engine scripts normally\n    # change with it, so the runtime policy manifest must be re-stamped too;\n    # otherwise a legitimate release update denies as manifest tamper.\n    refresh_manifest=1\n    audit policy_rules_changed allow \"rules.json changed mid-session; sha re-stamped and policy manifest refresh scheduled\"\n  fi\n",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "  if [[ ! -f \"$manifest\" ]]; then\n",
+        "with": "  if [[ ! -f \"$manifest\" || \"$refresh_manifest\" -eq 1 ]]; then\n",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "    audit policy_manifest_stamp allow \"stamped runtime policy manifest on first use\"\n    return 0\n",
+        "with": "    if [[ \"$refresh_manifest\" -eq 1 ]]; then\n      audit policy_manifest_refresh allow \"re-stamped runtime policy manifest after rules.json changed\"\n    else\n      audit policy_manifest_stamp allow \"stamped runtime policy manifest on first use\"\n    fi\n    return 0\n",
         "count": 1
       }
     ]
   },
   {
-    "file": "workspace/agents/opencode/engine/scripts/record-evidence.sh",
+    "file": "workspace/agents/opencode/engine/scripts/auto-score.sh",
     "ops": [
       {
         "type": "replace",
-        "find": "if [[ -z \"$CONTRACT\" ]]; then\n  PROJECT_ROOT=\"$(resolve_project_root \"$SCRIPT_DIR/..\")\"\n  CONTRACT=\"$(resolve_session_dir \"$PROJECT_ROOT\")/contract.json\"\n  vlog \"no --file given; resolved contract: $CONTRACT\"\nfi",
-        "with": "if [[ -z \"$CONTRACT\" ]]; then\n  # R7/R8: honor the per-session envelope (WORKFLOW_SESSION_DIR) the same way\n  # the controller and bootstrap-session.sh do; fall back to the project\n  # session dir for legacy checkouts and fixtures.\n  if [[ -n \"${WORKFLOW_SESSION_DIR:-}\" ]]; then\n    CONTRACT=\"${WORKFLOW_SESSION_DIR%/}/contract.json\"\n  else\n    PROJECT_ROOT=\"$(resolve_project_root \"$SCRIPT_DIR/..\")\"\n    CONTRACT=\"$(resolve_session_dir \"$PROJECT_ROOT\")/contract.json\"\n  fi\n  vlog \"no --file given; resolved contract: $CONTRACT\"\nfi",
+        "find": "                | select(endswith(\"_SCORED\"))\n                | rtrimstr(\"_SCORED\")\n",
+        "with": "",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "    --judge-file PATH External LLM judge result JSON\n",
+        "with": "    --judge-file PATH External LLM judge result JSON; PATH may be -\n                      (read the artifact from stdin) or inline:<json> so a\n                      host file write is never required\n",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "    local judge_usable=false\n",
+        "with": "    local judge_usable=false JUDGE_TMP=\"\"\n",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "        if [[ ! -f \"$JUDGE_FILE\" ]]; then\n            echo \"ERROR: judge file not found: $JUDGE_FILE\" >&2\n            exit 2\n        fi\n",
+        "with": "        # #4: the judge artifact must not require a host file write. PLAN\n        # forbids host writes, so accept `-` (stdin) and `inline:<json>` and\n        # materialize them into a private temp file for the jq passes below.\n        case \"$JUDGE_FILE\" in\n            -)\n                JUDGE_TMP=\"$(mktemp \"${TMPDIR:-/tmp}/judge.XXXXXX\")\" || {\n                    echo \"ERROR: unable to materialize judge artifact from stdin\" >&2\n                    exit 2; }\n                cat > \"$JUDGE_TMP\" || { echo \"ERROR: no judge artifact on stdin\" >&2; exit 2; }\n                JUDGE_FILE=\"$JUDGE_TMP\" ;;\n            inline:*)\n                JUDGE_TMP=\"$(mktemp \"${TMPDIR:-/tmp}/judge.XXXXXX\")\" || {\n                    echo \"ERROR: unable to materialize inline judge artifact\" >&2\n                    exit 2; }\n                printf '%s\\n' \"${JUDGE_FILE#inline:}\" > \"$JUDGE_TMP\"\n                JUDGE_FILE=\"$JUDGE_TMP\" ;;\n        esac\n        if [[ -n \"$JUDGE_TMP\" ]]; then trap 'rm -f \"$JUDGE_TMP\"' EXIT; fi\n        if [[ ! -f \"$JUDGE_FILE\" ]]; then\n            echo \"ERROR: judge file not found: $JUDGE_FILE (use -, inline:<json>, or a readable path)\" >&2\n            exit 2\n        fi\n",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "                      *_SCORED state from making the envelope schema-invalid.\n",
+        "with": "                      post-score state from making the envelope schema-invalid.\n",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "    # a *_SCORED state then makes the envelope schema-invalid and routes to\n",
+        "with": "    # a post-score state then makes the envelope schema-invalid and routes to\n",
         "count": 1
       }
     ]
   },
   {
-    "file": "workspace/agents/opencode/engine/plugins/opencode-workflow-guard/guard.js",
+    "file": "workspace/agents/opencode/engine/scripts/state-guard.sh",
     "ops": [
       {
         "type": "replace",
-        "find": "const codeFrom = (stderr) => (String(stderr || \"\").match(/\\[([A-Z_]+)\\]/) || [])[1] || null;\nconst firstLine = (stderr) => String(stderr || \"\").split(\"\\n\")[0].replace(/^WorkflowPolicy\\[[^\\]]*\\](\\[[A-Z_]+\\])?:\\s*/, \"\");",
-        "with": "const codeFrom = (stderr) => (String(stderr || \"\").match(/\\[([A-Z_]+)\\]/) || [])[1] || null;\nconst firstLine = (stderr) => String(stderr || \"\").split(\"\\n\")[0].replace(/^WorkflowPolicy\\[[^\\]]*\\](\\[[A-Z_]+\\])?:\\s*/, \"\");\n// R4: the controller emits its recovery payload on a second stderr line\n// (WF_DENIAL: {...}); it is additive and must reach the agent verbatim.\nconst denialPayload = (stderr) => (String(stderr || \"\").match(/^WF_DENIAL: (.+)$/m) || [])[1] || null;",
+        "find": "  if [[ \"$ST\" != \"INIT\" && \"$ST\" != \"PLAN\" && \"$ST\" != \"PLAN_SCORED\" && ! -f \"$LEDGER\" ]]; then\n",
+        "with": "  if [[ \"$ST\" != \"INIT\" && \"$ST\" != \"PLAN\" && ! -f \"$LEDGER\" ]]; then\n",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "file": "workspace/agents/opencode/engine/scripts/contract-enforcer.sh",
+    "ops": [
+      {
+        "type": "replace",
+        "find": "    local valid_states=\"INIT PLAN PLAN_SCORED EXECUTE EXECUTE_SCORED REVIEW REVIEW_SCORED COMPLETE BLOCKED\"\n",
+        "with": "    local valid_states=\"INIT PLAN EXECUTE REVIEW COMPLETE BLOCKED\"\n",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "file": "workspace/agents/opencode/engine/scripts/loop-guard.sh",
+    "ops": [
+      {
+        "type": "replace",
+        "find": "# delegation and after every *_SCORED verdict); agents never self-exempt.\n",
+        "with": "# delegation and after every scored verdict); agents never self-exempt.\n",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "file": "workspace/agents/opencode/session/state.example.md",
+    "ops": [
+      {
+        "type": "replace",
+        "find": "| 2026-11-01T09:24:10Z | sess-20261101-a1b2 | PLAN_SCORED | 84 | 91ac04f | Plan accepted (score \u2265 70), spec gate passed |\n",
+        "with": "| 2026-11-01T09:24:10Z | sess-20261101-a1b2 | EXECUTE | 84 | 91ac04f | Plan accepted (score \u2265 70), spec gate passed |\n",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "file": "workspace/agents/opencode/engine/scripts/eval-tasks/T15-enforcement-gates.sh",
+    "ops": [
+      {
+        "type": "replace",
+        "find": "# Also tune the legacy checkpoint edge when the rules file still carries it\n# (9-state rules.json); phase_score_threshold prefers that edge when present,\n# so tuning only one side leaves the threshold unchanged.\njq '(.state_machine.transitions[] | select(.from==\"PLAN_SCORED\" and .to==\"EXECUTE\") | .require_score)=90' \"$D/rules.json\" > \"$D/r.new\" && mv \"$D/r.new\" \"$D/rules.json\"\n",
+        "with": "",
         "count": 1
       },
       {
         "type": "replace",
-        "find": "const policyThrow = (r) => {\n  throw new PolicyError(`WorkflowPolicy: ${firstLine(r.stderr)} (see session/workflow-audit.jsonl)`);\n};",
-        "with": "const policyThrow = (r) => {\n  const payload = denialPayload(r.stderr);\n  throw new PolicyError(\n    `WorkflowPolicy: ${firstLine(r.stderr)} (see session/workflow-audit.jsonl)`\n    + (payload ? `\\nWF_DENIAL: ${payload}` : \"\"),\n  );\n};",
+        "find": "jq '(.state_machine.transitions[] | select(.from==\"PLAN_SCORED\" and .to==\"EXECUTE\") | .require_score)=70' \"$D/rules.json\" > \"$D/r.new\" && mv \"$D/r.new\" \"$D/rules.json\"\n",
+        "with": "",
         "count": 1
       }
     ]
