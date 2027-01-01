@@ -9,9 +9,10 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 IDX="$ENGINE/plugins/opencode-workflow-guard/index.js"
-R="$ENGINE/rules/rules.json"
+R="$(wf_rules_file)"
 OC="$ENGINE/../config/opencode.json"
 [[ -f "$OC" ]] || OC="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json"
 [[ -f "$OC" ]] || OC="/home/node/.config/opencode/opencode.json"

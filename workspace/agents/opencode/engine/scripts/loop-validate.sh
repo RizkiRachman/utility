@@ -34,7 +34,7 @@ CONTRACT_DIR="$(wf_contract_dir)"
 if [ -n "$CONTRACT_DIR" ] && [ -d "$CONTRACT_DIR" ]; then
   while IFS= read -r -d '' f; do check_json "$f"; done < <(find "$CONTRACT_DIR" -maxdepth 1 -name '*.json' -print0 2>/dev/null)
 fi
-for f in "$ENGINE/rules/rules.json" "$ENGINE/rules/rules.schema.json" "$ENGINE/opencode.json.template"; do
+for f in "$(wf_rules_file)" "$(wf_rules_schema)" "$ENGINE/opencode.json.template"; do
   [ -f "$f" ] && check_json "$f"
 done
 if [ "$MODE" = "repo" ]; then

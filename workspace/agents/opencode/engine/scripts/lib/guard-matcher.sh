@@ -94,11 +94,19 @@ wf_reason_code() {
 
 # reason_code_doc CODE
 # Data-only companion of wf_reason_code (WP3): prints the
-# sanctioned_alternative for a reason code from rules/reason-codes.json.
+# sanctioned_alternative for a reason code from plugins/opencode-workflow-guard/rules/reason-codes.json.
 # Vocabulary and documentation only - no deny path reads it. Unknown codes
 # print an empty string. jq is the only dependency.
 reason_code_doc() {
-  local doc="${REASON_CODES_FILE:-${ENGINE_ROOT:-.}/rules/reason-codes.json}"
+  local doc="${REASON_CODES_FILE:-}"
+  if [[ -z "$doc" ]] && command -v wf_reason_codes >/dev/null 2>&1; then
+    doc="$(wf_reason_codes 2>/dev/null || true)"
+  fi
+  if [[ -z "$doc" ]]; then
+    local lib_dir
+    lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    doc="${ENGINE_ROOT:-$lib_dir/../..}/plugins/opencode-workflow-guard/rules/reason-codes.json"
+  fi
   [[ -f "$doc" ]] || { printf ''; return 0; }
   jq -r --arg c "$1" '.[$c].sanctioned_alternative // ""' "$doc" 2>/dev/null || printf ''
 }

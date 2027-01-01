@@ -6,13 +6,14 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 C="$ENGINE/scripts/workflow-controller.sh"
 M="$ENGINE/scripts/lib/guard-matcher.sh"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
 printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
-export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$ENGINE/rules/rules.json"
+export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$(wf_rules_file)"
 HEAD="$D/audit.jsonl.head"
 pass=0; fail=0
 ok()  { pass=$((pass+1)); }
@@ -71,7 +72,7 @@ printf '%s\n' '{"op":"legacy","note":"pre-chain record"}' '{"op":"legacy-2"}' > 
 expect_eq "legacy prefix verifies" "OK" "$(AUDIT_FILE="$L" bash "$C" --verify-chain 2>/dev/null)"
 
 # 9. reason-codes.json is valid JSON and covers every wf_reason_code case.
-RC="$ENGINE/rules/reason-codes.json"
+RC="$(wf_reason_codes)"
 jq -e . "$RC" >/dev/null 2>&1 && ok || bad "reason-codes.json not valid JSON"
 codes=$(sed -n '/^wf_reason_code()/,/^}/p' "$M" | grep -oE '^[[:space:]]*[a-z_]+\)' | tr -d ' )' | sort -u)
 [[ -n "$codes" ]] && ok || bad "no reason code cases extracted from matcher"

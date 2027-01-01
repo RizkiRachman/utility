@@ -4,6 +4,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 C="$ENGINE/scripts/workflow-controller.sh"; T="$ENGINE/scripts/transition.sh"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
@@ -14,7 +15,7 @@ jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg dir "$D" \
    | .session.task_id = "ses_t5"
    | .governance.memory_bootstrap = {at: $at, contract_recalled: true, lessons_found: 0}' \
   "$D/contract.json" > "$D/contract.new" && mv "$D/contract.new" "$D/contract.json"
-export OPENCODE_SESSION_ID=ses_t5 CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$ENGINE/rules/rules.json"
+export OPENCODE_SESSION_ID=ses_t5 CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$(wf_rules_file)"
 pass=0; fail=0
 expect() {
   local want="$1" label="$2"; shift 2
@@ -91,7 +92,7 @@ fi
 # Concurrent distinct attempts must each increment the serialized budget.
 concurrent_state="$D/concurrent-loop.json"
 loop_rules="$D/loop-rules.json"
-jq '.enforcement.loop_guard.max_loop_iterations=30' "$ENGINE/rules/rules.json" > "$loop_rules"
+jq '.enforcement.loop_guard.max_loop_iterations=30' "$(wf_rules_file)" > "$loop_rules"
 pids=()
 for n in $(seq 1 24); do
   hash=$(printf 'concurrent attempt %s' "$n" | shasum -a 256 | cut -d' ' -f1)

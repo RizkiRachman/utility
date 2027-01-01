@@ -4,6 +4,7 @@
 # checks the mirror still matches the thresholds in auto-score.sh source.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/../../lib/plugin-assets.sh"
 AUTO_SCORE="$(cd "$SCRIPT_DIR/../.." && pwd)/auto-score.sh"
 
 verdict_of() {
@@ -97,7 +98,7 @@ fi
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir "$D/denied" "$D/clean"
 template="$SCRIPT_DIR/../../../plugins/opencode-workflow-guard/contract/contract.template.json"
-rules="$SCRIPT_DIR/../../../rules/rules.json"
+rules="$(wf_rules_file)"
 if cp "$template" "$D/denied/contract.json" && cp "$template" "$D/clean/contract.json"; then
   printf '%s\n' '{"op":"pre_tool_action","status":"deny"}' > "$D/denied/workflow-audit.jsonl"
   denied_score=$(bash "$AUTO_SCORE" --file "$D/denied/contract.json" --rules "$rules" --tier 1 --score-only 2>/dev/null)

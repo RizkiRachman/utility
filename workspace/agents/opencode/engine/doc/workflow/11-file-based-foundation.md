@@ -13,7 +13,7 @@ Status: landed in shadow mode. Everything here is additive: existing gates and t
 | Idempotency | `scripts/transition.sh --idempotency-key KEY` | Before applying, the journal is checked for a committed line with the same key. Found: prints `ALREADY_APPLIED`, exits 0, writes nothing. No retries are added anywhere. |
 | Recovery report | `scripts/transition.sh --recover` | Read-only: prints the last journal line and whether the contract revision matches it. |
 | Outcome vocabulary | `scripts/lib/guard-matcher.sh` | Constants: `ALLOWED`, `DENIED`, `STALE_REVISION`, `ALREADY_APPLIED`, `LOCK_TIMEOUT`, `CONTROLLER_ERROR`, `SHADOW_DENY`. Vocabulary only; nothing branches on them yet. |
-| Rollout modes | `rules/rules.json` | `rollout.default_mode` is `shadow`; modes are `shadow`, `warn`, `enforce`. The controller stamps `mode` on audit records. |
+| Rollout modes | `plugins/opencode-workflow-guard/rules/rules.json` | `rollout.default_mode` is `shadow`; modes are `shadow`, `warn`, `enforce`. The controller stamps `mode` on audit records. |
 
 ## Shadow Semantics
 

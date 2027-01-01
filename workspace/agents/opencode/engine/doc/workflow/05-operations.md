@@ -66,7 +66,7 @@ sandbox/                     ← Session playground (project root; contents giti
 | **Session resume** | Load `session/contract.json` + `session/state.md`; snapshot to record the resume |
 | **Post-transition** | Run `update all states`: lean-ctx re-index → snapshot → save session |
 
-Scratch work belongs in `sandbox/<session-slug>/`, one folder per live session. Writes stay inside your own folder, other sessions' folders are read-only, and nothing in the sandbox is committed. Promote anything durable before COMPLETE; full rules live in the project-root `sandbox/README.md`, the machine-readable form in `rules/rules.json` -> `enforcement.sandbox`.
+Scratch work belongs in `sandbox/<session-slug>/`, one folder per live session. Writes stay inside your own folder, other sessions' folders are read-only, and nothing in the sandbox is committed. Promote anything durable before COMPLETE; full rules live in the project-root `sandbox/README.md`, the machine-readable form in `plugins/opencode-workflow-guard/rules/rules.json` -> `enforcement.sandbox`.
 
 The `session/state.md` is an append-only chronological log - every state transition creates a new entry with timestamp, session id, state, score, and summary. This provides a durable audit trail for every session.
 
@@ -109,7 +109,7 @@ Three pillars of orchestration observability:
 
 Five scripts maintain code quality, architecture conventions, and contract integrity. All are integrated into CI and should be run before commit.
 
-**`scripts/validate-contract.sh`** - Seven-step envelope validation: JSON validity, required fields, state enum validation, nested field structure, content quality scoring, field-level ACL enforcement, and transition validation against rules/rules.json. Enforces the contract envelope integrity at every state change.
+**`scripts/validate-contract.sh`** - Seven-step envelope validation: JSON validity, required fields, state enum validation, nested field structure, content quality scoring, field-level ACL enforcement, and transition validation against plugins/opencode-workflow-guard/rules/rules.json. Enforces the contract envelope integrity at every state change.
 
 ```bash
 bash scripts/validate-contract.sh --file session/contract.json --score
@@ -156,15 +156,15 @@ bash scripts/auto-persist.sh --triggered-by developer     # Tag the source agent
 `--judge-file` also accepts `-` (read the artifact from stdin) and `inline:<json>`. Both are materialized into a private temp file and removed on exit, so a scoring run never needs a host file write in a state that forbids one.
 
 ```bash
-bash scripts/auto-score.sh --file session/contract.json --rules rules/rules.json
+bash scripts/auto-score.sh --file session/contract.json --rules plugins/opencode-workflow-guard/rules/rules.json
 bash scripts/auto-score.sh --file contract.json --rules rules.json --score-only   # Just the number
-bash scripts/auto-score.sh --file session/contract.json --rules rules/rules.json --judge-file session/judge-result.json
+bash scripts/auto-score.sh --file session/contract.json --rules plugins/opencode-workflow-guard/rules/rules.json --judge-file session/judge-result.json
 ```
 
 `--persist-score` writes the computed `score` block (combined, verdict, rules, judge, tier1_only) into the envelope under the same lock as the ledger append. It requires `--phase` and is rejected with `--tier 2`. Use it whenever a phase is scored so `score.combined` is never left at 0 when the edge gate reads it:
 
 ```bash
-bash scripts/auto-score.sh --file session/contract.json --rules rules/rules.json --phase PLAN --judge-file session/judge-result.json --persist-score
+bash scripts/auto-score.sh --file session/contract.json --rules plugins/opencode-workflow-guard/rules/rules.json --phase PLAN --judge-file session/judge-result.json --persist-score
 ```
 
 ### Guard & Recovery Scripts
@@ -356,7 +356,7 @@ Run the health-check protocol from doc/health-check.md to evaluate the current w
 3. Review doc/workflow/*.md against actual scripts/*.sh - flag docs drift
 4. Check session/health-record.md for score trend (up/down/flat)
 5. Check session/state.md last 5 entries - spot recurring patterns
-6. Cross-reference rules/rules.json agent_states with actual agents/*.md - are agents in sync with rules?
+6. Cross-reference plugins/opencode-workflow-guard/rules/rules.json agent_states with actual agents/*.md - are agents in sync with rules?
 7. ctx_delta({scope: "compare", base_ref: "main"}) - any unexpected scope creep?
 
 If health_score < 90: produce a gap analysis + fix plan (like the 15-gap campaign)
@@ -476,7 +476,7 @@ invalid agent id, no validated snapshot, lock timeout, or restore failure;
 ### WF_ reason codes
 
 Denial and recovery events carry a stable reason code. The authoritative list
-with severities lives in `rules/reason-codes.json`; the codes an operator
+with severities lives in `plugins/opencode-workflow-guard/rules/reason-codes.json`; the codes an operator
 meets most often:
 
 | Code | Meaning | Sanctioned alternative |

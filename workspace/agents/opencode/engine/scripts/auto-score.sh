@@ -80,7 +80,7 @@ REQUIRED
     --file PATH       Contract JSON file to score
 
 OPTIONS
-    --rules PATH      Path to rules.json (default: PROJECT_DIR/rules/rules.json)
+    --rules PATH      Path to rules.json (default: the plugin rules accessor, wf_rules_file)
     --tier N          Run tier 1 scoring, or export the tier 2 judge prompt.
                       Tier 2 exports prompt JSON only; it does not score or
                       write a ledger row. Use default/all tiers with
@@ -140,7 +140,7 @@ EXIT CODES
     2   BLOCKED or error
 
 EXAMPLES
-    scripts/auto-score.sh --file plugins/opencode-workflow-guard/contract/contract.template.json --rules rules/rules.json
+    scripts/auto-score.sh --file plugins/opencode-workflow-guard/contract/contract.template.json --rules plugins/opencode-workflow-guard/rules/rules.json
     scripts/auto-score.sh --file session/contract.json --score-only
     scripts/auto-score.sh --file contract.json --tier 1
     scripts/auto-score.sh --file contract.json --dry-run
@@ -721,7 +721,7 @@ main() {
 
     # Validate rules file (optional, warn but proceed)
     if [[ -z "$RULES_FILE" ]]; then
-        RULES_FILE="$PROJECT_DIR/rules/rules.json"
+        RULES_FILE="$(wf_rules_file)"
     fi
     if [[ ! -f "$RULES_FILE" ]]; then
         echo -e "${YELLOW}[WARN]${NC} Rules file not found: $RULES_FILE" >&2

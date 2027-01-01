@@ -59,7 +59,7 @@ The toolkit is organized as a **3-layer framework** of agents, skills, and contr
 
 - **`contract/` (contract templates)** -- `contract.template.json` is the template for per-session envelopes. Live state lives at `session/contract.json`, which persists state transitions, decisions, scoring results, token budgets, and audit logs. `contract.schema.json` is the canonical API schema. Cross-session memory lives in `ctx_knowledge` for durable pattern learning.
 
-- **`sandbox/` (session playground)** -- Project-root scratch space, one folder per live session at `sandbox/<session-slug>/`. Probes, clones, and rendered tests go here instead of repo paths or `/tmp`; contents are gitignored and never committed, and only `README.md`, `.gitignore`, and `.gitkeep` are tracked. Promote durable work before COMPLETE. Policy: project-root `sandbox/README.md`; machine-readable: `/opt/engine/rules/rules.json` -> `enforcement.sandbox`.
+- **`sandbox/` (session playground)** -- Project-root scratch space, one folder per live session at `sandbox/<session-slug>/`. Probes, clones, and rendered tests go here instead of repo paths or `/tmp`; contents are gitignored and never committed, and only `README.md`, `.gitignore`, and `.gitkeep` are tracked. Promote durable work before COMPLETE. Policy: project-root `sandbox/README.md`; machine-readable: `/opt/engine/plugins/opencode-workflow-guard/rules/rules.json` -> `enforcement.sandbox`.
 
 - **Before-Commit Protocol** -- Every session runs: impact verify (`ctx_impact`) -> change detect (`ctx_delta`) -> knowledge persist (`ctx_knowledge remember`) -> `session/state.md` update -> session save (all 5 systems). `session/` and `.session/` are LOCAL-ONLY runtime state - never commit or push them.
 
@@ -78,6 +78,6 @@ The toolkit is organized as a **3-layer framework** of agents, skills, and contr
 | [`/opt/engine/doc/skill-conventions.md`](skill-conventions.md) | Skill authoring conventions |
 | `session/contract.json` | Per-session orchestration envelope (live state) |
 | [`/opt/engine/plugins/opencode-workflow-guard/contract/contract.schema.json`](/opt/engine/plugins/opencode-workflow-guard/contract/contract.schema.json) | Envelope JSON Schema |
-| [`/opt/engine/rules/rules.json`](/opt/engine/rules/rules.json) | State machine transitions and scoring rules |
+| [`/opt/engine/plugins/opencode-workflow-guard/rules/rules.json`](/opt/engine/plugins/opencode-workflow-guard/rules/rules.json) | State machine transitions and scoring rules |
 | [`/opt/engine/scripts/check-conventions.sh`](/opt/engine/scripts/check-conventions.sh) | Convention validation |
 | [`/opt/engine/scripts/validate-toolkit.sh`](/opt/engine/scripts/validate-toolkit.sh) | Full toolkit validation |

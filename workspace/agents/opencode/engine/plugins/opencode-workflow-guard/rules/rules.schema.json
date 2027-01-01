@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://opencode/rules.schema.json",
   "title": "Workflow State Engine rules",
-  "description": "Schema for engine/rules/rules.json. Every store_in target must point at runtime state (session/...) or a contract-embedded journal path (contract.*) — enforced by scripts/validate-toolkit.sh (check 6).",
+  "description": "Schema for plugins/opencode-workflow-guard/rules/rules.json. Every store_in target must point at runtime state (session/...) or a contract-embedded journal path (contract.*) — enforced by scripts/validate-toolkit.sh (check 6).",
   "type": "object",
   "required": [
     "version",

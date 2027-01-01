@@ -58,7 +58,7 @@ bash scripts/bootstrap-session.sh --json --memory-bootstrap
 #    bootstrap-session.sh --memory-bootstrap already stamped the receipt.
 
 # 4. Do the work of the current phase (see sections 7 to 11), then score it
-bash scripts/auto-score.sh --file "$CONTRACT" --rules rules/rules.json --phase PLAN
+bash scripts/auto-score.sh --file "$CONTRACT" --rules plugins/opencode-workflow-guard/rules/rules.json --phase PLAN
 
 # 5. Leave the phase through the only sanctioned mutation
 bash scripts/phase-exit.sh --phase PLAN
@@ -76,7 +76,7 @@ bash scripts/transition.sh --to EXECUTE --agent orchestrator --evidence ledger:P
 | Session identity | `OPENCODE_SESSION_ID` from `get_session_id`, sanitized to `^[A-Za-z0-9_-]+$` | workflow plugin |
 | Sandbox | Private per-session scratch folder, reported as `sandbox_dir` | `scripts/session-isolation-guard.sh` |
 | Envelope | `contract.json` in the session envelope dir, the single source of truth | `plugins/opencode-workflow-guard/contract/contract.template.json` |
-| State machine | 9 states, forward edges plus BLOCKED, retry, and one audited continuation | `rules/rules.json` |
+| State machine | 9 states, forward edges plus BLOCKED, retry, and one audited continuation | `plugins/opencode-workflow-guard/rules/rules.json` |
 | Scoring | Tier 1 rule checks, Tier 2 judge, combined verdict appended to the ledger | `scripts/auto-score.sh` |
 | Ledger | `scores.jsonl` beside the contract, one JSON row per scoring run | session envelope dir |
 | Phase exit | One-pass validator of everything a phase must prove before leaving it | `scripts/phase-exit.sh` |
@@ -118,7 +118,7 @@ flowchart TB
     WC --> C
 ```
 
-The controller is the single decision point. The guard hook forwards agent tool calls (`edit`, `write`, `patch`, shell, delegation) to it; the sanctioned scripts call it too (`pre_transition`, `pre_completion`). Both paths read the same envelope, the same `rules/rules.json`, and write the same hash-chained audit log.
+The controller is the single decision point. The guard hook forwards agent tool calls (`edit`, `write`, `patch`, shell, delegation) to it; the sanctioned scripts call it too (`pre_transition`, `pre_completion`). Both paths read the same envelope, the same `plugins/opencode-workflow-guard/rules/rules.json`, and write the same hash-chained audit log.
 
 ## 4. States and Transitions
 
@@ -136,7 +136,7 @@ The controller is the single decision point. The guard hook forwards agent tool 
 | `COMPLETE` | Terminal state; all gates passed, knowledge persisted | learner |
 | `BLOCKED` | Escalated to the user; no forward movement until override | scrum-master |
 
-`agent_states` in `rules/rules.json` maps each agent to the states it may act in. A delegation to an agent not permitted in the current state is denied by the controller (`WF_AGENT_NOT_PERMITTED`).
+`agent_states` in `plugins/opencode-workflow-guard/rules/rules.json` maps each agent to the states it may act in. A delegation to an agent not permitted in the current state is denied by the controller (`WF_AGENT_NOT_PERMITTED`).
 
 ### 4.2 Transitions
 
@@ -152,7 +152,7 @@ The canonical flow is three scored edges plus the bootstrap edge. Scoring is a g
 | `BLOCKED -> INIT` / `PLAN` / `EXECUTE` / `REVIEW` | none | `manual` | `governance.user_override=true`, host wrapper only |
 | `COMPLETE -> INIT` | none | `manual` | audited continuation through `scripts/continue-session.sh` |
 
-The effective numeric thresholds resolve per service type at validation time (contract-declared service rule, then `scoring.thresholds` in `rules/rules.json`, then the 70/50 fallbacks). Each scored edge carries its own `require_score`, resolved by `phase_score_threshold` in `scripts/workflow-controller.sh`.
+The effective numeric thresholds resolve per service type at validation time (contract-declared service rule, then `scoring.thresholds` in `plugins/opencode-workflow-guard/rules/rules.json`, then the 70/50 fallbacks). Each scored edge carries its own `require_score`, resolved by `phase_score_threshold` in `scripts/workflow-controller.sh`.
 
 ### 4.3 Evidence IDs
 
@@ -284,7 +284,7 @@ On a fresh session the state is `INIT`; the FIRST transition is `INIT -> PLAN`. 
 3. Score and append the ledger row:
 
 ```bash
-bash scripts/auto-score.sh --file "$CONTRACT" --rules rules/rules.json \
+bash scripts/auto-score.sh --file "$CONTRACT" --rules plugins/opencode-workflow-guard/rules/rules.json \
   --phase PLAN --judge-file /path/to/judge.json
 ```
 
@@ -365,7 +365,7 @@ bash scripts/phase-exit.sh --phase EXECUTE
 Same pipeline as section 8 with `--phase EXECUTE` and a judge on the reviewer model. Then leave the phase:
 
 ```bash
-bash scripts/auto-score.sh --file "$CONTRACT" --rules rules/rules.json \
+bash scripts/auto-score.sh --file "$CONTRACT" --rules plugins/opencode-workflow-guard/rules/rules.json \
   --phase EXECUTE --judge-file /path/to/judge.json
 bash scripts/phase-exit.sh --phase EXECUTE
 bash scripts/transition.sh --to REVIEW --agent orchestrator --evidence ledger:PASS
@@ -388,7 +388,7 @@ On RETRY, `scripts/phase-exit.sh --phase EXECUTE --targeted-fix` prints a scoped
 ### 11.1 Score the review
 
 ```bash
-bash scripts/auto-score.sh --file "$CONTRACT" --rules rules/rules.json \
+bash scripts/auto-score.sh --file "$CONTRACT" --rules plugins/opencode-workflow-guard/rules/rules.json \
   --phase REVIEW --judge-file /path/to/judge.json
 bash scripts/judge-coverage.sh "$(dirname "$CONTRACT")/scores.jsonl"
 ```
@@ -531,7 +531,7 @@ Classes: `compile`, `convention`, `malformed`, `model-drift`, `security`, `test`
 bash scripts/phase-exit.sh --phase PLAN|EXECUTE|REVIEW [--contract PATH] [--targeted-fix]
 ```
 
-**Requirements resolution order**: `governance.exit_requires.<PHASE>` in the contract, then `enforcement.exit_requires.<PHASE>` in `rules/rules.json`, then the built-in defaults:
+**Requirements resolution order**: `governance.exit_requires.<PHASE>` in the contract, then `enforcement.exit_requires.<PHASE>` in `plugins/opencode-workflow-guard/rules/rules.json`, then the built-in defaults:
 
 | Phase | Default requirements |
 |---|---|
@@ -762,7 +762,7 @@ bash scripts/merge-shards.sh --manifest manifest.json --target DIR --report repo
 | `WORKFLOW_SESSION_ROOT` | no | root holding per-session envelope directories |
 | `WORKFLOW_SESSION_DIR` | no | explicit session envelope directory |
 | `CONTRACT_FILE` | no | explicit envelope path; wins over the chain |
-| `RULES_FILE` | no | override path to `rules/rules.json` |
+| `RULES_FILE` | no | override path to `plugins/opencode-workflow-guard/rules/rules.json` |
 | `LEARNING_LOG` | no | override path to `learning-records.jsonl` |
 | `WORKFLOW_OPERATOR_OVERRIDE` | host only | authorizes the BLOCKED exit wrapper |
 | `WORKFLOW_CONFIRM_FEATURE` | host only | enables the scoped structural override lane (`1`) |
@@ -787,7 +787,7 @@ Read-only: the resolver never creates, copies, or repairs an envelope. Bootstrap
 
 ### 19.4 Rules source
 
-`rules/rules.json` holds the machine: `state_machine.transitions`, `state_machine.states`, `agent_states`, `scoring` (thresholds, formula, tier rules, judge waiver), `enforcement` (flow compliance, phase evidence, exit requirements, shell policy, sandbox, loop guard, checkpoint, cross-model review, denial payload). Read it when a markdown doc and behavior disagree; the rules file is what the controller loads.
+`plugins/opencode-workflow-guard/rules/rules.json` holds the machine: `state_machine.transitions`, `state_machine.states`, `agent_states`, `scoring` (thresholds, formula, tier rules, judge waiver), `enforcement` (flow compliance, phase evidence, exit requirements, shell policy, sandbox, loop guard, checkpoint, cross-model review, denial payload). Read it when a markdown doc and behavior disagree; the rules file is what the controller loads.
 
 ## 20. Example: One Small Fix End to End
 
@@ -805,7 +805,7 @@ bash scripts/bootstrap-session.sh --json --memory-bootstrap
 bash scripts/transition.sh --to PLAN --agent orchestrator --evidence "file:docs/fix-plan.md"
 
 # 2. score the plan: judge on the reviewer model, ledger row PASS at 78
-bash scripts/auto-score.sh --file "$CONTRACT" --rules rules/rules.json \
+bash scripts/auto-score.sh --file "$CONTRACT" --rules plugins/opencode-workflow-guard/rules/rules.json \
   --phase PLAN --judge-file /tmp/judge-plan.json
 bash scripts/phase-exit.sh --phase PLAN
 bash scripts/transition.sh --to EXECUTE --agent orchestrator --evidence ledger:PASS
@@ -815,13 +815,13 @@ bash scripts/loop-validate.sh --tests 'npm test'
 bash scripts/phase-exit.sh --phase EXECUTE
 
 # 4. score implementation, enter REVIEW
-bash scripts/auto-score.sh --file "$CONTRACT" --rules rules/rules.json \
+bash scripts/auto-score.sh --file "$CONTRACT" --rules plugins/opencode-workflow-guard/rules/rules.json \
   --phase EXECUTE --judge-file /tmp/judge-exec.json
 bash scripts/transition.sh --to REVIEW --agent orchestrator --evidence ledger:PASS
 
 # 5. review: quality-analyst + security-engineer on the reviewer model
 #    outputs.review_verdict = "PASS"; score REVIEW judge-backed
-bash scripts/auto-score.sh --file "$CONTRACT" --rules rules/rules.json \
+bash scripts/auto-score.sh --file "$CONTRACT" --rules plugins/opencode-workflow-guard/rules/rules.json \
   --phase REVIEW --judge-file /tmp/judge-review.json
 bash scripts/judge-coverage.sh "$(dirname "$CONTRACT")/scores.jsonl"
 bash scripts/learning-record.sh write --key fix-null-guard \
@@ -912,8 +912,8 @@ engine/
 | [../README.md](../README.md) | project overview and quick start |
 | [../plugins/opencode-workflow-guard/contract/contract.template.json](../plugins/opencode-workflow-guard/contract/contract.template.json) | envelope template |
 | [../plugins/opencode-workflow-guard/contract/contract.schema.json](../plugins/opencode-workflow-guard/contract/contract.schema.json) | envelope schema |
-| [../rules/rules.json](../rules/rules.json) | state machine, scoring, enforcement source |
-| [../rules/reason-codes.json](../rules/reason-codes.json) | reason-code vocabulary |
+| [../plugins/opencode-workflow-guard/rules/rules.json](../plugins/opencode-workflow-guard/rules/rules.json) | state machine, scoring, enforcement source |
+| [../plugins/opencode-workflow-guard/rules/reason-codes.json](../plugins/opencode-workflow-guard/rules/reason-codes.json) | reason-code vocabulary |
 | [../usage/lean-ctx.md](../usage/lean-ctx.md) | lean-ctx access layer guide |
 | [../usage/opencode.md](../usage/opencode.md) | OpenCode usage guide |
 

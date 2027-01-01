@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/RizkiRachman/utility/main/workspace/agents/opencode/engine/rules/parent_pointer.schema.json",
+  "$id": "https://raw.githubusercontent.com/RizkiRachman/utility/main/workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/parent_pointer.schema.json",
   "title": "Parent pointer",
   "description": "Write-once self-registration file for a parent workflow session under sessions/parents/ (for example parent_ses_<id>.json). It carries the SHA-256 digest of the rules asset that state-derive.sh verifies before deriving or checking the parent envelope. Mirrors the parentPointer definition in plugins/opencode-workflow-guard/contract/contract.schema.json.",
   "type": "object",

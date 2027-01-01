@@ -4,6 +4,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 LIB="$ENGINE/scripts/lib/score-threshold.sh"
 PERSIST="$ENGINE/scripts/persist-contract.sh"
 VALIDATE="$ENGINE/scripts/validate-contract.sh"
@@ -21,7 +22,7 @@ bash -n "$LIB"; ok "resolver syntax" "$?" "0"
 
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 RULES="$D/rules.json"; CONTRACT="$D/contract.json"; TARGET="$D/target.json"
-jq '.scoring.thresholds.pass=80 | .scoring.thresholds.escalation=60' "$ENGINE/rules/rules.json" > "$RULES"
+jq '.scoring.thresholds.pass=80 | .scoring.thresholds.escalation=60' "$(wf_rules_file)" > "$RULES"
 jq '.service_type="Core"' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CONTRACT"
 export OPENCODE_PROJECT_ROOT="$D"
 source "$LIB"
@@ -45,8 +46,8 @@ inject() {
   jq -r '.score.verdict' "$TARGET"
 }
 jq '.service_type="Core"' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CONTRACT"
-ok "core 74 retries" "$(inject 74 "$CONTRACT" "$ENGINE/rules/rules.json")" "RETRY"
-ok "core 75 passes" "$(inject 75 "$CONTRACT" "$ENGINE/rules/rules.json")" "PASS"
+ok "core 74 retries" "$(inject 74 "$CONTRACT" "$(wf_rules_file)")" "RETRY"
+ok "core 75 passes" "$(inject 75 "$CONTRACT" "$(wf_rules_file)")" "PASS"
 ok "custom core 79 passes" "$(inject 79 "$CONTRACT" "$RULES")" "PASS"
 jq '.service_type="Unknown"' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CONTRACT"
 ok "global 79 retries" "$(inject 79 "$CONTRACT" "$RULES")" "RETRY"

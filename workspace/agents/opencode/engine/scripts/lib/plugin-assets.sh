@@ -88,6 +88,18 @@ wf_contract_state_template() { getContractStateTemplate 2>/dev/null; }
 # wf_contract_meta_template — meta-contract.template.json path, or empty.
 wf_contract_meta_template() { getContractMetaTemplate 2>/dev/null; }
 
+# wf_rules_file — engine policy manifest (plugin rules/rules.json), or empty.
+wf_rules_file() { getPolicyRules 2>/dev/null; }
+
+# wf_rules_schema — policy manifest JSON Schema, or empty.
+wf_rules_schema() { getPolicyRulesSchema 2>/dev/null; }
+
+# wf_reason_codes — reason-codes.json path, or empty.
+wf_reason_codes() { getPolicyReasonCodes 2>/dev/null; }
+
+# wf_parent_pointer_schema — parent_pointer.schema.json path, or empty.
+wf_parent_pointer_schema() { getPolicyParentPointerSchema 2>/dev/null; }
+
 # wf_plugin_asset RELPATH — absolute path to a plugin file, or empty.
 wf_plugin_asset() {
     local rel="$1" p
@@ -95,3 +107,9 @@ wf_plugin_asset() {
     [[ -f "$p/$rel" ]] || return 1
     printf '%s\n' "$p/$rel"
 }
+
+# wf_rules_dir — plugin rules asset directory, or empty.
+wf_rules_dir() { getRulesDir 2>/dev/null; }
+
+# wf_rules_assets — absolute paths of the rule assets, one per line.
+wf_rules_assets() { getRulesAssets 2>/dev/null; }

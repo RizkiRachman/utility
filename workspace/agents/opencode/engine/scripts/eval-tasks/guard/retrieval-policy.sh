@@ -3,13 +3,14 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 C="$ENGINE/scripts/workflow-controller.sh"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 P="$ENGINE/scripts/persist-contract.sh"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session" "$D/docs/adr" "$D/.leankg" "$D/pc"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
-cp "$ENGINE/rules/rules.json" "$D/rules.json"
+cp "$(wf_rules_file)" "$D/rules.json"
 export CONTRACT_FILE="$D/contract.json" RULES_FILE="$D/rules.json" AUDIT_FILE="$D/session/workflow-audit.jsonl"
 pass=0; fail=0
 ck() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected $3, got $2"; }; }
@@ -65,7 +66,7 @@ ck "restored state" "$(jq -r '.state' "$D/pc/contract.json")" INIT
 # Routing policy (AC-2, declarative structure only): the graph stays
 # advisory and ctx_impact stays the mandatory pre-edit gate. No runtime
 # router is added; these asserts pin the policy shape.
-R="$ENGINE/rules/rules.json"
+R="$(wf_rules_file)"
 ck "routing is object" "$(jq -r '.enforcement.retrieval_and_kg_policy.routing | type' "$R")" object
 ck "routing mandatory pre-edit gate" "$(jq -r '.enforcement.retrieval_and_kg_policy.routing.mandatory_pre_edit_gate' "$R")" ctx_impact
 ck "code graph advisory only" "$(jq -r '.enforcement.retrieval_and_kg_policy.routing.code_graph.advisory_only' "$R")" true

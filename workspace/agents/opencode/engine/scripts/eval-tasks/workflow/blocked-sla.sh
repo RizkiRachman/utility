@@ -3,9 +3,10 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 S="$ENGINE/scripts/blocked-sla.sh"
 T="$ENGINE/scripts/transition.sh"
-RULES="$ENGINE/rules/rules.json"
+RULES="$(wf_rules_file)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 C="$D/contract.json"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$C"

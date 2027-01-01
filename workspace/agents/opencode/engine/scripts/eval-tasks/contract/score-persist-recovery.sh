@@ -8,9 +8,10 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 AS="$ENGINE/scripts/auto-score.sh"
 RS="$ENGINE/scripts/contract-restart.sh"
-RULES="$ENGINE/rules/rules.json"
+RULES="$(wf_rules_file)"
 TEMPLATE="$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json"
 pass=0; fail=0
 

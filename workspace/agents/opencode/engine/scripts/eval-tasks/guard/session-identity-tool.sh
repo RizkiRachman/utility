@@ -5,9 +5,10 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 IDX="$ENGINE/plugins/opencode-workflow-guard/index.js"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
-R="$ENGINE/rules/rules.json"
+R="$(wf_rules_file)"
 OC="$ENGINE/../config/opencode.json"
 ORCH="$ENGINE/agents/orchestrator.md"
 pass=0; fail=0

@@ -93,7 +93,7 @@ AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
 COUNTER="$SESSION_DIR/restart-counter.json"
 TEMPLATE="$(wf_contract_template)"
 SCHEMA="$(wf_contract_schema)"
-RULES="$SCRIPT_DIR/../rules/rules.json"
+RULES="$(wf_rules_file)"
 
 directive() {
     jq -cn --arg action "$1" --arg code "$2" --arg source "$3" --arg detail "$4" \

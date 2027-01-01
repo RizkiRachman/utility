@@ -32,7 +32,12 @@ _LCOMMON_Sourced=1
 
 _LCOMMON_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _LCOMMON_ENGINE_ROOT="$(cd "$_LCOMMON_LIB_DIR/../.." && pwd)"
-_LCOMMON_RULES_FILE="$_LCOMMON_ENGINE_ROOT/rules/rules.json"
+# The plugin facade supplies wf_rules_file (policy manifest accessor).
+if [[ -f "$_LCOMMON_LIB_DIR/plugin-assets.sh" ]]; then
+    # shellcheck disable=SC1091
+    source "$_LCOMMON_LIB_DIR/plugin-assets.sh"
+fi
+_LCOMMON_RULES_FILE="$(wf_rules_file 2>/dev/null || true)"
 
 # ── Colors ──────────────────────────────────────────────────────────────────
 # Only set when not already defined by the sourcing script; empty when stdout

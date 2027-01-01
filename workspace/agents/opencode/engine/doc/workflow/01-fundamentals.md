@@ -23,7 +23,7 @@ INIT → PLAN → EXECUTE → REVIEW → COMPLETE
 | REVIEW → COMPLETE | Score ≥ 70 | All gates passed, ship ready |
 | Any → BLOCKED | Score < 50 or attempt ≥ 3 | Escalated to user |
 
-Source of truth: `rules/rules.json` §state_machine.transitions.
+Source of truth: `plugins/opencode-workflow-guard/rules/rules.json` §state_machine.transitions.
 
 
 ## A2. Contract Envelope Structure

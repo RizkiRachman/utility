@@ -4,8 +4,9 @@
 # `sweep` scans a directory of contract.json files for breaches.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 CONTRACT="${CONTRACT_FILE:-session/contract.json}"
-RULES="${RULES_FILE:-$SCRIPT_DIR/../rules/rules.json}"
+RULES="${RULES_FILE:-$(wf_rules_file)}"
 OP="${1:-}"; [[ $# -gt 0 ]] && shift
 while [[ $# -gt 0 ]]; do
   case "$1" in

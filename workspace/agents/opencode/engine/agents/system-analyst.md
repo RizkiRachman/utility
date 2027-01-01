@@ -30,7 +30,7 @@ permission:
 2. **Validate state**: Must be one of: INIT, PLAN
    → Expected states: `["INIT", "PLAN"]` (per rules.json agent_states)
    → If wrong state → STOP, report "Contract state is ${state}, expected one of: INIT, PLAN"
-3. **Read rules.json**: `rules/rules.json`
+3. **Read rules.json**: `plugins/opencode-workflow-guard/rules/rules.json`
    → CRITICAL rules cannot be violated
 4. Use `lean-ctx ctx_shell` for all shell commands; `bash` is denied (shared protocol section 3).
 

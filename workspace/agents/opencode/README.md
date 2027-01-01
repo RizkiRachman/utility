@@ -115,7 +115,7 @@ Config files: `config/opencode.json` (V2-native schema: `agents`, `permissions` 
 | Primary + executor (build, orchestrator, system-analyst, developer, fixer, all default agents) | sumopod/glm-5.3-flash | Live provider; set SUMOPOD_API_KEY; 1M ctx |
 | Light tier + reviewers (explorer, librarian, explore subagent, quality-analyst, security-engineer, software-architect, tier-2 judge) | sumopod/glm-5.3-flash | Fast short-loop lookups; reviewers run a different model than the executor, so no agent audits its own model's output |
 
-Reviewers never share the executor's model (glm-5.3-flash). If glm-5.3-flash is unavailable and a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY (engine/rules/rules.json, enforcement.cross_model_review.degraded_mode). Model availability verified against the live sumopod and opencode gateway registries.
+Reviewers never share the executor's model (glm-5.3-flash). If glm-5.3-flash is unavailable and a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY (engine/plugins/opencode-workflow-guard/rules/rules.json, enforcement.cross_model_review.degraded_mode). Model availability verified against the live sumopod and opencode gateway registries.
 
 ## Security Notes
 
@@ -400,7 +400,7 @@ On every push, GitHub Actions validates the tree (JSON, shell syntax, cross-refe
 | `engine/scripts/check-plugins.sh` | Rejects `file://`-to-file plugin paths (V2 rule) | `setup.sh`, `validate-toolkit.sh`, engine boot checks |
 | `engine/scripts/validate-contract.sh --score` | 3-tier contract scoring (PASS >= 70) | CI, engine boot checks |
 | `engine/scripts/check-conventions.sh` | Rule 1 FAILs stale contract paths; INFOs the V2 chain | `validate-toolkit.sh`, CI (non-blocking) |
-| `engine/rules/rules.schema.json` | `store_in` target schema + required top-level keys for rules | `validate-toolkit.sh` |
+| `engine/plugins/opencode-workflow-guard/rules/rules.schema.json` | `store_in` target schema + required top-level keys for rules | `validate-toolkit.sh` |
 | `engine/.githooks/pre-commit` | `bash -n` sweep + cross-references + doc style | `git config core.hooksPath engine/.githooks` |
 | `.github/workflows/validate.yml` (repository root) | JSON validity, `bash -n`, cross-refs, doc style, contract score, conventions | Runs on every push and pull request |
 | humanizer gate (`/skill humanizer`) | Strips AI writing patterns (em dashes, rule-of-three, promotional tone) from shipped user-facing docs; internal state files (`session/state.md`, contract JSON, code comments) exempt | `agent.md` ship flow, `engine/skills/release-plan`, `engine/skills/shipping-and-launch` |

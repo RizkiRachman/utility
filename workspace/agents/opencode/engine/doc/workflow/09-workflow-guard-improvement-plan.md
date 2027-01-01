@@ -89,7 +89,7 @@ Each finding lists evidence, impact, and the recommended change.
 
 #### F-01 Policy files are not protected
 
-- **Evidence:** The protected list covers `contract.json`, `.env`, `opencode.json`, `.session/`, audit and score files, index directories, `docs/adr/` and `memos/`. It does not list `rules/rules.json`, `scripts/*`, or `plugins/opencode-workflow-guard/`. **(verify)**
+- **Evidence:** The protected list covers `contract.json`, `.env`, `opencode.json`, `.session/`, audit and score files, index directories, `docs/adr/` and `memos/`. It does not list `plugins/opencode-workflow-guard/rules/rules.json`, `scripts/*`, or `plugins/opencode-workflow-guard/`. **(verify)**
 - **Impact:** An agent that can edit `rules.json` can lower thresholds, remove protected paths or relax gates. It can also edit the guard plugin itself.
 - **Recommendation:**
   - Add `rules/`, `scripts/` (controller, transition, loop-guard, checkpoint, knowledge-gate, contract-enforcer) and the guard plugin directory as protected roots.

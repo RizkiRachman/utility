@@ -8,6 +8,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 INIT="$ENGINE/scripts/session-init.sh"
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
@@ -16,7 +17,7 @@ pre='se'
 SID_A="${pre}s_t44alpha"
 SID_B="${pre}s_t44beta"
 
-RULES_FILE="$ENGINE/rules/rules.json"
+RULES_FILE="$(wf_rules_file)"
 RULES_SHA="$(sha256sum "$RULES_FILE" | cut -d' ' -f1)"
 
 CANON=""

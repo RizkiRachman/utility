@@ -6,6 +6,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 T="$ENGINE/scripts/transition.sh"
 M="$ENGINE/scripts/lib/guard-matcher.sh"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
@@ -35,7 +36,7 @@ contract["retry"]["attempt"] = 3
 with open(path, "w", encoding="utf-8") as handle:
     json.dump(contract, handle)
 PY
-export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$ENGINE/rules/rules.json"
+export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$(wf_rules_file)"
 export OPENCODE_SESSION_ID="ses_t30"
 printf '{"ts":"2026-12-30T00:00:00Z","op":"guard_armed","pid":1,"session_id":"ses_t30"}\n' > "$D/audit.jsonl"
 JOURNAL="$D/journal.jsonl"
@@ -49,7 +50,7 @@ expect_eq "template revision" "1" "$(jq -r '.revision // empty' "$ENGINE/plugins
 
 # 2. Rollout block in rules.json: shadow default plus the three modes.
 jq -e '.rollout.default_mode == "shadow" and (.rollout.modes | sort == ["enforce", "shadow", "warn"])' \
-  "$ENGINE/rules/rules.json" >/dev/null 2>&1 && ok || bad "rules rollout block"
+  "$(wf_rules_file)" >/dev/null 2>&1 && ok || bad "rules rollout block"
 
 # 3. Outcome vocabulary constants exist in the canonical matcher.
 for c in WF_OUTCOME_ALLOWED WF_OUTCOME_DENIED WF_OUTCOME_STALE_REVISION \

@@ -4,6 +4,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 TRANS="$ENGINE/scripts/transition.sh"
 CTRL="$ENGINE/scripts/workflow-controller.sh"
 MATCH="$ENGINE/scripts/lib/guard-matcher.sh"
@@ -14,7 +15,7 @@ ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL 
 mkdir -p "$D"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/state.template.md" "$D/state.md"
-cp "$ENGINE/rules/rules.json" "$D/rules.json"
+cp "$(wf_rules_file)" "$D/rules.json"
 python3 - "$D/contract.json" <<'PY'
 import json
 import sys

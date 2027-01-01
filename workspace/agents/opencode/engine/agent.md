@@ -62,7 +62,7 @@ INIT → PLAN → EXECUTE → REVIEW → COMPLETE
 3. **Tier 3 - Combined Verdict**: `scoring.thresholds.pass` (default 70) sets PASS; `retry_min` (default 50) sets the RETRY floor; lower scores are BLOCKED. Transition-specific `require_score` remains an additional gate.
 4. **Scores Ledger**: each scoring run appends a JSONL line (timestamp, phase, combined, verdict) to scores.jsonl beside the contract (auto-score.sh --phase).
 5. **Persist the ledger (MANDATORY)** - after every delegation and scoring, run:
-   `lean-ctx ctx_shell /opt/engine/scripts/auto-score.sh --file session/contract.json --rules /opt/engine/rules/rules.json --phase <PHASE>`
+   `lean-ctx ctx_shell /opt/engine/scripts/auto-score.sh --file session/contract.json --rules /opt/engine/plugins/opencode-workflow-guard/rules/rules.json --phase <PHASE>`
    This appends one JSONL line (timestamp, phase, combined, verdict, task, agent, model, commit) to `session/scores.jsonl`. A scoring phase with no ledger line is **not complete**; `/opt/engine/scripts/state-guard.sh` warns when the ledger is absent past `PLAN`.
 6. **Judge coverage (MANDATORY)** - before REVIEW and COMPLETE, run `lean-ctx ctx_shell /opt/engine/scripts/judge-coverage.sh session/scores.jsonl`; record the result under `governance.judge_coverage`. `coverage_pct = 0` means no phase had independent judge evidence - report it explicitly and never present a `tier1_only` score as judge-backed.
 7. **Typed failure loop** - on a RETRY verdict, run `/opt/engine/scripts/failure-loop.sh --type CLASS --attempt N --max M --hash H --last-hash LH` (classes: compile, convention, malformed, model-drift, security, test, review, gate, timeout/flaky). It returns one strategy mechanically: RETRY_WITH_GUIDANCE (0), CHANGE_APPROACH (2), ESCALATE (3), BLOCKED (4). Never re-run an identical attempt hash. The verdict corpus `/opt/engine/scripts/eval-tasks/governance/score-calibration.sh` checks boundary scores and false-PASS/false-BLOCK drift; `/opt/engine/scripts/eval-tasks/governance/judge-agreement.sh` checks verdict aggregation and jitter stability on a labeled fixture corpus; it does not measure agreement between real model judges (see `/opt/engine/doc/efficiency-limits.md`).
@@ -107,7 +107,7 @@ The engine ships inside the container image (`COPY engine/ /opt/engine/`) and is
    ├── agents/    → /opt/engine/agents/        17 agent instruction files
    ├── skills/    → /opt/engine/skills/        47 skill directories
    ├── commands/  → /opt/engine/commands/      slash commands
-   ├── rules/     → /opt/engine/rules/         rules.json (state machine)
+   ├── rules/     → /opt/engine/plugins/opencode-workflow-guard/rules/         rules.json (state machine)
    ├── contract/  → /opt/engine/plugins/opencode-workflow-guard/contract/      contract.template.json, contract.schema.json, state.template.md
    ├── usage/     → /opt/engine/usage/         4 tool usage guides
    └── doc/       → /opt/engine/doc/           workflow guides, reports
@@ -124,7 +124,7 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 ├── README.md          ← Project overview (diagram, badges)
 ├── /opt/engine/agents/            ← 17 agent instruction files
 ├── /opt/engine/doc/               ← Workflow guides, project.md, reports
-├── /opt/engine/rules/             ← rules.json (state machine, scoring, cross-model review)
+├── /opt/engine/plugins/opencode-workflow-guard/rules/             ← rules.json (state machine, scoring, cross-model review)
 ├── /opt/engine/skills/            ← 47 skill directories
 ├── /opt/engine/commands/          ← slash commands
 ├── /opt/engine/plugins/opencode-workflow-guard/contract/          ← contract.template.json, contract.schema.json, state.template.md

@@ -56,7 +56,7 @@ done
 
 SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
-RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
+RULES="${RULES_FILE:-$(wf_rules_file)}"
 SCHEMA="${SCHEMA_FILE:-$(wf_contract_schema)}"
 MIRROR="$SESSION_DIR/contract.mirror.json"
 LEDGER="$SESSION_DIR/envelope-repair.jsonl"

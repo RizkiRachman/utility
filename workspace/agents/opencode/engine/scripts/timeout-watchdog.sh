@@ -73,7 +73,7 @@ Exit codes:
   1   Process timed out or deadlock detected
   2   Error (missing args, invalid PID, etc.)
 
-Config loaded from: rules/rules.json → agent_watchdog.delegation_timeout_ms
+Config loaded from: plugins/opencode-workflow-guard/rules/rules.json → agent_watchdog.delegation_timeout_ms
   Logs written to: <output-dir>/watchdog.log
 
 Examples:
@@ -145,7 +145,7 @@ send_notify() {
 # ════════════════════════════════════════════════════════════════════════════
 
 load_rules_config() {
-    local rules_file="$PROJECT_DIR/rules/rules.json"
+    local rules_file="$(wf_rules_file)"
     if [[ ! -f "$rules_file" ]]; then
         log_verbose "rules.json not found at $rules_file, using defaults"
         return 0

@@ -22,6 +22,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 source "${SCRIPT_DIR}/lib/paths.sh"  # N1: session state lives with the project
 PROJECT_DIR="$(resolve_project_root "${SCRIPT_DIR}/..")"
 
@@ -88,7 +89,7 @@ Adaptive Strategy:
     Attempt 3+:  3x timeout, 2s backoff + exponential + jitter
     If all fail: escalate (exit 2)
 
-Config loaded from: rules/rules.json → scoring.thresholds.*, agent_watchdog.delegation_timeout_ms
+Config loaded from: plugins/opencode-workflow-guard/rules/rules.json → scoring.thresholds.*, agent_watchdog.delegation_timeout_ms
 Logs written to: session/retry.log
 
 Examples:
@@ -147,7 +148,7 @@ log_retry() {
 
 # ── Config Loading ───────────────────────────────────────────────────────────
 load_rules_config() {
-    local rules_file="$PROJECT_DIR/rules/rules.json"
+    local rules_file="$(wf_rules_file)"
     if [[ ! -f "$rules_file" ]]; then
         log_verbose "rules.json not found at $rules_file, using defaults"
         return 0

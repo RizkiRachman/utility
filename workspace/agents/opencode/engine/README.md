@@ -70,7 +70,7 @@ This is a reusable orchestration toolkit for AI coding agents. The state machine
 | [`/opt/engine/doc/skill-conventions.md`](/opt/engine/doc/skill-conventions.md) | Skill packaging conventions |
 | [`/opt/engine/plugins/opencode-workflow-guard/contract/README.md`](/opt/engine/plugins/opencode-workflow-guard/contract/README.md) | Envelope schema reference |
 | [`/opt/engine/usage/lean-ctx.md`](/opt/engine/usage/lean-ctx.md), [`/opt/engine/usage/context7.md`](/opt/engine/usage/context7.md), [`/opt/engine/usage/opencode.md`](/opt/engine/usage/opencode.md) | Tool usage guides |
-| [`/opt/engine/rules/rules.json`](/opt/engine/rules/rules.json) | State machine transitions, scoring thresholds, cross-model review |
+| [`/opt/engine/plugins/opencode-workflow-guard/rules/rules.json`](/opt/engine/plugins/opencode-workflow-guard/rules/rules.json) | State machine transitions, scoring thresholds, cross-model review |
 
 ### Built With
 
@@ -342,7 +342,7 @@ Every task follows this sequence:
 | **Verify** | Quality gates | Validated JSON, conventions check |
 | **Ship** | Orchestrator (+ @learner) | Post-flight protocol, lessons captured |
 
-The definition of done for each phase is enforced by the gates in the table above and by the scoring thresholds in `/opt/engine/rules/rules.json`; the full rules are documented in [`/opt/engine/doc/workflow.md`](/opt/engine/doc/workflow.md). Retrieval is advisory across these phases: agents may consult the codebase-memory-mcp graph for domain context, project conventions, and pre-implementation discovery, verifying hits against the source before relying on them; it is deliberately not a scoring gate.
+The definition of done for each phase is enforced by the gates in the table above and by the scoring thresholds in `/opt/engine/plugins/opencode-workflow-guard/rules/rules.json`; the full rules are documented in [`/opt/engine/doc/workflow.md`](/opt/engine/doc/workflow.md). Retrieval is advisory across these phases: agents may consult the codebase-memory-mcp graph for domain context, project conventions, and pre-implementation discovery, verifying hits against the source before relying on them; it is deliberately not a scoring gate.
 
 ```mermaid
 flowchart TD

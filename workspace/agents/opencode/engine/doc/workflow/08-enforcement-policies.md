@@ -2,7 +2,7 @@
 
 # Enforcement Policy Reference
 
-> Source: `rules/rules.json` v0.8.0, `enforcement` section.
+> Source: `plugins/opencode-workflow-guard/rules/rules.json` v0.8.0, `enforcement` section.
 
 ## 1. Control layers
 

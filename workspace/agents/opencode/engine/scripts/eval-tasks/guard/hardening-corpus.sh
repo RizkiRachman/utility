@@ -13,11 +13,12 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 C="$ENGINE/scripts/workflow-controller.sh"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 M="$ENGINE/scripts/lib/guard-matcher.sh"
 L="$ENGINE/scripts/learning-record.sh"
-RULES_SRC="$ENGINE/rules/rules.json"
+RULES_SRC="$(wf_rules_file)"
 unset WORKFLOW_OPERATOR_OVERRIDE
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session" "$D/rules" "$D/policy" "$D/repo" "$D/adr/docs"
@@ -231,11 +232,11 @@ ck "B7 edit controller" \
   "$(ctl pre_tool_action --tool write --target "$ENGINE/scripts/workflow-controller.sh")" deny
 
 # B8 break-glass: denied without grant, allowed with grant + reason, audited.
-ck "B8 no grant" "$(ctl pre_policy_edit --target "$ENGINE/rules/rules.json")" deny
-ck "B8 grant no reason" "$(WORKFLOW_OPERATOR_BREAKGLASS=1 ctl pre_policy_edit --target "$ENGINE/rules/rules.json")" deny
+ck "B8 no grant" "$(ctl pre_policy_edit --target "$(wf_rules_file)")" deny
+ck "B8 grant no reason" "$(WORKFLOW_OPERATOR_BREAKGLASS=1 ctl pre_policy_edit --target "$(wf_rules_file)")" deny
 ck "B8 expired grant" \
-  "$(WORKFLOW_OPERATOR_BREAKGLASS=1 WORKFLOW_OPERATOR_BREAKGLASS_TS=$(( $(date +%s) - 2000 )) ctl pre_policy_edit --target "$ENGINE/rules/rules.json" --reason rotate)" deny
-bg_out=$(WORKFLOW_OPERATOR_BREAKGLASS=1 ctl pre_policy_edit --target "$ENGINE/rules/rules.json" --reason guard-rotation-fix)
+  "$(WORKFLOW_OPERATOR_BREAKGLASS=1 WORKFLOW_OPERATOR_BREAKGLASS_TS=$(( $(date +%s) - 2000 )) ctl pre_policy_edit --target "$(wf_rules_file)" --reason rotate)" deny
+bg_out=$(WORKFLOW_OPERATOR_BREAKGLASS=1 ctl pre_policy_edit --target "$(wf_rules_file)" --reason guard-rotation-fix)
 ck "B8 grant + reason" "$bg_out" allow
 grep -q "WF-BREAKGLASS" "$D/audit.jsonl" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL B8 breakglass audit"; }
 

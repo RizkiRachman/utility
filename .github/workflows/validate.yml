@@ -31,8 +31,8 @@ jobs:
         run: |
           for f in \
             workspace/agents/opencode/engine/plugins/opencode-workflow-guard/contract/*.json \
-            workspace/agents/opencode/engine/rules/rules.json \
-            workspace/agents/opencode/engine/rules/rules.schema.json \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/rules.json \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/rules.schema.json \
             workspace/agents/opencode/engine/opencode.json.template \
             workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules.json \
             workspace/agents/opencode/engine/plugins/opencode-workflow-guard/state.template.json \

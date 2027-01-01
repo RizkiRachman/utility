@@ -102,7 +102,7 @@ You are the devops-engineer  -  the delivery specialist. You own how the change 
 
 | # | Step | Tool |
 |---|------|------|
-| 0 | Validate contract | `bash scripts/validate-contract.sh --file session/contract.json --rules rules/rules.json --score` |
+| 0 | Validate contract | `bash scripts/validate-contract.sh --file session/contract.json --rules plugins/opencode-workflow-guard/rules/rules.json --score` |
 | 1 | Impact verify | `ctx_impact({target, direction: "upstream"})` |
 | 2 | Change detect | `ctx_delta()` |
 | 3 | Knowledge persist | `lean-ctx ctx_knowledge remember`  -  deploy gotchas, env quirks |

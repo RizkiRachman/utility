@@ -42,6 +42,12 @@ _WFRESOLVE_Sourced=1
 _WFRESOLVE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _WFRESOLVE_ENGINE_ROOT="$(cd "$_WFRESOLVE_LIB_DIR/../.." && pwd)"
 
+# The plugin facade supplies getPolicyRules (policy manifest accessor).
+if [[ -f "$_WFRESOLVE_LIB_DIR/plugin-assets.sh" ]]; then
+    # shellcheck disable=SC1091
+    source "$_WFRESOLVE_LIB_DIR/plugin-assets.sh"
+fi
+
 WF_ROOT="${OPENCODE_ENGINE_ROOT:-$_WFRESOLVE_ENGINE_ROOT}"
 export WF_ROOT
 
@@ -57,8 +63,14 @@ wf_valid_slug() {
 }
 
 # wf_rules_file — engine rules.json (static, read-only at runtime).
+# Resolved through the plugin facade (the policy manifest lives in the plugin).
 wf_rules_file() {
-    printf '%s\n' "${WF_RULES_FILE:-$WF_ROOT/rules/rules.json}"
+    local p
+    if command -v getPolicyRules >/dev/null 2>&1; then
+        p="$(getPolicyRules 2>/dev/null || true)"
+        if [[ -n "$p" ]]; then printf '%s\n' "$p"; return 0; fi
+    fi
+    printf '%s\n' "${WF_RULES_FILE:-$WF_ROOT/plugins/opencode-workflow-guard/rules/rules.json}"
 }
 
 # wf_rules_sha256 — sha256 of the live rules file; empty when unavailable.

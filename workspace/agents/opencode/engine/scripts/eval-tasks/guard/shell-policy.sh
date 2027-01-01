@@ -3,12 +3,13 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 C="$ENGINE/scripts/workflow-controller.sh"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
-cp "$ENGINE/rules/rules.json" "$D/rules.json"
+cp "$(wf_rules_file)" "$D/rules.json"
 jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   '.session_bootstrap = {at: $at, ses_id: "ses_t12"}
    | .governance.memory_bootstrap = {at: $at, contract_recalled: true, lessons_found: 0}' \

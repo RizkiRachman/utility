@@ -96,7 +96,7 @@ fi
 # Stamp governance.rules_sha256 at INIT->PLAN when absent. Computed only:
 # never hand-authored, and never overwritten once present (the controller
 # verifies it against the live rules file at every later transition).
-RULES_FILE="${RULES_FILE:-$SCRIPT_DIR/../rules/rules.json}"
+RULES_FILE="${RULES_FILE:-$(wf_rules_file)}"
 if [[ "$FROM" == "INIT" && "$TO" == "PLAN" ]] \
   && [[ -z "$(jq -r '.governance.rules_sha256 // empty' "$CONTRACT" 2>/dev/null)" ]] \
   && [[ -f "$RULES_FILE" ]]; then

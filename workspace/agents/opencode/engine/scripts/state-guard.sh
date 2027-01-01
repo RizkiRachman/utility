@@ -4,9 +4,9 @@ set -euo pipefail
 # ─── Config ────────────────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/common.sh"
-RULES_FILE="$(ls "$SCRIPT_DIR/../rules/rules.json" 2>/dev/null || true)"
-if [[ -z "$RULES_FILE" && -f /opt/engine/rules/rules.json ]]; then
-  RULES_FILE="/opt/engine/rules/rules.json"
+RULES_FILE="$(ls "$(wf_rules_file)" 2>/dev/null || true)"
+if [[ -z "$RULES_FILE" && -f /opt/engine/plugins/opencode-workflow-guard/rules/rules.json ]]; then
+  RULES_FILE="/opt/engine/plugins/opencode-workflow-guard/rules/rules.json"
 fi
 RED='\033[0;31m'
 GREEN='\033[0;32m'

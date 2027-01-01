@@ -3,7 +3,7 @@
 The six-state machine (R1) and the three review gaps land as one patch spec
 because every file they touch is on the workflow guard's hard floor
 (`WF_HARD_FLOOR_PATTERNS`, never overridable from a guarded session):
-`engine/rules/rules.json`, `engine/scripts/workflow-controller.sh`,
+`engine/plugins/opencode-workflow-guard/rules/rules.json`, `engine/scripts/workflow-controller.sh`,
 `engine/scripts/auto-score.sh`, `engine/scripts/state-guard.sh`,
 `engine/scripts/contract-enforcer.sh`, `engine/scripts/loop-guard.sh`,
 `session/state.example.md`.
@@ -25,9 +25,9 @@ Then verify:
 
 ```bash
 cd workspace/agents/opencode
-jq -e . engine/rules/rules.json >/dev/null
-jq -r '.state_machine.states | join(",")' engine/rules/rules.json   # INIT,PLAN,EXECUTE,REVIEW,COMPLETE,BLOCKED
-jq -r '.state_machine.transitions | length' engine/rules/rules.json # 10
+jq -e . engine/plugins/opencode-workflow-guard/rules/rules.json >/dev/null
+jq -r '.state_machine.states | join(",")' engine/plugins/opencode-workflow-guard/rules/rules.json   # INIT,PLAN,EXECUTE,REVIEW,COMPLETE,BLOCKED
+jq -r '.state_machine.transitions | length' engine/plugins/opencode-workflow-guard/rules/rules.json # 10
 bash -n engine/scripts/workflow-controller.sh engine/scripts/auto-score.sh \
   engine/scripts/state-guard.sh engine/scripts/contract-enforcer.sh engine/scripts/loop-guard.sh
 bash engine/scripts/check-cross-references.sh

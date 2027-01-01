@@ -70,11 +70,11 @@ Checks performed:
      Verifies internal links in agent.md
      resolve to actual files.
   6. rules store_in sanity
-     Verifies rules/rules.json is valid JSON and every store_in leaf
+     Verifies plugins/opencode-workflow-guard/rules/rules.json is valid JSON and every store_in leaf
      targets runtime state (session/...) or a contract-embedded journal
      path (contract.*).
   7. rules required top-level keys
-     Verifies rules/rules.json contains the required top-level keys
+     Verifies plugins/opencode-workflow-guard/rules/rules.json contains the required top-level keys
      (version, description, state_machine, scoring, enforcement, metrics,
      feedback, decisions). The JSON schema file is the source of truth;
      this jq check approximates it (full ajv validation is out of scope
@@ -247,13 +247,13 @@ check_required_dirs() {
     fi
 
     # rules/ — rules.json
-    dir="$ENGINE_ROOT/rules"
-    if [[ ! -d "$dir" ]]; then
+    dir="$(wf_rules_dir)"
+    if [[ -z "$dir" || ! -d "$dir" ]]; then
         log_fail "rules/ directory does not exist"
         violations=$((violations + 1))
     else
         if [[ ! -f "$dir/rules.json" ]]; then
-            log_fail "rules/rules.json is missing"
+            log_fail "plugins/opencode-workflow-guard/rules/rules.json is missing"
             violations=$((violations + 1))
         else
             log_pass "rules/ exists with rules.json"
@@ -514,7 +514,7 @@ check_cross_references() {
 }
 
 # ── Check 6: rules store_in sanity ─────────────────────────────────────────
-# Every `store_in` leaf in rules/rules.json must point at runtime state
+# Every `store_in` leaf in plugins/opencode-workflow-guard/rules/rules.json must point at runtime state
 # (session/...) or a contract-embedded journal path (contract.*). This guard
 # catches dangling store_in targets automatically (it would have caught both
 # the doc/analysis target and the unimplemented feedback-history target).
@@ -522,20 +522,20 @@ check_rules_store_in() {
     echo "Check 6: rules store_in sanity"
 
     local violations=0
-    local rules_file="$ENGINE_ROOT/rules/rules.json"
+    local rules_file="$(wf_rules_file)"
 
     if [[ ! -f "$rules_file" ]]; then
-        log_fail "rules/rules.json does not exist"
+        log_fail "plugins/opencode-workflow-guard/rules/rules.json does not exist"
         violations=$((violations + 1))
         return
     fi
 
     if ! jq -e . "$rules_file" >/dev/null 2>&1; then
-        log_fail "rules/rules.json is not valid JSON"
+        log_fail "plugins/opencode-workflow-guard/rules/rules.json is not valid JSON"
         violations=$((violations + 1))
         return
     fi
-    log_pass "rules/rules.json is valid JSON"
+    log_pass "plugins/opencode-workflow-guard/rules/rules.json is valid JSON"
 
     if command -v jq &>/dev/null; then
         local count=0
@@ -567,15 +567,15 @@ check_rules_store_in() {
 # ── Check 7: rules required top-level keys ──────────────────────────────────
 # rules.schema.json is the source of truth; this jq check approximates it
 # (full ajv validation is out of scope for the offline toolkit). Fails when
-# any required top-level key is missing from rules/rules.json.
+# any required top-level key is missing from plugins/opencode-workflow-guard/rules/rules.json.
 check_rules_required_keys() {
     echo "Check 7: rules required top-level keys"
 
     local violations=0
-    local rules_file="$ENGINE_ROOT/rules/rules.json"
+    local rules_file="$(wf_rules_file)"
 
     if [[ ! -f "$rules_file" ]]; then
-        log_fail "rules/rules.json does not exist"
+        log_fail "plugins/opencode-workflow-guard/rules/rules.json does not exist"
         return
     fi
 
@@ -584,9 +584,9 @@ check_rules_required_keys() {
         local k
         for k in "${required[@]}"; do
             if jq -e --arg k "$k" 'has($k)' "$rules_file" >/dev/null 2>&1; then
-                log_verbose "rules/rules.json has required key: $k"
+                log_verbose "plugins/opencode-workflow-guard/rules/rules.json has required key: $k"
             else
-                log_fail "rules/rules.json is missing required top-level key: $k"
+                log_fail "plugins/opencode-workflow-guard/rules/rules.json is missing required top-level key: $k"
                 violations=$((violations + 1))
             fi
         done

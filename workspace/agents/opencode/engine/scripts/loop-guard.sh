@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -f "$CONTRACT" ]] || { echo "{\"action\":\"error\",\"reason\":\"contract not found: $CONTRACT\"}"; exit 64; }
-RULES="${RULES_PATH:-$SCRIPT_DIR/../rules/rules.json}"
+RULES="${RULES_PATH:-$(wf_rules_file)}"
 configured_max=$(jq -er '
   .enforcement.loop_guard.max_loop_iterations // 12
   | select(type == "number" and floor == . and . > 0)

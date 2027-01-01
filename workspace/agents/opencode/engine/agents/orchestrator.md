@@ -460,7 +460,7 @@ Every agent MUST run these steps in order at session start:
 3. **Load orchestration envelope**: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact" (via the ctx_knowledge MCP tool - shell invocation is policy-blocked)` → read current state
 4. **Sync state**: Read `session/state.md` (Current Focus) + `PROJECT.md` (vision) + lean-ctx knowledge (past decisions)
 6. **Session archive check**: `ls session/` - if exists, load `contract.json` from there for state continuity
-7. **Validate contract integrity**: `bash scripts/validate-contract.sh --file session/contract.json --rules rules/rules.json --score`
+7. **Validate contract integrity**: `bash scripts/validate-contract.sh --file session/contract.json --rules plugins/opencode-workflow-guard/rules/rules.json --score`
    → If contract.json missing: validate template instead: `bash scripts/validate-contract.sh --file plugins/opencode-workflow-guard/contract/contract.template.json --score`
    → PASS (exit 0) → proceed
    → FAIL (exit 1 or 2) → BLOCKED: fix corruption before proceeding

@@ -276,7 +276,7 @@ fi
 mkdir -p "$SESSION_DIR" || die 1 "session-isolation-guard: cannot create ${SESSION_DIR}"
 
 ENGINE_CONTRACT_DIR="$(wf_contract_dir)"
-ENGINE_RULES_DIR="$(cd "$SCRIPT_DIR/.." && pwd)/rules"
+ENGINE_RULES_DIR="$(wf_rules_dir)"
 
 # Template sources resolve against the script location so this works from
 # BOTH the /opt/engine deployment and a repo checkout.
@@ -284,7 +284,7 @@ declare -a TPL_SRC=(
     "${ENGINE_CONTRACT_DIR}/contract.template.json"
     "${ENGINE_CONTRACT_DIR}/contract.schema.json"
     "${ENGINE_CONTRACT_DIR}/state.template.md"
-    "${ENGINE_RULES_DIR}/rules.json"
+    "$(wf_rules_file)"
 )
 declare -a TPL_DST=(
     "contract.json"
@@ -371,7 +371,7 @@ if (( ${#COPIED[@]} > 0 )); then
 else
     copied_json="[]"
 fi
-engine_version="$(jq -r '.enforcement.version // "unknown"' "${ENGINE_RULES_DIR}/rules.json" 2>/dev/null || echo "unknown")"
+engine_version="$(jq -r '.enforcement.version // "unknown"' "$(wf_rules_file)" 2>/dev/null || echo "unknown")"
 
 if jq -e '.session_bootstrap.ses_id' "$CONTRACT" >/dev/null 2>&1; then
     existing_ses="$(jq -r '.session_bootstrap.ses_id // empty' "$CONTRACT" 2>/dev/null || echo "")"

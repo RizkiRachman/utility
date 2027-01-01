@@ -2,7 +2,7 @@
 
 # Part D - Scoring & Governance
 
-> Source of truth: rules/rules.json §scoring
+> Source of truth: plugins/opencode-workflow-guard/rules/rules.json §scoring
 > See [doc/workflow/README.md](../workflow/README.md) for index.
 
 This part defines how every delegation is scored across 3 tiers, what validation gates can block transitions, and the governance rules that constrain all agent behavior.
@@ -38,7 +38,7 @@ Tier 3 - Combined Verdict
 ```
 
 
-See `rules/rules.json` §scoring for threshold values and rule configuration.
+See `plugins/opencode-workflow-guard/rules/rules.json` §scoring for threshold values and rule configuration.
 
 **Timeout enforcement**: The `scoring.timeout_ms` field in the contract envelope is enforced at runtime. If `metrics.elapsed_ms` exceeds `scoring.timeout_ms` during any phase, the system triggers a BLOCKED transition with issue `scoring_timeout`. Enforced by `scripts/validate-contract.sh` (check_timeout_enforcement) and `scripts/contract-enforcer.sh` (runtime enforcement).
 
@@ -66,7 +66,7 @@ If any gate triggers, the workflow enters BLOCKED regardless of score.
 | Schema validation failure | Any failure | BLOCKED - -15 Tier 1 deduction |
 | Blast radius HIGH/CRITICAL | Unacknowledged | BLOCKED - -40 Tier 1 deduction |
 
-Source of truth: `rules/rules.json` §scoring.validation_gates. All threshold values are configured there; modify that file, not this document.
+Source of truth: `plugins/opencode-workflow-guard/rules/rules.json` §scoring.validation_gates. All threshold values are configured there; modify that file, not this document.
 
 ## D3. Governance
 

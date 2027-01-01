@@ -85,7 +85,7 @@ for path in cfg["mirrors"]:
     if seen:
         print(f"[OK]    {path}: {len(seen)} canonical id(s)")
 
-rules = read("workspace/agents/opencode/engine/rules/rules.json")
+rules = read("workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/rules.json")
 if rules:
     r = json.loads(rules)
     cmr = r.get("cross_model_review") or r["enforcement"]["cross_model_review"]

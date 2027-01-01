@@ -25,6 +25,7 @@
 # Exit codes: 0 applied, 1 runtime failure, 2 usage or validation error.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 # shellcheck source=lib/contract-lock.sh
 source "$SCRIPT_DIR/lib/contract-lock.sh"
 # shellcheck source=lib/paths.sh
@@ -223,7 +224,7 @@ vlog "updated $CONTRACT (state $STATE_BEFORE): $DETAIL"
 audit_record_evidence() {
   local audit="${AUDIT_FILE:-$(dirname "$CONTRACT")/workflow-audit.jsonl}"
   local mode="shadow" tail_hash="" body hash line head_f seq
-  mode="$(jq -r '.rollout.default_mode // "shadow"' "$SCRIPT_DIR/../rules/rules.json" 2>/dev/null)" || mode="shadow"
+  mode="$(jq -r '.rollout.default_mode // "shadow"' "$(wf_rules_file)" 2>/dev/null)" || mode="shadow"
   [[ -n "$mode" && "$mode" != "null" ]] || mode="shadow"
   if [[ -f "$audit" ]]; then
     tail_hash="$(tail -n 1 "$audit" 2>/dev/null | jq -r '.hash // empty' 2>/dev/null)" || tail_hash=""

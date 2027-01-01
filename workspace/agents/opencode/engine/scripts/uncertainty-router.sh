@@ -73,7 +73,7 @@ validate_domain() {
 }
 
 load_rules_config() {
-  local f="$PROJECT_DIR/rules/rules.json"
+  local f="$(wf_rules_file)"
   if [[ ! -f "$f" ]]; then echo "35 65 85 100"; return; fi
   if ! command -v jq &>/dev/null; then echo "35 65 85 100"; return; fi
   # Map 1-5 scale from rules.json to 0-100: threshold = (raw * 20) - 10

@@ -72,7 +72,7 @@ RUNTIME_SES_ID=""
 if [[ -n "${OPENCODE_SESSION_ID:-}" ]] && wf_id_ok "$OPENCODE_SESSION_ID"; then
   RUNTIME_SES_ID="$OPENCODE_SESSION_ID"
 fi
-RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
+RULES="${RULES_FILE:-$(wf_rules_file)}"
 SCHEMA="${SCHEMA_FILE:-$(wf_contract_schema)}"
 # Canonical matcher: one decision point shared with guard.js (guard/hardening-corpus.sh pins parity).
 source "$SCRIPT_DIR/lib/guard-matcher.sh"

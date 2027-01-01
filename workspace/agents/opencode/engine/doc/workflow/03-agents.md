@@ -133,8 +133,8 @@ The pipeline shows the hierarchy: `agent.md` is loaded by every agent at session
 | Concept | Definition | Configured In | Loaded By |
 |---|---|---|---|
 | Envelope | Shared session state | `session/contract.json` | lean-ctx knowledge recall |
-| State machine | Legal transitions | `rules/rules.json` | orchestrator (enforced in prompt) |
-| Scoring | PASS/RETRY/BLOCKED | `rules/rules.json` | orchestrator (scoring pipeline) |
+| State machine | Legal transitions | `plugins/opencode-workflow-guard/rules/rules.json` | orchestrator (enforced in prompt) |
+| Scoring | PASS/RETRY/BLOCKED | `plugins/opencode-workflow-guard/rules/rules.json` | orchestrator (scoring pipeline) |
 | Agents | Role definitions | `opencode.json` + `agents/*.md` | OpenCode at startup |
 | Skills | Extensible behaviors | `skills/*/SKILL.md` | On-demand via skill() tool |
 | Tools | MCP capabilities | `opencode.json` mcp section | OpenCode MCP client |

@@ -31,6 +31,7 @@
 # =============================================================================
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 source "$SCRIPT_DIR/lib/contract-lock.sh"
 
 usage() {
@@ -62,7 +63,7 @@ fi
 AGENT="orchestrator"
 REASON=""
 TYPE="review"
-RULES_FILE="$SCRIPT_DIR/../rules/rules.json"
+RULES_FILE="$(wf_rules_file)"
 VALIDATE_ONLY=false
 
 while [[ $# -gt 0 ]]; do

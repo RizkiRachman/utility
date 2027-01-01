@@ -32,7 +32,7 @@ SCHEMA_FILE="${SCHEMA_FILE:-$(wf_contract_schema)}"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
 source "${SCRIPT_DIR}/lib/score-threshold.sh"  # shared resolver
 CONTRACT_FILE=""
-RULES_FILE="$SCRIPT_DIR/../rules/rules.json"  # engine asset: ships with engine copy (N1/N12)
+RULES_FILE="$(wf_rules_file)"  # engine asset: ships with engine copy (N1/N12)
 PREV_STATE=""
 VERBOSE=false
 SCORE_MODE=false
@@ -69,7 +69,7 @@ Validate a contract JSON file against schema and transition rules.
 
 Options:
   --file PATH         Contract JSON file to validate (default: auto-detect)
-  --rules PATH        Path to rules.json (default: \$PROJECT_DIR/rules/rules.json)
+  --rules PATH        Path to rules.json (default: \$(wf_rules_file))
   --prev-state STATE  Expected previous state for transition validation
   --verbose           Show detailed field-level results
   --score             Output numeric score only (for CI/scripts)

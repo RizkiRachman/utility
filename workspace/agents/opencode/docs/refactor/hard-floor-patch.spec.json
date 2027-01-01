@@ -1,6 +1,6 @@
 [
   {
-    "file": "workspace/agents/opencode/engine/rules/rules.json",
+    "file": "workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/rules.json",
     "ops": [
       {
         "type": "replace",

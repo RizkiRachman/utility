@@ -127,7 +127,7 @@ if [[ -n "$SCORE" ]]; then
     if [[ "$VERBOSE" == true ]]; then
         echo -e "${YELLOW}[INFO]${NC} Injecting score: $SCORE"
     fi
-    resolve_score_thresholds "$SOURCE_FILE" "${PERSIST_RULES_FILE:-$SCRIPT_DIR/../rules/rules.json}"
+    resolve_score_thresholds "$SOURCE_FILE" "${PERSIST_RULES_FILE:-$(wf_rules_file)}"
     if ! python3 - "$SOURCE_FILE" "$TEMP_FILE" "$SCORE" "$EFFECTIVE_PASS_THRESHOLD" "$EFFECTIVE_ESCALATION_THRESHOLD" <<'PY'
 import json
 import math

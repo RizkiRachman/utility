@@ -57,6 +57,7 @@ EX_INTEGRITY=4
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_ROOT="${ENGINE_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 DERIVE="$SCRIPT_DIR/state-derive.sh"
 
 ID_RE='^[A-Za-z0-9_-]+$'
@@ -319,7 +320,7 @@ main() {
     ptr_sha="$(jq -r '.rules_sha256 // empty' "$PTR")"
     [ -n "$ptr_sha" ] ||
         die_integrity "parent pointer missing rules_sha256 stamp: $PTR"
-    local RULES_FILE="${WF_RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
+    local RULES_FILE="${WF_RULES_FILE:-$(wf_rules_file)}"
     # { ...; || true; } : under set -euo pipefail a failing sha256sum
     # (unreadable asset) would otherwise kill the script silently with rc=1
     # before the guard below can fail closed (CHECK_FAIL, exit 4).

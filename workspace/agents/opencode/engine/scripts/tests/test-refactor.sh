@@ -17,9 +17,10 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 BOOT="$ENGINE/scripts/bootstrap-session.sh"
 EXITV="$ENGINE/scripts/phase-exit.sh"
-RULES="$ENGINE/rules/rules.json"
+RULES="$(wf_rules_file)"
 pass=0; fail=0; skip=0
 ok() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $1: expected '$3', got '$2'"; fi; }
 sk() { skip=$((skip+1)); echo "SKIP $1"; }

@@ -18,6 +18,7 @@ unset OPENCODE_SESSION_ID OPENCODE_PARENT_SESSION_ID WORKFLOW_SESSION_DIR \
       CONTRACT_FILE AUDIT_FILE RULES_FILE 2>/dev/null || true
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 G="$ENGINE/scripts/session-isolation-guard.sh"
 C="$ENGINE/scripts/workflow-controller.sh"
 pass=0; fail=0
@@ -111,15 +112,15 @@ OPENCODE_SESSION_ID=ses_envdir WORKFLOW_SESSION_ROOT="$ROOT" WORKFLOW_SESSION_DI
 ok "flag wins over env" "$([[ -f "$D/flag-dir/contract.json" && ! -d "$D/env-dir/ses_envdir" ]] && echo yes || echo no)" yes
 
 # 8. rules.json carries enforcement.session_isolation.
-ok "rules session_isolation mandatory" "$(jq -r '.enforcement.session_isolation.mandatory' "$ENGINE/rules/rules.json")" true
-ok "rules run_before any_delegation" "$(jq -r '.enforcement.session_isolation.run_before | index("any_delegation") != null' "$ENGINE/rules/rules.json")" true
-ok "rules resume_policy" "$(jq -r '.enforcement.session_isolation.resume_policy' "$ENGINE/rules/rules.json")" verify_then_copy_never_overwrite
-ok "rules templates count" "$(jq '.enforcement.session_isolation.templates | length' "$ENGINE/rules/rules.json")" 4
+ok "rules session_isolation mandatory" "$(jq -r '.enforcement.session_isolation.mandatory' "$(wf_rules_file)")" true
+ok "rules run_before any_delegation" "$(jq -r '.enforcement.session_isolation.run_before | index("any_delegation") != null' "$(wf_rules_file)")" true
+ok "rules resume_policy" "$(jq -r '.enforcement.session_isolation.resume_policy' "$(wf_rules_file)")" verify_then_copy_never_overwrite
+ok "rules templates count" "$(jq '.enforcement.session_isolation.templates | length' "$(wf_rules_file)")" 4
 
 # 9. Controller receipt gates: deny past INIT without receipt, allow with it.
 SD="$D/gated"; mkdir -p "$SD"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$SD/contract.json"
-cp "$ENGINE/rules/rules.json" "$SD/rules.json"
+cp "$(wf_rules_file)" "$SD/rules.json"
 export CONTRACT_FILE="$SD/contract.json" AUDIT_FILE="$SD/audit.jsonl" RULES_FILE="$SD/rules.json"
 jq --arg d "$SD" '.state = "EXECUTE"' "$SD/contract.json" > "$SD/c.new" && mv "$SD/c.new" "$SD/contract.json"
 bash "$C" pre_delegation --agent developer --attempt-hash 1111111111111111111111111111111111111111111111111111111111111111 >/dev/null 2>&1
@@ -167,7 +168,7 @@ FULL="$D/ses_full"; mkdir -p "$FULL"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$FULL/contract.json"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.schema.json" "$FULL/contract.schema.json"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/state.template.md" "$FULL/state.md"
-cp "$ENGINE/rules/rules.json" "$FULL/rules.json"
+cp "$(wf_rules_file)" "$FULL/rules.json"
 OPENCODE_SESSION_ID=ses_full WORKFLOW_SESSION_ROOT="$ROOT" WORKFLOW_SESSION_DIR="$FULL" bash "$G" >/dev/null 2>&1
 ok "full pre-existing exit" "$?" 0
 ok "files_copied empty array" "$(jq -c '.session_bootstrap.files_copied' "$FULL/contract.json")" "[]"

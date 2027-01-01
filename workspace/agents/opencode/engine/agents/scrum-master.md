@@ -27,7 +27,7 @@ permission:
    → Extract: `state`, `governance.*`, `score.*`, `retry.*`, `validation.*`, `audit_log[]`
    → If empty → report "no active envelope" and audit the template instead
    Gate: `/opt/engine/scripts/state-guard.sh --agent scrum-master --contract session/contract.json` || STOP
-2. **Validate workflow**: Compare `state` against `rules/rules.json` `state_machine.states` and the legal transitions.
+2. **Validate workflow**: Compare `state` against `plugins/opencode-workflow-guard/rules/rules.json` `state_machine.states` and the legal transitions.
    → Illegal transition, missing required fields, or a gate that was skipped = process violation
 3. **Read rules.json**: Load `enforcement`, `agent_watchdog`, and `scoring.validation_gates`
 4. Use `lean-ctx ctx_shell` for all shell commands; `bash` is denied (shared protocol section 3).
@@ -113,7 +113,7 @@ If any box is unchecked → BLOCK COMPLETE.
 ```
 
 ### 2. Load Rules & Workflow
-- Read `rules/rules.json`  -  states, transitions, gates, enforcement
+- Read `plugins/opencode-workflow-guard/rules/rules.json`  -  states, transitions, gates, enforcement
 - Read `doc/workflow/02-lifecycle.md`  -  phase walkthrough and BLOCKED handling
 
 ### 3. Load Relevant Skills

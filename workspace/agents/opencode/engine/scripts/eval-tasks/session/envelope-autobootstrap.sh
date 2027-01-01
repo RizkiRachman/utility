@@ -34,7 +34,7 @@ if command -v node >/dev/null 2>&1; then
     fs.writeFileSync(path.join(dir, "rules.json"), "corrupt");
     const refreshed = m.refreshEngineArtifacts(layout);
     const engineRoot = path.dirname(path.dirname(script));
-    const ruleSrc = fs.readFileSync(path.join(engineRoot, "rules", "rules.json"));
+    const ruleSrc = fs.readFileSync(path.join(engineRoot, "plugins", "opencode-workflow-guard", "rules", "rules.json"));
     process.stdout.write(JSON.stringify({
       contract: present("contract.json"),
       schema: present("contract.schema.json"),

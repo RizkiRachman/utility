@@ -9,11 +9,12 @@
 set -uo pipefail
 
 ENGINE_ROOT="${ENGINE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 WF_ROOT="${OPENCODE_WORKFLOW_ROOT:-$ENGINE_ROOT/.opencode/workflow}"
 SESSION_DIR="${OPENCODE_SESSION_DIR:-$WF_ROOT/sessions}"
 SRC="$WF_ROOT/sessions/parents"
 DST="$SESSION_DIR/parents"
-RULES="$ENGINE_ROOT/rules/rules.json"
+RULES="$(wf_rules_file)"
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
 

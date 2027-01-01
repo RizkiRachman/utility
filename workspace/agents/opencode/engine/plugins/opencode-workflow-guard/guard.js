@@ -39,7 +39,7 @@ const MUTATING_INTERPRETERS = new Set(["python", "python2", "python3", "node", "
 const DEFAULT_LANE = ["index_repository"];
 const CONTROLLER = process.env.WORKFLOW_CONTROLLER || "/opt/engine/scripts/workflow-controller.sh";
 const RULES = process.env.RULES_FILE
-  || (existsSync(join(PLUGIN_DIR, "rules.json")) ? join(PLUGIN_DIR, "rules.json") : "/opt/engine/rules/rules.json");
+  || (existsSync(join(PLUGIN_DIR, "rules.json")) ? join(PLUGIN_DIR, "rules.json") : "/opt/engine/plugins/opencode-workflow-guard/rules.json");
 
 // Envelope auto-bootstrap (G0). The first tool event creates the per-tab
 // envelope from engine templates using the runtime id adopted by the hook.
@@ -55,11 +55,6 @@ const ENGINE_ROOT = dirname(dirname(BOOTSTRAP_SCRIPT));
 function pluginAsset(rel, engineRel) {
   const local = join(PLUGIN_DIR, rel);
   return existsSync(local) ? local : join(ENGINE_ROOT, engineRel);
-}
-/** Resolve an engine-owned asset first, then the plugin copy (standalone mode). */
-function engineAsset(engineRel, rel) {
-  const fromEngine = join(ENGINE_ROOT, engineRel);
-  return existsSync(fromEngine) ? fromEngine : join(PLUGIN_DIR, rel);
 }
 const ENSURED = new Set();
 const fileHash = (p) => {
@@ -950,7 +945,7 @@ function auditDeniedSessionAccess(layout, tool, args) {
 export function refreshEngineArtifacts(layout) {
   const dir = dirname(layout.contract);
   const pairs = [
-    [engineAsset(join("rules", "rules.json"), "rules.json"), join(dir, "rules.json")],
+    [join(PLUGIN_DIR, "rules", "rules.json"), join(dir, "rules.json")],
     [pluginAsset(join("contract", "contract.schema.json"), join("contract", "contract.schema.json")), join(dir, "contract.schema.json")],
   ];
   const refreshed = [];

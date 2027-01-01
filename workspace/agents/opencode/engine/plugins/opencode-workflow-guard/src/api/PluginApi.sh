@@ -25,5 +25,20 @@ getContractTemplate() { PluginApi_asset contract/contract.template.json; }
 getContractSchema() { PluginApi_asset contract/contract.schema.json; }
 getContractStateTemplate() { PluginApi_asset contract/state.template.md; }
 getContractMetaTemplate() { PluginApi_asset contract/meta-contract.template.json; }
-getRulesFile() { PluginApi_asset rules.json; }
 getStateTemplate() { PluginApi_asset state.template.json; }
+
+# Engine policy assets (the policy manifest moved into the plugin).
+getPolicyRules() { PluginApi_asset rules/rules.json; }
+getPolicyRulesSchema() { PluginApi_asset rules/rules.schema.json; }
+getPolicyReasonCodes() { PluginApi_asset rules/reason-codes.json; }
+getPolicyParentPointerSchema() { PluginApi_asset rules/parent_pointer.schema.json; }
+
+getRulesDir() { printf '%s\n' "$(PluginApi_home)/rules"; }
+
+# getRulesAssets — absolute paths of the rule assets, one per line.
+getRulesAssets() {
+  local f
+  for f in "$(PluginApi_home)/rules"/*.json; do
+    [[ -f "$f" ]] && printf '%s\n' "$f"
+  done
+}

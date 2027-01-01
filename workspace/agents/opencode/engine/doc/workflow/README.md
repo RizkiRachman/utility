@@ -3,7 +3,7 @@
 # Orchestration Contract & Workflow
 
 > **Contract template**: `/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json`
-> **State machine rules**: `/opt/engine/rules/rules.json`
+> **State machine rules**: `/opt/engine/plugins/opencode-workflow-guard/rules/rules.json`
 
 The orchestration contract is the shared JSON envelope that tracks every task from start to finish. This directory splits the full workflow reference into 10 focused documents.
 

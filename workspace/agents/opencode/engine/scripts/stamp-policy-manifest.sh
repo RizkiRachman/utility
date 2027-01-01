@@ -5,7 +5,8 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/.." && pwd)"
-RULES="$ENGINE/rules/rules.json"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+RULES="$(wf_rules_file)"
 : "${WORKFLOW_SESSION_DIR:?set WORKFLOW_SESSION_DIR to the envelope directory}"
 MANIFEST="$WORKFLOW_SESSION_DIR/policy-manifest.json"
 mapfile -t files < <(jq -r '.enforcement.policy_manifest.files[]?' "$RULES")

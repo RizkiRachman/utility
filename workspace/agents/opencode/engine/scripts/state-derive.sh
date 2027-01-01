@@ -35,7 +35,7 @@
 #              missing input / 4 integrity violation.
 #
 #   Parent     <root>/sessions/parents/parent_ses_<id>.json carries
-#              rules_sha256, which must equal sha256(rules/rules.json).
+#              rules_sha256, which must equal sha256(plugins/opencode-workflow-guard/rules/rules.json).
 #              Parent ids are validated ^[A-Za-z0-9_-]{1,128}$ before any
 #              path use, and --out must resolve inside <root>/sessions/
 #              (the legacy <root>/session/ shadow tier is tolerated).
@@ -69,7 +69,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_ROOT="${ENGINE_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 source "$SCRIPT_DIR/lib/plugin-assets.sh"
 TEMPLATE="$(wf_contract_template)"
-RULES_FILE="$ENGINE_ROOT/rules/rules.json"
+RULES_FILE="$(wf_rules_file)"
 
 usage() {
     cat <<'EOF'
@@ -379,7 +379,7 @@ do_derive() {
     # the tool that requires the pointer.
     local ptr
     if ptr="$(find_parent_pointer "$root" "$parent")"; then
-        pointer_schema_ok "$ptr" "$ENGINE_ROOT/rules/parent_pointer.schema.json" ||
+        pointer_schema_ok "$ptr" "$(wf_parent_pointer_schema)" ||
             die_integrity "parent pointer fails schema validation: $ptr"
         local expect actual
         expect="$(jq -r '.rules_sha256 // empty' "$ptr" 2>/dev/null || true)"

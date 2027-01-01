@@ -10,7 +10,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEP="$(cd "$HERE/.." && pwd)"
 ROOT="$(cd "$DEP/../../agents/opencode/engine" && pwd)"
 [ -n "${1:-}" ] && ROOT="$1"
-SCHEMA="$ROOT/rules/parent_pointer.schema.json"
+source "$ROOT/scripts/lib/plugin-assets.sh"
+SCHEMA="$(wf_parent_pointer_schema)"
 SCaffold="$ROOT/scripts/workflow-layout-init.sh"
 WORK="${TMPDIR:-/tmp/opencode}/wf-harness-$$"
 mkdir -p "$WORK"; trap 'rm -rf "$WORK"' EXIT
@@ -49,7 +50,7 @@ AG="$ROOT/agent.md"
 has "$AG" "Scoped structural override"
 has "$AG" WF_CONFIRMATION_REQUIRED
 has "$AG" user-confirm.sh
-RC="$ROOT/rules/reason-codes.json"
+RC="$(wf_reason_codes)"
 ok "reason codes complete" "$(for c in confirmation_required policy_scoped_off hard_floor_deny; do jq -e --arg c "$c" 'has($c)' "$RC" >/dev/null 2>&1 || exit 1; done && echo y || echo n)" y
 ok "ledger protected" "$(jq -e '.enforcement.shell_policy.protected_patterns | index("user-confirmations.jsonl") != null' "$ROOT/rules/rules.json" >/dev/null 2>&1 && echo y || echo n)" y
 ok "design doc present" "$([ -s "$ROOT/doc/GUARD-SCOPED-OVERRIDE-DESIGN.md" ] && echo y || echo n)" y
@@ -63,7 +64,7 @@ has "$ROOT/scripts/state-derive.sh" pointer_schema_ok
 
 # Portable end-to-end for the confirmation lane.
 FX="$WORK/fx"; mkdir -p "$FX/session/ses_test" "$FX/rules"
-cp "$ROOT/rules/rules.json" "$FX/rules.json"
+cp "$(wf_rules_file)" "$FX/rules.json"
 cp "$ROOT/plugins/opencode-workflow-guard/contract/contract.template.json" "$FX/session/ses_test/contract.json"
 jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   '.state = "EXECUTE"
@@ -122,7 +123,7 @@ ok "synthetic pointer rejected" "$(jq -e 'has("rules_sha256") and (.rules_sha256
 # Live pointer integrity when a pointer exists.
 PTR="$(find "$ROOT/.opencode/workflow/sessions/parents" -name 'parent_*.json' -type f 2>/dev/null | head -1)"
 if [ -n "$PTR" ]; then
-  exp="$(jq -r '.rules_sha256' "$PTR")"; act="$(sha256sum "$ROOT/rules/rules.json" | cut -d' ' -f1)"
+  exp="$(jq -r '.rules_sha256' "$PTR")"; act="$(sha256sum "$(wf_rules_file)" | cut -d' ' -f1)"
   ok "parent pointer rules digest" "$([ "$exp" = "$act" ] && echo y || echo n)" y
 else
   printf 'SKIP parent pointer integrity (no pointer on this host)\n'
