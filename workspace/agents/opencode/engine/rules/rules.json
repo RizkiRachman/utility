@@ -18,51 +18,18 @@
         "description": "R1: scoring is a gate predicate on the edge, not a checkpoint state; phase_evidence requires ledger:PASS"
       },
       {
-        "from": "PLAN",
-        "to": "PLAN_SCORED",
-        "require_score": null,
-        "deprecated": true
-      },
-      {
-        "from": "PLAN_SCORED",
-        "to": "EXECUTE",
-        "require_score": 70
-      },
-      {
         "from": "EXECUTE",
         "to": "REVIEW",
         "require_score": 70,
         "canonical": true,
-        "description": "R1: collapsed EXECUTE_SCORED gate; phase_evidence requires ledger:PASS"
-      },
-      {
-        "from": "EXECUTE",
-        "to": "EXECUTE_SCORED",
-        "require_score": null,
-        "deprecated": true
-      },
-      {
-        "from": "EXECUTE_SCORED",
-        "to": "REVIEW",
-        "require_score": 70
+        "description": "R1: scoring is a gate predicate on the edge; phase_evidence requires ledger:PASS"
       },
       {
         "from": "REVIEW",
         "to": "COMPLETE",
         "require_score": 70,
         "canonical": true,
-        "description": "R1: collapsed REVIEW_SCORED gate; phase_evidence requires ledger:PASS"
-      },
-      {
-        "from": "REVIEW",
-        "to": "REVIEW_SCORED",
-        "require_score": null,
-        "deprecated": true
-      },
-      {
-        "from": "REVIEW_SCORED",
-        "to": "COMPLETE",
-        "require_score": 70
+        "description": "R1: scoring is a gate predicate on the edge; phase_evidence requires ledger:PASS"
       },
       {
         "from": "*",
@@ -88,24 +55,6 @@
         "description": "Audited continuation via scripts/continue-session.sh: archive completed task, reset task scope, preserve session identity"
       },
       {
-        "from": "PLAN_SCORED",
-        "to": "PLAN",
-        "requires": "retry_allowed",
-        "description": "RETRY: re-plan with feedback"
-      },
-      {
-        "from": "EXECUTE_SCORED",
-        "to": "EXECUTE",
-        "requires": "retry_allowed",
-        "description": "RETRY: re-execute with feedback"
-      },
-      {
-        "from": "REVIEW_SCORED",
-        "to": "REVIEW",
-        "requires": "retry_allowed",
-        "description": "RETRY: re-review with feedback"
-      },
-      {
         "from": "BLOCKED",
         "to": "PLAN",
         "requires": "user_override",
@@ -127,11 +76,8 @@
     "states": [
       "INIT",
       "PLAN",
-      "PLAN_SCORED",
       "EXECUTE",
-      "EXECUTE_SCORED",
       "REVIEW",
-      "REVIEW_SCORED",
       "COMPLETE",
       "BLOCKED"
     ],
@@ -371,9 +317,6 @@
       "PLAN->EXECUTE": "ledger",
       "EXECUTE->REVIEW": "ledger",
       "REVIEW->COMPLETE": "ledger",
-      "PLAN_SCORED->EXECUTE": "ledger",
-      "EXECUTE_SCORED->REVIEW": "ledger",
-      "REVIEW_SCORED->COMPLETE": "ledger",
       "BLOCKED->INIT": "manual",
       "BLOCKED->PLAN": "manual",
       "BLOCKED->EXECUTE": "manual",
@@ -555,11 +498,8 @@
       ],
       "mutating_allowed_states": [
         "PLAN",
-        "PLAN_SCORED",
         "EXECUTE",
-        "EXECUTE_SCORED",
-        "REVIEW",
-        "REVIEW_SCORED"
+        "REVIEW"
       ],
       "routing": {
         "exact_text": "rg via ctx_shell CLI",
@@ -650,11 +590,8 @@
       "state_agent_map": {
         "INIT": "product-manager",
         "PLAN": "system-analyst",
-        "PLAN_SCORED": "orchestrator",
         "EXECUTE": "developer",
-        "EXECUTE_SCORED": "orchestrator",
         "REVIEW": "quality-analyst",
-        "REVIEW_SCORED": "orchestrator",
         "COMPLETE": "learner",
         "BLOCKED": "scrum-master"
       },
@@ -693,23 +630,9 @@
           "owner": "system-analyst",
           "tier": "executor"
         },
-        "PLAN_SCORED": {
-          "owner": "orchestrator",
-          "tier": "executor",
-          "reviewers": [
-            "software-architect"
-          ]
-        },
         "EXECUTE": {
           "owner": "developer",
           "tier": "executor"
-        },
-        "EXECUTE_SCORED": {
-          "owner": "orchestrator",
-          "tier": "executor",
-          "reviewers": [
-            "software-architect"
-          ]
         },
         "REVIEW": {
           "owner": "quality-analyst",
@@ -717,10 +640,6 @@
           "reviewers": [
             "security-engineer"
           ]
-        },
-        "REVIEW_SCORED": {
-          "owner": "orchestrator",
-          "tier": "executor"
         },
         "COMPLETE": {
           "owner": "learner",
@@ -1100,31 +1019,25 @@
     ],
     "system-analyst": [
       "INIT",
-      "PLAN",
-      "PLAN_SCORED"
+      "PLAN"
     ],
     "software-architect": [
       "INIT",
       "PLAN",
-      "PLAN_SCORED",
       "REVIEW"
     ],
     "developer": [
-      "EXECUTE",
-      "EXECUTE_SCORED"
+      "EXECUTE"
     ],
     "devops-engineer": [
       "EXECUTE",
-      "EXECUTE_SCORED",
       "REVIEW"
     ],
     "quality-analyst": [
-      "REVIEW",
-      "REVIEW_SCORED"
+      "REVIEW"
     ],
     "security-engineer": [
-      "REVIEW",
-      "REVIEW_SCORED"
+      "REVIEW"
     ],
     "explorer": [
       "*"
@@ -1142,7 +1055,6 @@
       "*"
     ],
     "learner": [
-      "REVIEW_SCORED",
       "COMPLETE"
     ],
     "available_agents": [

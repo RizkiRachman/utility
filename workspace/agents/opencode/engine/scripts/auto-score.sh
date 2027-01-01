@@ -87,14 +87,16 @@ OPTIONS
                       (default: all — both tiers)
     --score-only      Output only the combined score number (for CI/scripts)
     --phase NAME      Optional phase label recorded in the scores.jsonl ledger
-    --judge-file PATH External LLM judge result JSON
+    --judge-file PATH External LLM judge result JSON; PATH may be -
+                      (read the artifact from stdin) or inline:<json> so a
+                      host file write is never required
                       ({score, rationale, missing_items, model}); supplies a
                       real Tier 2 score instead of the bash fallback. Score
                       is required; optional fields must match their types.
     --persist-score   Atomically write the computed score.* block into the
                       contract under the same lock as the ledger append.
                       Requires --phase. Prevents score.combined=0 at a
-                      *_SCORED state from making the envelope schema-invalid.
+                      post-score state from making the envelope schema-invalid.
     --dry-run         Show each check without scoring or modifying anything
     --verbose         Detailed output per check
     --help            Show this help message and exit
@@ -664,8 +666,6 @@ validate_score_phase() {
                 | select((.require_score | type) == "number")
                 | .from
                 | strings
-                | select(endswith("_SCORED"))
-                | rtrimstr("_SCORED")
             ]
             | unique
             | index($phase) != null
@@ -749,14 +749,32 @@ main() {
     fi
 
     # R3-05: optional external judge artifact (real Tier 2 evidence)
-    local judge_usable=false
+    local judge_usable=false JUDGE_TMP=""
     if [[ -n "$JUDGE_FILE" ]]; then
         if [[ "$TIER_FILTER" == "1" ]]; then
             echo "ERROR: --judge-file requires the default/all tiers; --tier 1 does not consume judge results" >&2
             exit 2
         fi
+        # #4: the judge artifact must not require a host file write. PLAN
+        # forbids host writes, so accept `-` (stdin) and `inline:<json>` and
+        # materialize them into a private temp file for the jq passes below.
+        case "$JUDGE_FILE" in
+            -)
+                JUDGE_TMP="$(mktemp "${TMPDIR:-/tmp}/judge.XXXXXX")" || {
+                    echo "ERROR: unable to materialize judge artifact from stdin" >&2
+                    exit 2; }
+                cat > "$JUDGE_TMP" || { echo "ERROR: no judge artifact on stdin" >&2; exit 2; }
+                JUDGE_FILE="$JUDGE_TMP" ;;
+            inline:*)
+                JUDGE_TMP="$(mktemp "${TMPDIR:-/tmp}/judge.XXXXXX")" || {
+                    echo "ERROR: unable to materialize inline judge artifact" >&2
+                    exit 2; }
+                printf '%s\n' "${JUDGE_FILE#inline:}" > "$JUDGE_TMP"
+                JUDGE_FILE="$JUDGE_TMP" ;;
+        esac
+        if [[ -n "$JUDGE_TMP" ]]; then trap 'rm -f "$JUDGE_TMP"' EXIT; fi
         if [[ ! -f "$JUDGE_FILE" ]]; then
-            echo "ERROR: judge file not found: $JUDGE_FILE" >&2
+            echo "ERROR: judge file not found: $JUDGE_FILE (use -, inline:<json>, or a readable path)" >&2
             exit 2
         fi
         if ! jq -e '
@@ -1008,7 +1026,7 @@ main() {
     # Gap 1: optionally persist the computed score into the envelope under
     # the same lock the ledger append used. Without this, auto-score only
     # writes scores.jsonl while the contract keeps score.combined=0; entering
-    # a *_SCORED state then makes the envelope schema-invalid and routes to
+    # a post-score state then makes the envelope schema-invalid and routes to
     # recovery. Persisting here makes scoring and envelope state atomic.
     if [[ "$PERSIST_SCORE" == true ]]; then
         local persist_tmp

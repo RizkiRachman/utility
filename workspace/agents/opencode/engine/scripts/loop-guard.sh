@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/loop-guard.sh - C3: controller-enforced loop iteration cap + changed-
 # approach retry hash. The CONTROLLER runs this (orchestrator, before each
-# delegation and after every *_SCORED verdict); agents never self-exempt.
+# delegation and after every scored verdict); agents never self-exempt.
 # Deterministic, file-based (session/loop-state.json), no daemon. State
 # read/check/write is serialized; lock timeout fails closed.
 #
