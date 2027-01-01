@@ -7,7 +7,7 @@ Contract-driven state machine orchestration engine for AI agent workflows: 17 ag
 Inventory is pinned: 47 skills are the `SKILL.md` manifests under `engine/skills/` (vendored plugin skills under `engine/plugins/` are third-party content, not counted); 17 agents are the instruction files in `engine/agents/`; 5 MCP servers are the `.mcp.servers` keys in `config/opencode.json`. `docs/doc-hygiene.sh` keeps README, tree, and config in agreement.
 
 <p>
-  <img alt="states: 8 + BLOCKED" src="https://img.shields.io/badge/states-8%20%2B%20BLOCKED-0969DA">
+  <img alt="states: 5 + BLOCKED" src="https://img.shields.io/badge/states-5%20%2B%20BLOCKED-0969DA">
   <img alt="agents: 17" src="https://img.shields.io/badge/agents-17-8250DF">
   <img alt="skills: 47" src="https://img.shields.io/badge/skills-47-1F883D">
   <img alt="gate: configured threshold" src="https://img.shields.io/badge/gate-configured%20threshold-BF8700">
@@ -15,7 +15,7 @@ Inventory is pinned: 47 skills are the `SKILL.md` manifests under `engine/skills
 
 Agent work is easy to run and hard to trust: outputs drift, decisions vanish, and a confident answer ships unchecked. The engine routes every request through a contract state machine with hard gates, keeps reasoning persistent in one task-namespaced session envelope plus a knowledge store, and stays efficient through a lean baked surface with explicit token budgets.
 
-One container ships OpenCode, lean-ctx, five registered MCP servers (codebase-memory-mcp, context7, fetch, lean-ctx, workflow-guard), the vendored Firecrawl and cbmcp plugins, 47 skills, and deny-first workflow enforcement. There is no first-boot assembly step and no runtime package fetch, so the first boot is fully operational. The codebase-memory-mcp server is a baked binary that indexes repositories into a local SQLite code graph for structural search, call tracing, and blast-radius analysis; agents get usage rules from [`config/cbmcp-usage.md`](config/cbmcp-usage.md). The canonical instruction file is [`agent.md`](agent.md), loaded as `instructions[0]` by every agent.
+One container ships OpenCode, lean-ctx, five registered MCP servers (codebase-memory-mcp, context7, fetch, lean-ctx, workflow-guard), the vendored Firecrawl and cbmcp plugins, the workflow-guard plugin, 47 skills, and deny-first workflow enforcement. The workflow-guard plugin owns the contract templates, schema, state machine rules, and a small bash guard engine (`wf`) that answers `check`, `transition`, `score`, and `status`; engine scripts reach those assets through plugin accessors (`wf_contract_template`, `wf_rules_file`, `wf_rules_dir`, `wf_reason_codes`), never by hardcoded plugin paths. There is no first-boot assembly step and no runtime package fetch, so the first boot is fully operational. The codebase-memory-mcp server is a baked binary that indexes repositories into a local SQLite code graph for structural search, call tracing, and blast-radius analysis; agents get usage rules from [`config/cbmcp-usage.md`](config/cbmcp-usage.md). The canonical instruction file is [`agent.md`](agent.md), loaded as `instructions[0]` by every agent.
 
 Storage and workflow are separate concerns. Git stores source, but the workflow assumes no VCS: services arrive with their own patterns, users prepare their own repositories, and they instruct the agent in plain terms. `sandbox/` is the user playground, and any forge works, or none. The state machine, scoring thresholds and script inventory below are the operating contract.
 
@@ -103,7 +103,7 @@ lean-ctx ctx_shell /opt/engine/scripts/snapshot-contract.sh   # seed/refresh ses
 
 ## Getting Started
 
-The engine ships **inside the container image**: the Dockerfile copies `engine/` to `/opt/engine/` and symlinks it into OpenCode's config directory (`~/.config/opencode/{agent.md,agents,skills,commands,rules,contract,usage,doc}` → `/opt/engine/*`).
+The engine ships **inside the container image**: the Dockerfile copies `engine/` to `/opt/engine/` and symlinks it into OpenCode's config directory (`~/.config/opencode/{agent.md,agents,skills,commands,usage,doc}` → `/opt/engine/*`). The contract and rules assets live with the workflow-guard plugin, which resolves them from its own directory.
 
 ### Prerequisites
 
@@ -287,7 +287,7 @@ Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by p
 | Boot and runtime | `/opt/engine/scripts/uncertainty-router.sh` | Uncertainty routing |
 | Boot and runtime | `/opt/engine/scripts/prototype-mode.sh` | Prototype mode |
 | Boot and runtime | `/opt/engine/scripts/scheduled-runner.sh` | Scheduled tasks (drift-detect daily) |
-| Boot and runtime | `setup.sh` | Bootstrap: config symlinks, MCP + plugin checks |
+| Boot and runtime | `setup.sh` | Bootstrap: config symlinks, MCP + plugin checks (no rules symlink: the plugin owns its assets) |
 | Drift and coordination | `/opt/engine/scripts/drift-detect.sh` | Knowledge vs file drift detection |
 | Drift and coordination | `/opt/engine/scripts/detect-parallel-conflicts.sh` | Parallel shard conflict detection |
 | Drift and coordination | `/opt/engine/scripts/verify-knowledge.sh` | Knowledge persistence verification |
@@ -309,11 +309,10 @@ engine/
 ├── skills/                ← 47 engine-owned skill directories (SKILL.md + optional package.json); plugin-bundled CLI skills register at runtime and are not counted
 ├── skills.json            ← build artifact: shipped-skills manifest, generated by /opt/engine/scripts/gen-skills-manifest.sh
 ├── commands/              ← Slash commands (impeccable)
-├── contract/              ← Contract templates & schema (contract.template.json, contract.schema.json, meta-contract.template.json, state.template.md)
-├── rules/                 ← rules.json + rules.schema.json (state machine, scoring, cross-model review)
 ├── usage/                 ← Tool usage guides (lean-ctx, context7, opencode)
 ├── doc/                   ← Workflow, project, and health-check docs
-├── plugins/               ← vendored first-party plugin (@firecrawl/opencode, offline)
+├── plugins/               ← vendored first-party plugins (firecrawl, cbmcp, workflow-guard)
+│   └── opencode-workflow-guard/  ← guard engine (`wf` + `src/` + `action/`), `api.sh` accessors, `contract/` templates + schema, `rules/` state machine
 ├── scripts/               ← automation & validation scripts (see table above)
 ├── templates/             ← judge-prompt.md
 ├── .githooks/             ← pre-commit hook (bash -n sweep + cross-references + doc style)
@@ -420,7 +419,8 @@ The mounted `OPENCODE_WORKSPACE` is already the sandbox root. After `get_session
 
 ## Roadmap
 
-- [x] Core state machine (8 forward-flow states + BLOCKED)
+- [x] Core state machine (5 forward-flow states + BLOCKED)
+- [x] Standalone workflow-guard plugin: bash guard engine (`wf` + `src/` + `action/`), plugin-owned contract and rules assets, accessor facade (`api.sh`) for the engine
 - [x] Three-tier scoring pipeline
 - [x] 17 specialized agent instructions (scrum team)
 - [x] Skill packaging (47 engine-owned SKILL.md directories; `package.json` where a skill needs deps; plugin-bundled CLI skills register at runtime and are not counted)
@@ -462,7 +462,7 @@ Compose publishes host `127.0.0.1:4096` → container 4096, so the UI never expo
 They target the V1 plugin API, and V2 rejects their `file://<file>` entries (`configured plugin path must be a directory`); they never loaded. They are dropped until ported to the `@opencode/plugin` V2 API; `/opt/engine/scripts/check-plugins.sh` now enforces the no-`file`-to-`file` rule at setup, toolkit validation, and engine boot.
 
 **How do I add a skill?**
-Create a directory under `engine/skills/` containing a `SKILL.md` with frontmatter (`name`, `description`) and rebuild the image; `skills/` is symlinked into the OpenCode config directory and the skill is picked up automatically. Add a `package.json` only if the skill needs dependency metadata (28 of the current 47 have one). Conventions: [`/opt/engine/doc/skill-conventions.md`](/opt/engine/doc/skill-conventions.md).
+Create a directory under `engine/skills/` containing a `SKILL.md` with frontmatter (`name`, `description`) and rebuild the image; the image copies `skills/` into the OpenCode config directory and the skill is picked up automatically. Add a `package.json` only if the skill needs dependency metadata (28 of the current 47 have one). Conventions: [`/opt/engine/doc/skill-conventions.md`](/opt/engine/doc/skill-conventions.md).
 
 **Where do project pattern standards live?**
 In the target project, not here. A `context/` directory at the project root with `*.md` files is discovered and loaded via `/skill context-standards` before edits, and review verifies the files were applied. The engine itself ships no style defaults.
@@ -489,7 +489,7 @@ The Dockerfile installs apt/pip/npm/git packages from the store mounted as the `
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | Container crash-loops at boot | `OPENCODE_API_KEY` missing while `OPENCODE_AUTH_REQUIRED=true`; entrypoint exits 1 | Export a real key before `up`; or set `OPENCODE_AUTH_REQUIRED=false` for keyless testing |
-| `MCP FAIL <name>` (executable `<bin>` not found) at boot | The server's `command` in `config/opencode.json` points at a binary not installed in the image | Fix the command or add the package to the Dockerfile. All four built-in servers (lean-ctx, context7, fetch, codebase-memory-mcp) exit 1 by default (`MCP_CHECK_BUILTIN_STRICT=true`); non-built-in servers only warn unless `MCP_CHECK_STRICT=true` |
+| `MCP FAIL <name>` (executable `<bin>` not found) at boot | The server's `command` in `config/opencode.json` points at a binary not installed in the image | Fix the command or add the package to the Dockerfile. The four built-in servers (lean-ctx, context7, fetch, codebase-memory-mcp) exit 1 by default (`MCP_CHECK_BUILTIN_STRICT=true`); non-built-in servers, including workflow-guard, only warn unless `MCP_CHECK_STRICT=true` |
 | `get_session_id` or `workflow_session_status` missing from tools | The workflow plugin or fallback MCP server was registered after the session started | Run `/reload` in the TUI (or restart the service/session) |
 | `skills manifest count N != M skill dirs` at boot | `engine/skills.json` was baked from a different skill set than the one shipped in `/opt/engine/skills` | Regenerate it with `/opt/engine/scripts/gen-skills-manifest.sh` and rebuild; the image build runs the generator automatically |
 | Preinstall service finishes instantly, skips everything | Store already populated; repeat runs skip anything present | Expected behavior, not a bug |

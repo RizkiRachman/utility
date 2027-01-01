@@ -24,7 +24,6 @@ Orchestration envelope definitions for the Workflow State Engine: schema, seed t
 | `contract.template.json` | Seed envelope with default values: agents use this as the base for new sessions via `lean-ctx ctx_knowledge` |
 | `meta-contract.template.json` | Seed template for meta-contracts: tracks cross-service integration state for root-orchestrator orchestration |
 | `state.template.md` | Template for session state tracking: copied to `session/state.md` on seed |
-| `state.md` | Engine-local seeded copy of the above: a working copy, not the template |
 
 The live runtime contract lives at project-root `session/contract.json` (gitignored),
 with `session/state.md` as its companion state log.
@@ -135,7 +134,8 @@ Project-root `session/contract.json` (gitignored), seeded by `scripts/snapshot-c
 ## Runtime Access
 
 The definitions live inside the workflow-guard plugin at
-`engine/plugins/opencode-workflow-guard/contract/` and are deployed to
+`plugins/opencode-workflow-guard/contract/` and are deployed to
 `/opt/engine/plugins/opencode-workflow-guard/contract/`. Engine scripts resolve
-them through the plugin facade (`plugins/opencode-workflow-guard/api.sh`), not
-through a config symlink.
+them through the plugin facade (`api.sh` in the plugin root, wrapped by
+`scripts/lib/plugin-assets.sh`) and its accessors `wf_contract_template` and
+`wf_contract_schema`, not through a config symlink or a hardcoded plugin path.

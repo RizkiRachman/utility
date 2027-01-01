@@ -55,11 +55,10 @@ Options:
 
 Checks performed:
   1. Required directories exist
-     Verifies agents/, skills/, contract/, scripts/, doc/,
-     rules/, usage/, .opencode/ all have expected contents.
+     Verifies agents/, skills/, scripts/, doc/, usage/ and the plugin-owned
+     contract/ and rules/ directories all have expected contents.
   2. Symlinks in .opencode/ resolve correctly
      Verifies .opencode/agents -> agents/, .opencode/skills -> skills/,
-     .opencode/rules -> rules/,
      .opencode/usage -> usage/
   3. Contract file integrity
  Verifies plugins/opencode-workflow-guard/contract/contract.schema.json is valid JSON schema and all
@@ -183,7 +182,7 @@ check_required_dirs() {
         log_fail "contract/ directory does not exist"
         violations=$((violations + 1))
     else
-        local def_files=("README.md" "contract.schema.json" "state.md")
+        local def_files=("README.md" "contract.schema.json" "contract.template.json" "meta-contract.template.json" "state.template.md")
         for f in "${def_files[@]}"; do
             if [[ ! -f "$dir/$f" ]]; then
                 log_fail "contract/$f is missing"
@@ -308,7 +307,6 @@ check_opencode_symlinks() {
     declare -A symlink_targets=(
         ["agents"]="agents"
         ["skills"]="skills"
-        ["rules"]="rules"
         ["usage"]="usage"
     )
 

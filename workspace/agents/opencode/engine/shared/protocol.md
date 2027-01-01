@@ -8,11 +8,13 @@ Resolve `<task_id>` from `session.task_id` in `session/contract.json` first, the
 
 `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"`
 
-This is an MCP tool call, never a shell command. A bare un-namespaced legacy key is a one-time compatibility fallback only when the namespaced recall misses. If the envelope does not exist, create it from `plugins/opencode-workflow-guard/contract/contract.template.json` with `state=INIT`. Record a `memory_bootstrap` receipt before the first delegation.
+This is an MCP tool call, never a shell command. A bare un-namespaced legacy key is a one-time compatibility fallback only when the namespaced recall misses. If the envelope does not exist, create it from the seed at `wf_contract_template` with `state=INIT`. Record a `memory_bootstrap` receipt before the first delegation.
+
+Resolve every plugin asset through the accessors in `scripts/lib/plugin-assets.sh` (`wf_contract_template`, `wf_contract_schema`, `wf_rules_file`, `wf_rules_dir`, `wf_reason_codes`); never write a `plugins/opencode-workflow-guard/...` path by hand.
 
 ## 2. Envelope purpose
 
-`plugins/opencode-workflow-guard/contract/contract.template.json` is the single source of truth for state, decisions, scores, retry context, and outputs. It persists across sessions. Never write `contract.state` directly: use `scripts/transition.sh --to STATE --agent NAME --evidence ID`, the only sanctioned mutator.
+The envelope seeded from `wf_contract_template` is the single source of truth for state, decisions, scores, retry context, and outputs. It persists across sessions. Never write `contract.state` directly: use `scripts/transition.sh --to STATE --agent NAME --evidence ID`, the only sanctioned mutator.
 
 ## 3. Full flow (mandatory)
 

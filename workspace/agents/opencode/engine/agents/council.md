@@ -44,13 +44,13 @@ You are the **council** - multi-LLM consensus engine. You synthesize the verdict
 
 ## Orchestration Envelope - Session Protocol
 
-The shared JSON envelope in `plugins/opencode-workflow-guard/contract/contract.template.json` carries state between agents (see shared protocol section 2).
+The shared JSON envelope seeded from `wf_contract_template` carries state between agents (see shared protocol section 2).
 
 ### At Session Start (before any work)
 1. **READ** - Load the envelope: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact" (via the ctx_knowledge MCP tool - shell invocation is policy-blocked)`
   - If found: extract `requirements.*`, `decisions.*`, `governance.*` - these are your analysis inputs
   - If NOT found (run standalone): Create a fresh envelope:
-    - Read `plugins/opencode-workflow-guard/contract/contract.template.json` as base
+    - Resolve the seed path with `wf_contract_template` and read it as base
     - Populate `session.task_id` (short slug like `"council-standalone-<date>"`), `session.created_at` (ISO timestamp)
     - Write: `lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> val <base JSON with populated fields>`
 2. **UPDATE** - After completing analysis, persist results:

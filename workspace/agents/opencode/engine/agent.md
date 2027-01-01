@@ -62,7 +62,7 @@ INIT → PLAN → EXECUTE → REVIEW → COMPLETE
 3. **Tier 3 - Combined Verdict**: `scoring.thresholds.pass` (default 70) sets PASS; `retry_min` (default 50) sets the RETRY floor; lower scores are BLOCKED. Transition-specific `require_score` remains an additional gate.
 4. **Scores Ledger**: each scoring run appends a JSONL line (timestamp, phase, combined, verdict) to scores.jsonl beside the contract (auto-score.sh --phase).
 5. **Persist the ledger (MANDATORY)** - after every delegation and scoring, run:
-   `lean-ctx ctx_shell /opt/engine/scripts/auto-score.sh --file session/contract.json --rules /opt/engine/plugins/opencode-workflow-guard/rules/rules.json --phase <PHASE>`
+   `lean-ctx ctx_shell /opt/engine/scripts/auto-score.sh --file session/contract.json --phase <PHASE>`
    This appends one JSONL line (timestamp, phase, combined, verdict, task, agent, model, commit) to `session/scores.jsonl`. A scoring phase with no ledger line is **not complete**; `/opt/engine/scripts/state-guard.sh` warns when the ledger is absent past `PLAN`.
 6. **Judge coverage (MANDATORY)** - before REVIEW and COMPLETE, run `lean-ctx ctx_shell /opt/engine/scripts/judge-coverage.sh session/scores.jsonl`; record the result under `governance.judge_coverage`. `coverage_pct = 0` means no phase had independent judge evidence - report it explicitly and never present a `tier1_only` score as judge-backed.
 7. **Typed failure loop** - on a RETRY verdict, run `/opt/engine/scripts/failure-loop.sh --type CLASS --attempt N --max M --hash H --last-hash LH` (classes: compile, convention, malformed, model-drift, security, test, review, gate, timeout/flaky). It returns one strategy mechanically: RETRY_WITH_GUIDANCE (0), CHANGE_APPROACH (2), ESCALATE (3), BLOCKED (4). Never re-run an identical attempt hash. The verdict corpus `/opt/engine/scripts/eval-tasks/governance/score-calibration.sh` checks boundary scores and false-PASS/false-BLOCK drift; `/opt/engine/scripts/eval-tasks/governance/judge-agreement.sh` checks verdict aggregation and jitter stability on a labeled fixture corpus; it does not measure agreement between real model judges (see `/opt/engine/doc/efficiency-limits.md`).
@@ -107,11 +107,11 @@ The engine ships inside the container image (`COPY engine/ /opt/engine/`) and is
    ├── agents/    → /opt/engine/agents/        17 agent instruction files
    ├── skills/    → /opt/engine/skills/        47 skill directories
    ├── commands/  → /opt/engine/commands/      slash commands
-   ├── rules/     → /opt/engine/plugins/opencode-workflow-guard/rules/         rules.json (state machine)
-   ├── contract/  → /opt/engine/plugins/opencode-workflow-guard/contract/      contract.template.json, contract.schema.json, state.template.md
-   ├── usage/     → /opt/engine/usage/         4 tool usage guides
+   ├── usage/     → /opt/engine/usage/         3 tool usage guides
    └── doc/       → /opt/engine/doc/           workflow guides, reports
 ```
+
+The contract templates, schema, and state machine rules are plugin-owned assets. They live inside the workflow-guard plugin at `/opt/engine/plugins/opencode-workflow-guard/` and are resolved through its accessors (`wf_contract_template`, `wf_contract_schema`, `wf_rules_file`, `wf_rules_dir`), not through a config symlink.
 
 Engine changes take effect on container rebuild; the bind-mounted config on restart.
 
@@ -124,11 +124,10 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 ├── README.md          ← Project overview (diagram, badges)
 ├── /opt/engine/agents/            ← 17 agent instruction files
 ├── /opt/engine/doc/               ← Workflow guides, project.md, reports
-├── /opt/engine/plugins/opencode-workflow-guard/rules/             ← rules.json (state machine, scoring, cross-model review)
+├── /opt/engine/plugins/opencode-workflow-guard/  ← guard engine (wf + src/ + action/), api.sh accessors, contract/ + rules/ assets
 ├── /opt/engine/skills/            ← 47 skill directories
 ├── /opt/engine/commands/          ← slash commands
-├── /opt/engine/plugins/opencode-workflow-guard/contract/          ← contract.template.json, contract.schema.json, state.template.md
-├── /opt/engine/usage/             ← 4 tool usage guides
+├── /opt/engine/usage/             ← 3 tool usage guides
 └── /opt/engine/scripts/           ← Automation & validation scripts
 ```
 
@@ -368,12 +367,14 @@ Run this ladder in order before writing ANY code:
 
 Every agent instruction file carries a short pointer to `engine/shared/protocol.md`. Read that file at session start: it holds the canonical envelope-recall syntax, access policy, persistence rules, and post-flight steps. `/opt/engine/scripts/prompt-budget.sh` measures character duplication across `engine/agents/*.md` and fails when it exceeds `PROMPT_DUP_MAX` (default 20%) or any agent lacks the pointer. Expanding a repeated block inline instead of referencing the shared protocol is a budget violation.
 
+**Plugin asset accessors.** The workflow guard plugin owns its contract and rule assets. Call the accessors in `scripts/lib/plugin-assets.sh` instead of writing a plugin path: `wf_contract_template`, `wf_contract_schema`, `wf_contract_state_template`, `wf_contract_meta_template`, `wf_rules_file`, `wf_rules_schema`, `wf_reason_codes`, `wf_parent_pointer_schema`, `wf_rules_dir`, `wf_rules_assets`, `wf_plugin_dir`. In a shell, `source scripts/lib/plugin-assets.sh` once per command and call the accessor (`$(wf_rules_file)`). Engine scripts already default to the accessor, so `--rules` and `--file` plugin paths are never needed.
+
 ### Session Start: Memory Bootstrap (MANDATORY before any work)
 
 Every agent runs this step at session start, before Context Load, planning, or edits. Recall is an MCP tool call, **never** a shell command (`lean-ctx knowledge` shell calls are policy-blocked for agents).
 
 1. **Load the orchestration envelope**: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"`.
-   - Empty → create fresh from `/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json`, set `state=INIT`.
+   - Empty → create fresh from the seed at `wf_contract_template`, set `state=INIT`.
    - Found → resume from `state`, `retry.issues[]`, `decisions`, `governance`.
 2. **Recall prior lessons**: `ctx_knowledge recall --query "lessons" --mode semantic`.
    - On hits, copy the relevant ones into `governance.current_guidance`; dedupe against `lessons_learned[]`.
@@ -562,7 +563,7 @@ Controller operations (each appends a fail-closed audit event):
 - `pre_delegation` / `post_delegation` - `task`/`subagent` hooks route here with a required agent identity; state-guard checks the agent is permitted.
 - `pre_transition` / `post_transition` - legal edge, explicit agent identity, and evidence whose kind is permitted for the edge (`rules.json -> enforcement.phase_evidence`): scored edges require `ledger:PASS` matching the latest score row for the current task and source phase, meeting the transition's `require_score`; exits from BLOCKED require `manual:` with `governance.user_override=true`. `FROM` is resolved before evidence so manual BLOCKED exits work.
 - `pre_completion` - requires the scores ledger, memory-bootstrap receipt, judge-backed REVIEW evidence, judge coverage, and a verified learning record. For PLAN/EXECUTE/REVIEW, the latest current-task ledger row must be PASS and meet that phase's `require_score`; REVIEW must also be judge-backed. Malformed ledger rows are skipped, never trusted.
-- Controller entry validates the contract schema against `/opt/engine/plugins/opencode-workflow-guard/contract/contract.schema.json`: parseable JSON, top-level plus nested required keys, the declared top-level type of each required property, and the enum and pattern constraints the schema declares (absent values are skipped); a missing or unparseable schema fails closed. Formats and numeric ranges are unchecked (see `/opt/engine/doc/efficiency-limits.md`). A structurally incomplete contract with a valid `state` is treated as UNKNOWN and denies all operations.
+- Controller entry validates the contract schema against `wf_contract_schema`: parseable JSON, top-level plus nested required keys, the declared top-level type of each required property, and the enum and pattern constraints the schema declares (absent values are skipped); a missing or unparseable schema fails closed. Formats and numeric ranges are unchecked (see `/opt/engine/doc/efficiency-limits.md`). A structurally incomplete contract with a valid `state` is treated as UNKNOWN and denies all operations.
 
 A live session (`state.md` present) with no contract fails closed. `pre_shell` / `post_shell` audit every shell command and deny write operators (`>`, `>>`, `mv`, `cp`, `tee`, `sed -i`, `jq`, `rm`, `chmod`, `chown`) against `rules.json -> enforcement.shell_policy.protected_patterns` (`contract.json`, `.env`, `opencode.json`, `.session/`, workflow/tool audit logs, `scores.jsonl`, `loop-state.json` plus configured additions). Never modify workflow evidence or `contract.state` outside the sanctioned scripts.
 

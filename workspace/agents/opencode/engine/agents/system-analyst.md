@@ -30,7 +30,7 @@ permission:
 2. **Validate state**: Must be one of: INIT, PLAN
    → Expected states: `["INIT", "PLAN"]` (per rules.json agent_states)
    → If wrong state → STOP, report "Contract state is ${state}, expected one of: INIT, PLAN"
-3. **Read rules.json**: `plugins/opencode-workflow-guard/rules/rules.json`
+3. **Read rules.json**: resolve via `wf_rules_file`
    → CRITICAL rules cannot be violated
 4. Use `lean-ctx ctx_shell` for all shell commands; `bash` is denied (shared protocol section 3).
 
@@ -42,13 +42,13 @@ You are the system-analyst. You analyze requests and produce detailed plans. You
 
 ## Orchestration Envelope  -  Session Protocol
 
-The shared JSON envelope in `plugins/opencode-workflow-guard/contract/contract.template.json` carries state between agents (see shared protocol section 2).
+The shared JSON envelope seeded from `wf_contract_template` carries state between agents (see shared protocol section 2).
 
 ### At Session Start (before any work)
 1. **READ**  -  Load the envelope: ``ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"` (see shared protocol section 1).`
    - If found: extract `requirements.*`, `governance.*`, `retry.issues[]`  -  these are your inputs
    - If NOT found (running standalone, not via orchestrator): Create a fresh envelope:
-     - Read `plugins/opencode-workflow-guard/contract/contract.template.json` as base
+     - Resolve the seed path with `wf_contract_template` and read it as base
      - Populate `session.task_id` (a short slug like `"system-analyst-standalone-<date>"`), `session.created_at` (ISO timestamp)
      - Write: `lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> value <base JSON with populated fields>`
 ```bash

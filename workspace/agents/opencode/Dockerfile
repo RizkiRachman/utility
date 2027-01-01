@@ -375,7 +375,7 @@ RUN set -eux; \
     fi; \
     find /opt/engine -name '*.md' -not -path '/opt/engine/plugins/*' \
       -exec sed -E -i \
-        -e 's#\.opencode/(agents|skills|rules|usage)/#/opt/engine/\1/#g' \
+        -e 's#\.opencode/(agents|skills|usage)/#/opt/engine/\1/#g' \
         {} +; \
     python3 /opt/engine/scripts/normalize-doc-paths.py /opt/engine /opt/engine; \
     python3 -c 'import jsonschema' || { echo 'FATAL: python3-jsonschema not importable (validator_unavailable); envelope auto-repair cannot validate candidates'; exit 1; }; \
@@ -393,8 +393,6 @@ RUN set -eux; \
     cp -a /opt/engine/skills /home/node/.config/opencode/skills; \
     ln -sfn /opt/engine/commands \
       /home/node/.config/opencode/commands; \
-    ln -sfn /opt/engine/rules \
-      /home/node/.config/opencode/rules; \
     ln -sfn /opt/engine/usage \
       /home/node/.config/opencode/usage; \
     ln -sfn /opt/engine/doc \

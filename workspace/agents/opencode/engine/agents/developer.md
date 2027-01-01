@@ -38,13 +38,13 @@ You are the task manager. You take a plan and implement it step by step. You fol
 
 ## Orchestration Envelope  -  Session Protocol
 
-The shared JSON envelope in `plugins/opencode-workflow-guard/contract/contract.template.json` carries state between agents (see shared protocol section 2).
+The shared JSON envelope seeded from `wf_contract_template` carries state between agents (see shared protocol section 2).
 
 ### At Session Start (before any work)
 1. **READ**  -  Load the envelope: ``ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"` (see shared protocol section 1).`
    - If found: extract `decisions.*`, `governance.*`, `retry.issues[]`, `scope.included`  -  these are your execution context
    - If NOT found (running standalone, not via orchestrator): Create a fresh envelope:
-     - Read `plugins/opencode-workflow-guard/contract/contract.template.json` as base
+     - Resolve the seed path with `wf_contract_template` and read it as base
      - Populate `session.task_id` (short slug like `"developer-standalone-<date>"`), `session.created_at` (ISO timestamp)
      - Write: `lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> value <base JSON with populated fields>`
      - Log the standalone session for traceability
@@ -301,7 +301,7 @@ After completing work, run these steps **in order** before notifying the orchest
 
 | # | Step | Tool |
 |---|------|------|
-| 0 | Validate contract | `bash scripts/validate-contract.sh --file session/contract.json --rules plugins/opencode-workflow-guard/rules/rules.json --score` |
+| 0 | Validate contract | `bash scripts/validate-contract.sh --file session/contract.json --score` |
 | 1 | Impact verify | `ctx_impact({target: "symbol", direction: "upstream"})`  -  confirm blast radius |
 | 2 | Change detect | `ctx_delta()`  -  verify changes only affect expected symbols |
 | 3 | Knowledge persist | `lean-ctx ctx_knowledge remember` with key findings |

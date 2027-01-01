@@ -253,8 +253,10 @@ opencode/
     ├── agents/                  # 17 agent instruction files
     ├── skills/                  # 47 skill directories
     ├── commands/                # 1 slash command (impeccable)
-    ├── rules/                   # rules.json + rules.schema.json
-    ├── plugins/opencode-workflow-guard/contract/  # Contract templates + JSON Schema
+    ├── plugins/
+    │   ├── opencode-workflow-guard/  # Guard plugin: wf engine, src/, action/, api.sh, contract/, rules/
+    │   ├── opencode-firecrawl/       # Vendored Firecrawl plugin
+    │   └── opencode-cbmcp/           # Code-graph plugin
     ├── scripts/                 # Automation & validation scripts (incl. boot/)
     ├── usage/                   # 3 tool guides (lean-ctx, context7, opencode)
     ├── doc/                     # Workflow + health-check docs
@@ -356,7 +358,8 @@ opencode serve attaches to:
 
 The engine at `engine/` manages agent coordination through contract gates and formal roles:
 
-- **State machine lifecycle**: Tasks move through sequential states: `INIT` -> `PLAN` -> `PLAN` -> `EXECUTE` -> `EXECUTE` -> `REVIEW` -> `REVIEW` -> `COMPLETE`. If blockers occur, the state switches to `BLOCKED`.
+- **State machine lifecycle**: Tasks move through sequential states: `INIT` -> `PLAN` -> `EXECUTE` -> `REVIEW` -> `COMPLETE`. Any state can escalate to `BLOCKED`. Writes are legal only in `EXECUTE`; leaving a state needs a PASS verdict at or above the threshold.
+- **Guard engine**: the workflow-guard plugin hosts a bash engine (`wf`) with one class per file under `src/` and per-state checks under `action/`. Engine scripts resolve the plugin's contract, schema, and rules through accessors (`wf_contract_template`, `wf_contract_schema`, `wf_rules_file`, `wf_rules_dir`) rather than hardcoded plugin paths.
 - **Scoring pipeline**: Transitions require a composite score of 70 or higher:
   $$\text{Score} = \frac{\text{Tier 1 Rules Subtotal} + \text{Tier 2 Judge Score}}{2}$$
   - *Tier 1 (Rules)*: Starts at 100 points with deterministic deductions (-40 for permission violations, -40 for unacknowledged high blast radius, -15 for schema errors, -15 for writing order violations, -15 for missing required fields).

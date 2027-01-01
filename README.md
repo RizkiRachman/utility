@@ -11,6 +11,8 @@ Containerized AI coding agents that plan, build, and ship under a scored, gated 
   <img alt="validate workflow" src="https://github.com/RizkiRachman/utility/actions/workflows/validate.yml/badge.svg">
 </p>
 
+The foundry packages a self-hosted OpenCode v2 stack whose agents plan, build, and ship under a scored, gated workflow. The engine ships 17 agents, 47 skills, lean-ctx code intelligence, and five MCP servers, with the workflow guard plugin owning its contract and rule assets. After the first pull the stack runs without network: rules, skills, plugins, and a package store travel inside the image.
+
 ## Table of Contents
 
 1. [What this is](#what-this-is)
@@ -35,11 +37,10 @@ The stack runs without network access after the first pull: rules, skills, MCP s
 
 ```mermaid
 flowchart LR
-    OC["opencode :4096<br/>OpenCode + engine + 4 MCP"]
+    OC["opencode :4096<br/>OpenCode + engine + 5 MCP"]
     PRE["opencode-preinstall<br/>fills the offline store"]
     SCH["scheduler + maintenance<br/>daily engine tasks"]
     PAGES["utility-digest.pages.dev<br/>repomix digest"]
-    OC <-->|"governance events<br/>(TRANSITION edges)"| FK
     PRE -->|"pre-install/<br/>build context"| OC
     SCH -->|"drift-detect, archive, heal"| OC
     OC -->|"repomix pack"| PAGES
@@ -78,7 +79,8 @@ flowchart TB
 
 ## Workflow engine at a glance
 
-- **State machine**: INIT -> PLAN -> PLAN_SCORED -> EXECUTE -> EXECUTE_SCORED -> REVIEW -> REVIEW_SCORED -> COMPLETE, with BLOCKED escalation; every transition is scored (rule checks + LLM judge, 70 or above passes).
+- **State machine**: INIT -> PLAN -> EXECUTE -> REVIEW -> COMPLETE, with BLOCKED escalation; every exit edge needs that state's PASS verdict at or above the threshold (default 70), and writes are legal only in EXECUTE.
+- **Workflow guard engine**: a small bash engine (`wf` inside the workflow-guard plugin) answers `check`, `transition`, `score`, `status` and returns one decision per call (`ALLOW`, `WRONG_STATE`, `PROTECTED`, `NOT_READY`, `BAD_ARG`); the plugin owns its contract template, schema, and rules assets through accessors the engine calls.
 - **Code graph MCP**: the baked codebase-memory-mcp server indexes repositories into a SQLite graph for structural search, call tracing, and blast-radius analysis.
 - **Atomic lock release**: contract and loop-state mutations serialize through file locks; release moves the lockdir out of the namespace with one rename, so no waiter can observe a half-released lock.
 - **Contention tolerance**: concurrent eval sections allow RACE_TOLERANCE_PCT percent (default 10) of lost lock events before failing.
