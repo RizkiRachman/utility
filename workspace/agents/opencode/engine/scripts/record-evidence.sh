@@ -106,8 +106,15 @@ done
 # Resolve the contract: an explicit --file wins, else the project session
 # envelope through lib/paths.sh.
 if [[ -z "$CONTRACT" ]]; then
-  PROJECT_ROOT="$(resolve_project_root "$SCRIPT_DIR/..")"
-  CONTRACT="$(resolve_session_dir "$PROJECT_ROOT")/contract.json"
+  # R7/R8: honor the per-session envelope (WORKFLOW_SESSION_DIR) the same way
+  # the controller and bootstrap-session.sh do; fall back to the project
+  # session dir for legacy checkouts and fixtures.
+  if [[ -n "${WORKFLOW_SESSION_DIR:-}" ]]; then
+    CONTRACT="${WORKFLOW_SESSION_DIR%/}/contract.json"
+  else
+    PROJECT_ROOT="$(resolve_project_root "$SCRIPT_DIR/..")"
+    CONTRACT="$(resolve_session_dir "$PROJECT_ROOT")/contract.json"
+  fi
   vlog "no --file given; resolved contract: $CONTRACT"
 fi
 [[ -f "$CONTRACT" ]] || die "contract not found: $CONTRACT"

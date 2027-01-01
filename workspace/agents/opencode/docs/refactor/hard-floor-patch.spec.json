@@ -1,0 +1,118 @@
+[
+  {
+    "file": "workspace/agents/opencode/engine/rules/rules.json",
+    "ops": [
+      {
+        "type": "replace",
+        "find": "      {\n        \"from\": \"PLAN\",\n        \"to\": \"PLAN_SCORED\",\n        \"require_score\": null\n      },",
+        "with": "      {\n        \"from\": \"PLAN\",\n        \"to\": \"EXECUTE\",\n        \"require_score\": 70,\n        \"canonical\": true,\n        \"description\": \"R1: scoring is a gate predicate on the edge, not a checkpoint state; phase_evidence requires ledger:PASS\"\n      },\n      {\n        \"from\": \"PLAN\",\n        \"to\": \"PLAN_SCORED\",\n        \"require_score\": null,\n        \"deprecated\": true\n      },",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "      {\n        \"from\": \"EXECUTE\",\n        \"to\": \"EXECUTE_SCORED\",\n        \"require_score\": null\n      },",
+        "with": "      {\n        \"from\": \"EXECUTE\",\n        \"to\": \"REVIEW\",\n        \"require_score\": 70,\n        \"canonical\": true,\n        \"description\": \"R1: collapsed EXECUTE_SCORED gate; phase_evidence requires ledger:PASS\"\n      },\n      {\n        \"from\": \"EXECUTE\",\n        \"to\": \"EXECUTE_SCORED\",\n        \"require_score\": null,\n        \"deprecated\": true\n      },",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "      {\n        \"from\": \"REVIEW\",\n        \"to\": \"REVIEW_SCORED\",\n        \"require_score\": null\n      },",
+        "with": "      {\n        \"from\": \"REVIEW\",\n        \"to\": \"COMPLETE\",\n        \"require_score\": 70,\n        \"canonical\": true,\n        \"description\": \"R1: collapsed REVIEW_SCORED gate; phase_evidence requires ledger:PASS\"\n      },\n      {\n        \"from\": \"REVIEW\",\n        \"to\": \"REVIEW_SCORED\",\n        \"require_score\": null,\n        \"deprecated\": true\n      },",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "    \"phase_evidence\": {\n      \"PLAN_SCORED->EXECUTE\": \"ledger\",",
+        "with": "    \"phase_evidence\": {\n      \"PLAN->EXECUTE\": \"ledger\",\n      \"EXECUTE->REVIEW\": \"ledger\",\n      \"REVIEW->COMPLETE\": \"ledger\",\n      \"PLAN_SCORED->EXECUTE\": \"ledger\",",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "    \"continuation_edge\": \"COMPLETE->INIT\",\n    \"phase_evidence\": {",
+        "with": "    \"continuation_edge\": \"COMPLETE->INIT\",\n    \"denial_payload\": {\n      \"enabled\": true,\n      \"description\": \"R4: every controller denial prints a second stderr line 'WF_DENIAL: {code, missing, fix_command, recoverable}' after the unchanged 'WorkflowPolicy[OP][CODE]: msg' first line.\"\n    },\n    \"exit_requires\": {\n      \"PLAN\": [\n        \"ledger:PASS\"\n      ],\n      \"EXECUTE\": [\n        \"ledger:PASS\"\n      ],\n      \"REVIEW\": [\n        \"ledger:PASS\",\n        \"judge_backed\"\n      ],\n      \"description\": \"R2: evidence a phase must prove before leaving it. Checked in one pass by scripts/phase-exit.sh; a contract may declare its own governance.exit_requires.<PHASE>.\"\n    },\n    \"phase_evidence\": {",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "      \"write_allowed_states\": [\n        \"PLAN\",\n        \"EXECUTE\",\n        \"REVIEW\"\n      ],",
+        "with": "      \"write_allowed_states\": [\n        \"EXECUTE\"\n      ],",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "      \"policy_integrity\": false,",
+        "with": "      \"policy_integrity\": true,",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "      \"interim_unblock\": {\n        \"reason\": \"Bootstrap ordering traps (analysis heat-map #1) deadlocked agents: envelope loss left rules_sha256 unstampable, denying writes and repair alike; docs-only work was denied PLAN->EXECUTE for lacking a scored ledger row.\",\n        \"changes\": [\n          \"write_allowed_states widened to PLAN/EXECUTE/REVIEW so legitimate phase work (including docs) is not write-gated behind a scored ledger\",\n          \"policy_integrity disabled until the manifest-stamp catch-22 is fixed (R7 in docs/planning/refactor-plan.md); re-enable with R7\",\n          \"Revert both to write_allowed_states=[EXECUTE] and policy_integrity=true when refactor-plan R1+R7 land\"\n        ],\n        \"tracked_by\": \"workspace/agents/opencode/docs/planning/refactor-plan.md (R7)\"\n      },\n      \"description\": \"Every task follows the full state machine. Host file writes and recognized shell mutations are allowed in PLAN/EXECUTE/REVIEW (interim; EXECUTE-only after R7); classified MCP mutations follow their explicit state allowlist; every mutating or delivery path passes state, receipt, and terminal-state preflights.\"",
+        "with": "      \"description\": \"Every task follows the full state machine. Host file writes and recognized shell mutations are allowed in EXECUTE only (0.8.3 interim_unblock retired with R1+R7); classified MCP mutations follow their explicit state allowlist; every mutating or delivery path passes state, receipt, and terminal-state preflights.\"",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "        \"fallback\": [\n          \"kanari/glm-5.3-flash\"\n        ],",
+        "with": "        \"fallback\": [\n          \"sumopod/glm-5.3-flash\"\n        ],",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "        \"require_reviewer_model\": \"sumopod/glm-5.3-flash\",",
+        "with": "        \"require_reviewer_model\": \"kanari/deepseek-v4.1-flash-1214\",",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "        \"desc\": \"Separation is model-level: glm-5.3-flash executor vs glm-5.3-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.\",",
+        "with": "        \"desc\": \"Separation is model-level: glm-5.3-flash executor vs deepseek-v4.1-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.\",",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "file": "workspace/agents/opencode/engine/scripts/workflow-controller.sh",
+    "ops": [
+      {
+        "type": "replace",
+        "find": "phase_score_threshold() {\n  local phase=\"$1\"\n  jq -er --arg from \"${phase}_SCORED\" '\n    [.state_machine.transitions[]\n      | select(.from == $from and (.require_score | type == \"number\"))\n      | .require_score]\n    | unique\n    | if length == 1 then .[0] else error(\"missing or ambiguous score threshold\") end\n  ' \"$RULES\" 2>/dev/null\n}",
+        "with": "phase_score_threshold() {\n  local phase=\"$1\"\n  # R1: the score gate lives on the edge. A coherent rules file carries the\n  # same require_score on the collapsed edge (${phase} -> next phase) and on\n  # the deprecated checkpoint edge (${phase}_SCORED -> next phase). When a\n  # harness tunes only the legacy edge (T15), the legacy value wins so both\n  # sides of the rollout agree.\n  jq -er --arg direct \"$phase\" --arg legacy \"${phase}_SCORED\" '\n    [.state_machine.transitions[]\n      | select((.from == $direct or .from == $legacy) and (.require_score | type == \"number\"))\n      | {from: .from, score: .require_score}] as $edges\n    | ([$edges[].score] | unique) as $vals\n    | if ($vals | length) == 1 then $vals[0]\n      elif ($edges | map(select(.from == $legacy)) | length) > 0 then\n        ($edges | map(select(.from == $legacy)) | .[0].score)\n      elif ($edges | length) > 0 then $edges[0].score\n      else error(\"missing or ambiguous score threshold\") end\n  ' \"$RULES\" 2>/dev/null\n}",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "# deny REASON [REASON_CODE]: stable reason codes travel on stderr and in the\n# audit record so agents can rank and trend denials (I-05).\ndeny() {\n  local msg=\"$1\" code=\"${2:-WF_UNKNOWN}\"\n  echo \"WorkflowPolicy[$OP][$code]: $msg\" >&2\n  audit \"$OP\" deny \"code=$code $msg\" 2>/dev/null || true\n  exit 1\n}",
+        "with": "denial_fix_command() {\n  local code=\"$1\"\n  case \"$code\" in\n    WF_SESSION_BOOTSTRAP_MISSING|WF_SESSION_BOOTSTRAP_MISMATCH)\n      printf 'bash %s/bootstrap-session.sh --json' \"$SCRIPT_DIR\" ;;\n    WF_PROTECTED_TARGET|WF_SHELL_WRITE|WF_REDIRECT_PROTECTED|WF_OPAQUE_SHELL|WF_MUTATING_STATE|WF_UNCLASSIFIED_STATE)\n      printf 'run the write inside EXECUTE: bash %s/transition.sh --to EXECUTE --agent %s --evidence ledger:PASS' \"$SCRIPT_DIR\" \"${AGENT:-orchestrator}\" ;;\n    WF_CONTRACT_MISSING|WF_CONTRACT_UNPARSEABLE|WF_CONTRACT_UNRECOVERABLE)\n      recovery_command \"${AGENT:-orchestrator}\" contract_unparsed ;;\n    WF_EVIDENCE_INVALID)\n      printf 'bash %s/phase-exit.sh --phase %s --contract %s  # lists every missing exit requirement' \"$SCRIPT_DIR\" \"${FROM:-PLAN}\" \"$CONTRACT\" ;;\n    *)\n      printf 'bash %s/state-guard.sh --agent %s  # inspect the reported constraint' \"$SCRIPT_DIR\" \"${AGENT:-orchestrator}\" ;;\n  esac\n}\n# R4: every denial also carries a machine-readable recovery payload on its own\n# line. The first line stays byte-identical (the guard reads the [CODE] token\n# from it and pins its wording); this line is additive.\ndenial_payload() {\n  local code=\"$1\" msg=\"$2\" fix payload missing\n  # Keep the human recovery hint out of the payload: a caller that parses\n  # the deny line for the Recovery command (T55) must see exactly one\n  # command, never the JSON-escaped copy of the same hint.\n  missing=\"${msg%% Recovery: *}\"\n  [[ \"$(jq -r '.enforcement.denial_payload.enabled // false' \"$RULES\" 2>/dev/null || echo false)\" == \"true\" ]] || return 0\n  fix=\"$(denial_fix_command \"$code\")\"\n  payload=\"$(jq -cn --arg code \"$code\" --arg missing \"$missing\" --arg fix \"$fix\" \\\n    '{code:$code, missing:$missing, fix_command:$fix, recoverable:true}' 2>/dev/null)\"\n  [[ -n \"$payload\" ]] || payload=\"{\\\"code\\\":\\\"$code\\\",\\\"recoverable\\\":true}\"\n  printf 'WF_DENIAL: %s\\n' \"$payload\"\n}\n# deny REASON [REASON_CODE]: stable reason codes travel on stderr and in the\n# audit record so agents can rank and trend denials (I-05).\ndeny() {\n  local msg=\"$1\" code=\"${2:-WF_UNKNOWN}\"\n  echo \"WorkflowPolicy[$OP][$code]: $msg\" >&2\n  denial_payload \"$code\" \"$msg\" >&2\n  audit \"$OP\" deny \"code=$code $msg\" 2>/dev/null || true\n  exit 1\n}",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "file": "workspace/agents/opencode/engine/scripts/record-evidence.sh",
+    "ops": [
+      {
+        "type": "replace",
+        "find": "if [[ -z \"$CONTRACT\" ]]; then\n  PROJECT_ROOT=\"$(resolve_project_root \"$SCRIPT_DIR/..\")\"\n  CONTRACT=\"$(resolve_session_dir \"$PROJECT_ROOT\")/contract.json\"\n  vlog \"no --file given; resolved contract: $CONTRACT\"\nfi",
+        "with": "if [[ -z \"$CONTRACT\" ]]; then\n  # R7/R8: honor the per-session envelope (WORKFLOW_SESSION_DIR) the same way\n  # the controller and bootstrap-session.sh do; fall back to the project\n  # session dir for legacy checkouts and fixtures.\n  if [[ -n \"${WORKFLOW_SESSION_DIR:-}\" ]]; then\n    CONTRACT=\"${WORKFLOW_SESSION_DIR%/}/contract.json\"\n  else\n    PROJECT_ROOT=\"$(resolve_project_root \"$SCRIPT_DIR/..\")\"\n    CONTRACT=\"$(resolve_session_dir \"$PROJECT_ROOT\")/contract.json\"\n  fi\n  vlog \"no --file given; resolved contract: $CONTRACT\"\nfi",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "file": "workspace/agents/opencode/engine/plugins/opencode-workflow-guard/guard.js",
+    "ops": [
+      {
+        "type": "replace",
+        "find": "const codeFrom = (stderr) => (String(stderr || \"\").match(/\\[([A-Z_]+)\\]/) || [])[1] || null;\nconst firstLine = (stderr) => String(stderr || \"\").split(\"\\n\")[0].replace(/^WorkflowPolicy\\[[^\\]]*\\](\\[[A-Z_]+\\])?:\\s*/, \"\");",
+        "with": "const codeFrom = (stderr) => (String(stderr || \"\").match(/\\[([A-Z_]+)\\]/) || [])[1] || null;\nconst firstLine = (stderr) => String(stderr || \"\").split(\"\\n\")[0].replace(/^WorkflowPolicy\\[[^\\]]*\\](\\[[A-Z_]+\\])?:\\s*/, \"\");\n// R4: the controller emits its recovery payload on a second stderr line\n// (WF_DENIAL: {...}); it is additive and must reach the agent verbatim.\nconst denialPayload = (stderr) => (String(stderr || \"\").match(/^WF_DENIAL: (.+)$/m) || [])[1] || null;",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "const policyThrow = (r) => {\n  throw new PolicyError(`WorkflowPolicy: ${firstLine(r.stderr)} (see session/workflow-audit.jsonl)`);\n};",
+        "with": "const policyThrow = (r) => {\n  const payload = denialPayload(r.stderr);\n  throw new PolicyError(\n    `WorkflowPolicy: ${firstLine(r.stderr)} (see session/workflow-audit.jsonl)`\n    + (payload ? `\\nWF_DENIAL: ${payload}` : \"\"),\n  );\n};",
+        "count": 1
+      }
+    ]
+  }
+]

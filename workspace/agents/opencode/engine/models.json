@@ -2,17 +2,17 @@
   "$comment": "SINGLE SOURCE OF TRUTH for model IDs. Every mirror below must match these values. Drift is enforced by scripts/check-model-config-drift.sh, wired into check-conventions.sh. Do not edit a mirror without editing this node first.",
   "version": "1.0.0",
   "models": {
-    "light": "sumopod/glm-5.3-flash",
+    "light": "kanari/qwen4-35b-a3b",
     "executor": "sumopod/glm-5.3-flash",
     "default": "sumopod/glm-5.3-flash",
     "fallback": "sumopod/glm-5.3-flash",
-    "reviewer": "sumopod/glm-5.3-flash",
-    "judge": "opencode/gemini-3.8-flash"
+    "reviewer": "kanari/deepseek-v4.1-flash-1214",
+    "judge": "kanari/deepseek-v4.1-flash-1214"
   },
   "allowed_ids": [
     "sumopod/glm-5.3-flash",
-    "sumopod/glm-5.3-flash",
-    "opencode/gemini-3.8-flash"
+    "kanari/qwen4-35b-a3b",
+    "kanari/deepseek-v4.1-flash-1214"
   ],
   "mirrors": [
     "workspace/agents/opencode/engine/rules/rules.json",

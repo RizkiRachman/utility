@@ -12,8 +12,16 @@
       },
       {
         "from": "PLAN",
+        "to": "EXECUTE",
+        "require_score": 70,
+        "canonical": true,
+        "description": "R1: scoring is a gate predicate on the edge, not a checkpoint state; phase_evidence requires ledger:PASS"
+      },
+      {
+        "from": "PLAN",
         "to": "PLAN_SCORED",
-        "require_score": null
+        "require_score": null,
+        "deprecated": true
       },
       {
         "from": "PLAN_SCORED",
@@ -22,8 +30,16 @@
       },
       {
         "from": "EXECUTE",
+        "to": "REVIEW",
+        "require_score": 70,
+        "canonical": true,
+        "description": "R1: collapsed EXECUTE_SCORED gate; phase_evidence requires ledger:PASS"
+      },
+      {
+        "from": "EXECUTE",
         "to": "EXECUTE_SCORED",
-        "require_score": null
+        "require_score": null,
+        "deprecated": true
       },
       {
         "from": "EXECUTE_SCORED",
@@ -32,8 +48,16 @@
       },
       {
         "from": "REVIEW",
+        "to": "COMPLETE",
+        "require_score": 70,
+        "canonical": true,
+        "description": "R1: collapsed REVIEW_SCORED gate; phase_evidence requires ledger:PASS"
+      },
+      {
+        "from": "REVIEW",
         "to": "REVIEW_SCORED",
-        "require_score": null
+        "require_score": null,
+        "deprecated": true
       },
       {
         "from": "REVIEW_SCORED",
@@ -301,9 +325,7 @@
       "enabled": true,
       "require_full_flow": true,
       "write_allowed_states": [
-        "PLAN",
-        "EXECUTE",
-        "REVIEW"
+        "EXECUTE"
       ],
       "delivery_gate": "pre_shell",
       "preflights": [
@@ -317,27 +339,38 @@
         "session_bootstrap",
         "memory_bootstrap"
       ],
-      "policy_integrity": false,
+      "policy_integrity": true,
       "require_guard_heartbeat": false,
       "terminal_states": [
         "COMPLETE"
       ],
-      "interim_unblock": {
-        "reason": "Bootstrap ordering traps (analysis heat-map #1) deadlocked agents: envelope loss left rules_sha256 unstampable, denying writes and repair alike; docs-only work was denied PLAN->EXECUTE for lacking a scored ledger row.",
-        "changes": [
-          "write_allowed_states widened to PLAN/EXECUTE/REVIEW so legitimate phase work (including docs) is not write-gated behind a scored ledger",
-          "policy_integrity disabled until the manifest-stamp catch-22 is fixed (R7 in docs/planning/refactor-plan.md); re-enable with R7",
-          "Revert both to write_allowed_states=[EXECUTE] and policy_integrity=true when refactor-plan R1+R7 land"
-        ],
-        "tracked_by": "workspace/agents/opencode/docs/planning/refactor-plan.md (R7)"
-      },
-      "description": "Every task follows the full state machine. Host file writes and recognized shell mutations are allowed in PLAN/EXECUTE/REVIEW (interim; EXECUTE-only after R7); classified MCP mutations follow their explicit state allowlist; every mutating or delivery path passes state, receipt, and terminal-state preflights."
+      "description": "Every task follows the full state machine. Host file writes and recognized shell mutations are allowed in EXECUTE only (0.8.3 interim_unblock retired with R1+R7); classified MCP mutations follow their explicit state allowlist; every mutating or delivery path passes state, receipt, and terminal-state preflights."
     },
     "continuation_states": [
       "COMPLETE"
     ],
     "continuation_edge": "COMPLETE->INIT",
+    "denial_payload": {
+      "enabled": true,
+      "description": "R4: every controller denial prints a second stderr line 'WF_DENIAL: {code, missing, fix_command, recoverable}' after the unchanged 'WorkflowPolicy[OP][CODE]: msg' first line."
+    },
+    "exit_requires": {
+      "PLAN": [
+        "ledger:PASS"
+      ],
+      "EXECUTE": [
+        "ledger:PASS"
+      ],
+      "REVIEW": [
+        "ledger:PASS",
+        "judge_backed"
+      ],
+      "description": "R2: evidence a phase must prove before leaving it. Checked in one pass by scripts/phase-exit.sh; a contract may declare its own governance.exit_requires.<PHASE>."
+    },
     "phase_evidence": {
+      "PLAN->EXECUTE": "ledger",
+      "EXECUTE->REVIEW": "ledger",
+      "REVIEW->COMPLETE": "ledger",
       "PLAN_SCORED->EXECUTE": "ledger",
       "EXECUTE_SCORED->REVIEW": "ledger",
       "REVIEW_SCORED->COMPLETE": "ledger",
@@ -642,7 +675,7 @@
           "sumopod/glm-5.3-flash"
         ],
         "fallback": [
-          "kanari/glm-5.3-flash"
+          "sumopod/glm-5.3-flash"
         ],
         "reviewer": [
           "kanari/deepseek-v4.1-flash-1214"
@@ -737,10 +770,10 @@
       "degraded_mode": {
         "version": "0.8.1",
         "enabled": true,
-        "desc": "Separation is model-level: glm-5.3-flash executor vs glm-5.3-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.",
+        "desc": "Separation is model-level: glm-5.3-flash executor vs deepseek-v4.1-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.",
         "trigger": "reviewer model collapses onto the executor model family (GLM) after fallback",
         "cap_verdict": "RETRY",
-        "require_reviewer_model": "sumopod/glm-5.3-flash",
+        "require_reviewer_model": "kanari/deepseek-v4.1-flash-1214",
         "degraded_reviewer_model": "sumopod/glm-5.3-flash"
       }
     },

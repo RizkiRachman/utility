@@ -115,6 +115,10 @@ shell_allowlist_extra = [
   "/opt/engine/scripts/unblock-session.sh",
   "/opt/engine/scripts/continue-session.sh",
   "/opt/engine/scripts/judge-coverage.sh",
+  # R7 one-call bootstrap + R2 phase-exit validator (same class: local state
+  # writers/validators, no network, no extra interpreter surface).
+  "/opt/engine/scripts/bootstrap-session.sh",
+  "/opt/engine/scripts/phase-exit.sh",
   "/opt/engine/scripts/context-provenance.sh",
   "/opt/engine/scripts/eval-tasks/T8-context-provenance.sh",
   "/opt/engine/scripts/eval-tasks/T9-judge-agreement.sh",
@@ -184,6 +188,8 @@ shell_allowlist_extra = [
   "continue-session.sh",
   "judge-coverage.sh",
   "context-provenance.sh",
+  "bootstrap-session.sh",
+  "phase-exit.sh",
   "T8-context-provenance.sh",
   "T9-judge-agreement.sh",
   "blocked-sla.sh",

@@ -183,6 +183,7 @@ jobs:
           bash engine/scripts/tests/test-transitions.sh
           bash engine/scripts/tests/test-gate9f.sh
           bash engine/scripts/tests/test-governance.sh
+          bash engine/scripts/tests/test-refactor.sh
 
       - name: Contract persistence (blocking)
         working-directory: workspace/agents/opencode

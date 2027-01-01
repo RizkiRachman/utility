@@ -433,6 +433,9 @@ function controllerEnv(layout) {
 
 const codeFrom = (stderr) => (String(stderr || "").match(/\[([A-Z_]+)\]/) || [])[1] || null;
 const firstLine = (stderr) => String(stderr || "").split("\n")[0].replace(/^WorkflowPolicy\[[^\]]*\](\[[A-Z_]+\])?:\s*/, "");
+// R4: the controller emits its recovery payload on a second stderr line
+// (WF_DENIAL: {...}); it is additive and must reach the agent verbatim.
+const denialPayload = (stderr) => (String(stderr || "").match(/^WF_DENIAL: (.+)$/m) || [])[1] || null;
 
 /**
  * Invoke the central controller and classify the outcome.
@@ -461,7 +464,11 @@ function callController(layout, flags) {
 
 class PolicyError extends Error {}
 const policyThrow = (r) => {
-  throw new PolicyError(`WorkflowPolicy: ${firstLine(r.stderr)} (see session/workflow-audit.jsonl)`);
+  const payload = denialPayload(r.stderr);
+  throw new PolicyError(
+    `WorkflowPolicy: ${firstLine(r.stderr)} (see session/workflow-audit.jsonl)`
+    + (payload ? `\nWF_DENIAL: ${payload}` : ""),
+  );
 };
 const laneTool = (tool) => (POLICY.lane || []).some((x) => String(tool).toLowerCase().includes(x));
 
