@@ -61,6 +61,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/common.sh"
 source "$SCRIPT_DIR/lib/paths.sh"
 source "$SCRIPT_DIR/lib/resolve-session.sh"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 
 usage() {
     cat <<EOF
@@ -98,7 +99,7 @@ command -v jq >/dev/null 2>&1 || die 1 "session-init.sh: jq is required"
 command -v flock >/dev/null 2>&1 || die 1 "session-init.sh: flock is required"
 [[ -f "$(wf_rules_file)" ]] || die 1 "session-init.sh: engine rules.json not found at $(wf_rules_file)"
 
-TEMPLATE="$WF_ROOT/contract/contract.template.json"
+TEMPLATE="$(wf_contract_template)"
 [[ -f "$TEMPLATE" ]] || die 1 "session-init.sh: contract template missing: $TEMPLATE"
 RULES_SHA="$(wf_rules_sha256)"
 [[ -n "$RULES_SHA" ]] || die 1 "session-init.sh: cannot compute rules sha256"
@@ -323,7 +324,7 @@ self_heal_visible_layout() {
     mkdir -p "$ptrdir" "$target" || { log_warn "session-init.sh: cannot create visible layout under $VISIBLE_ROOT"; return 0; }
 
     if [[ ! -s "$target/contract.json" ]]; then
-        for src in "$CONTRACT" "$LEGACY_CONTRACT" "$(dirname "$SCRIPT_DIR")/plugins/opencode-workflow-guard/contract/contract.template.json"; do
+        for src in "$CONTRACT" "$LEGACY_CONTRACT" "$(wf_contract_template)"; do
             [[ -s "$src" ]] || continue
             validate_contract "$src" || continue
             tmp="$target/.contract.$$.$RANDOM"
@@ -332,7 +333,7 @@ self_heal_visible_layout() {
         done
     fi
     if [[ ! -e "$target/state.md" ]]; then
-        cp "$(dirname "$SCRIPT_DIR")/plugins/opencode-workflow-guard/contract/state.template.md" "$target/state.md" 2>/dev/null || : > "$target/state.md"
+        cp "$(wf_contract_state_template)" "$target/state.md" 2>/dev/null || : > "$target/state.md"
     fi
     for f in wal.jsonl scores.jsonl audit.jsonl contract.lock; do
         [[ -e "$target/$f" ]] || : > "$target/$f"
@@ -801,7 +802,7 @@ mkdir -p "$SESSION_DIR" "$POINTER_DIR" "$ASSET_DIR" \
 # Canonical static assets + .sha256 sidecars at <root>/contract/.
 install_asset "$TEMPLATE" "$TEMPLATE_ASSET" \
     || die 1 "session-init.sh: cannot install canonical template asset"
-install_asset "$WF_ROOT/contract/contract.schema.json" "$SCHEMA_ASSET" \
+install_asset "$(wf_contract_schema)" "$SCHEMA_ASSET" \
     || die 1 "session-init.sh: cannot install canonical schema asset"
 
 # WAL init — bootstrapped with one session.init commit when absent.

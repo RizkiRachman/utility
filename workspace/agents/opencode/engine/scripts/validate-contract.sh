@@ -26,7 +26,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/paths.sh"  # N1: session state lives with the project
 PROJECT_DIR="$(resolve_project_root "${SCRIPT_DIR}/..")"
-SCHEMA_FILE="${SCHEMA_FILE:-$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.schema.json}"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
+SCHEMA_FILE="${SCHEMA_FILE:-$(wf_contract_schema)}"
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
 source "${SCRIPT_DIR}/lib/score-threshold.sh"  # shared resolver
@@ -93,7 +94,7 @@ detect_contract_file() {
     fi
     candidates+=(
         "$PROJECT_DIR/contract/contract.json"
-        "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
+        "$(wf_contract_template)"
     )
     for f in "${candidates[@]}"; do
         if [[ -f "$f" ]]; then

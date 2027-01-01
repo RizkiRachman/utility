@@ -11,6 +11,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/.." && pwd)"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 PARENT="$(cd "$ENGINE/.." && pwd)"
 
 # Dual layout: repo checkout (agents/opencode/{engine,config}) or deployed /opt/engine
@@ -29,8 +30,9 @@ echo "== loop-validate [$MODE] $ROOT"
 # Gate 1 - JSON validity (parse-only; files may contain placeholder secrets)
 jsonfail=0
 check_json() { jq -e . "$1" >/dev/null 2>&1 || { echo "FAIL  json:$(basename "$1")"; jsonfail=1; }; }
-if [ -d "$ENGINE/plugins/opencode-workflow-guard/contract" ]; then
-  while IFS= read -r -d '' f; do check_json "$f"; done < <(find "$ENGINE/plugins/opencode-workflow-guard/contract" -maxdepth 1 -name '*.json' -print0 2>/dev/null)
+CONTRACT_DIR="$(wf_contract_dir)"
+if [ -n "$CONTRACT_DIR" ] && [ -d "$CONTRACT_DIR" ]; then
+  while IFS= read -r -d '' f; do check_json "$f"; done < <(find "$CONTRACT_DIR" -maxdepth 1 -name '*.json' -print0 2>/dev/null)
 fi
 for f in "$ENGINE/rules/rules.json" "$ENGINE/rules/rules.schema.json" "$ENGINE/opencode.json.template"; do
   [ -f "$f" ] && check_json "$f"

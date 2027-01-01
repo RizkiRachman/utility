@@ -7,6 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/lib/paths.sh"
 source "$SCRIPT_DIR/lib/contract-lock.sh"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 # Session-envelope resolution chain (G0). Mirrors resolveSessionLayout in
 # plugins/opencode-workflow-guard/guard.js - keep both sides identical
 # (T34-controller-session-dir.sh pins the chain end to end):
@@ -72,7 +73,7 @@ if [[ -n "${OPENCODE_SESSION_ID:-}" ]] && wf_id_ok "$OPENCODE_SESSION_ID"; then
   RUNTIME_SES_ID="$OPENCODE_SESSION_ID"
 fi
 RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
-SCHEMA="${SCHEMA_FILE:-$ENGINE_ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json}"
+SCHEMA="${SCHEMA_FILE:-$(wf_contract_schema)}"
 # Canonical matcher: one decision point shared with guard.js (T29 pins parity).
 source "$SCRIPT_DIR/lib/guard-matcher.sh"
 # Scoped structural override (host-only, default off). The verifier is inert

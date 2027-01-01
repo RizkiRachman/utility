@@ -28,6 +28,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/paths.sh"  # N1: session state lives with the project
 source "${SCRIPT_DIR}/lib/resolve-session.sh"  # I2: canonical pointer resolution
 source "${SCRIPT_DIR}/lib/contract-lock.sh"  # shared flock with transition writer
+source "${SCRIPT_DIR}/lib/plugin-assets.sh"
 PROJECT_DIR="$(resolve_project_root "${SCRIPT_DIR}/..")"
 # R3-17: repo root for commit provenance (two levels up from the project root;
 # falls back to PROJECT_DIR when that path is not a git work tree).
@@ -54,7 +55,7 @@ RETRY_MIN=50
 TIER1_FLOOR=70
 
 # Default schema path
-SCHEMA_FILE="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.schema.json"
+SCHEMA_FILE="$(wf_contract_schema)"
 
 # Color output
 if [[ -t 1 ]]; then

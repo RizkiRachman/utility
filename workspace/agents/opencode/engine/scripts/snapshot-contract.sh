@@ -29,6 +29,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/paths.sh"  # N1
+source "${SCRIPT_DIR}/lib/plugin-assets.sh"
 PROJECT_ROOT="$(resolve_project_root "$(dirname "${BASH_SOURCE[0]}")/..")"
 SESSION_DIR="${WORKFLOW_SESSION_DIR:-$PROJECT_ROOT/session}"
 CONTRACT_FILE="$SESSION_DIR/contract.json"
@@ -122,7 +123,7 @@ compute_hash() {
 
 # Ensure session/ is initialized from the contract templates.
 init_session() {
-    local tpl="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
+    local tpl; tpl="$(wf_contract_template)"
     if [[ ! -f "$tpl" ]]; then
         log_fail "contract/contract.template.json not found — nothing to snapshot"
         exit 1
@@ -137,8 +138,10 @@ init_session() {
     fi
     mkdir -p "$SESSION_DIR"
     cp "$tpl" "$CONTRACT_FILE"
-    [[ -f "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/state.template.md" ]] && cp "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/state.template.md" "$SESSION_DIR/state.md"
-    [[ -f "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.schema.json" ]] && cp "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.schema.json" "$SESSION_DIR/contract.schema.json"
+    local st; st="$(wf_contract_state_template)"
+    [[ -n "$st" && -f "$st" ]] && cp "$st" "$SESSION_DIR/state.md"
+    local sc; sc="$(wf_contract_schema)"
+    [[ -n "$sc" && -f "$sc" ]] && cp "$sc" "$SESSION_DIR/contract.schema.json"
     log_info "Initialized session state in $SESSION_DIR"
 }
 

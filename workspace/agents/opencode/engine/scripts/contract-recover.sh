@@ -6,6 +6,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/contract-lock.sh"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 
 AGENT=""; REASON=""; CONTRACT="${CONTRACT_FILE:-}"
 while [[ $# -gt 0 ]]; do
@@ -90,7 +91,7 @@ if [[ -z "$SRC" && -n "${WORKFLOW_SESSION_ROOT:-}" && -d "${WORKFLOW_SESSION_ROO
   done
 fi
 if [[ -z "$SRC" ]]; then
-  TEMPLATE="$(cd "$SCRIPT_DIR/.." && pwd)/plugins/opencode-workflow-guard/contract/contract.template.json"
+  TEMPLATE="$(wf_contract_template)"
   jq -e . "$TEMPLATE" >/dev/null 2>&1 && SRC="$TEMPLATE"
 fi
 [[ -n "$SRC" ]] || { echo "contract-recover: no validated snapshot for $CONTRACT" >&2; exit 2; }

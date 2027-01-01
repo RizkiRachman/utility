@@ -67,7 +67,8 @@ EX_INTEGRITY=4
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_ROOT="${ENGINE_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
-TEMPLATE="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract/contract.template.json"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
+TEMPLATE="$(wf_contract_template)"
 RULES_FILE="$ENGINE_ROOT/rules/rules.json"
 
 usage() {

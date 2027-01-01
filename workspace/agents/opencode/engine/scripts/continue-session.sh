@@ -9,6 +9,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/contract-lock.sh"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 
 # Envelope resolution mirrors workflow-controller.sh:32-51. Deliberately no
 # path arguments: a session path or id on argv trips the guard's envelope
@@ -75,8 +76,9 @@ for f in contract.json state.md scores.jsonl workflow-audit.jsonl tool-audit.jso
   if [[ -f "$SESSION_DIR/$f" ]]; then cp "$SESSION_DIR/$f" "$ARCHIVE/$f" || exit 1; fi
 done
 : > "$SESSION_DIR/scores.jsonl"
-if [[ -f "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/state.template.md" ]]; then
-  cp "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/state.template.md" "$SESSION_DIR/state.md" || true
+STATE_TPL="$(wf_contract_state_template)"
+if [[ -n "$STATE_TPL" && -f "$STATE_TPL" ]]; then
+  cp "$STATE_TPL" "$SESSION_DIR/state.md" || true
 fi
 
 # CAS loop: transition.sh holds the lock for the audited write. Re-stamp the

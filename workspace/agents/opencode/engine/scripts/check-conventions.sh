@@ -22,6 +22,7 @@
 set -euo pipefail
 
 ENGINE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ENGINE_ROOT/scripts/lib/plugin-assets.sh"
 # shellcheck source=lib/paths.sh
 . "$ENGINE_ROOT/scripts/lib/paths.sh"
 PROJECT_ROOT="$(resolve_project_root "$ENGINE_ROOT")"
@@ -186,7 +187,7 @@ check_json_schema() {
     echo "---"
     echo "Check 2: JSON Schema validation"
 
-    local schema_file="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json"
+    local schema_file="$(wf_contract_schema)"
     local contract_file="$SESSION_DIR/contract.json"
 
     if [[ ! -f "$schema_file" ]]; then

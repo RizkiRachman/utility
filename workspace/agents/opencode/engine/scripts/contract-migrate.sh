@@ -26,6 +26,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/plugin-assets.sh"
 
 # ── Config ──────────────────────────────────────────────────────────────────
 CONTRACT_FILE=""
@@ -38,7 +39,7 @@ VERBOSE=false
 DRY_RUN=false
 EXIT_CODE=0
 VALIDATE_SCRIPT="$PROJECT_DIR/scripts/validate-contract.sh"
-TEMPLATE_FILE="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
+TEMPLATE_FILE="$(wf_contract_template)"
 
 # Color output (disable if not a terminal)
 if [[ -t 1 ]]; then

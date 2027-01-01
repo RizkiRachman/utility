@@ -7,6 +7,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/paths.sh"  # N1: session state lives with the project
+source "${SCRIPT_DIR}/lib/plugin-assets.sh"
 PROJECT_DIR="$(resolve_project_root "${SCRIPT_DIR}/..")"
 CONTRACT_FILE=""
 DRY_RUN=false
@@ -46,7 +47,7 @@ if [[ -z "$CONTRACT_FILE" ]]; then
     CANDIDATES=(
         "$PROJECT_DIR/session/contract.json"
         "$PROJECT_DIR/contract/contract.json"
-        "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
+        "$(wf_contract_template)"
     )
     for f in "${CANDIDATES[@]}"; do
         if [[ -f "$f" ]]; then CONTRACT_FILE="$f"; break; fi
@@ -151,7 +152,7 @@ if [[ -n "$ARCH" && "$ARCH" != "null" ]]; then
     # Check for cross-service contract violations
     if echo "$ARCH_LOWER" | grep -qE 'service|microservice|bounded.?context'; then
         if echo "$ARCH_LOWER" | grep -q 'contract'; then
-            META_CONTRACT="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/meta-contract.template.json"
+            META_CONTRACT="$(wf_contract_meta_template)"
             if [[ -f "$META_CONTRACT" ]]; then
                 log_pass "Meta-contract exists for cross-service validation"
             else

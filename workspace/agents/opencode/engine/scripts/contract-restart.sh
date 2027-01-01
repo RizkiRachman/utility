@@ -37,6 +37,7 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/contract-lock.sh"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 
 STATES=" INIT PLAN EXECUTE REVIEW COMPLETE BLOCKED "
 
@@ -90,8 +91,8 @@ command -v jq >/dev/null 2>&1 || { echo "contract-restart.sh: jq is required" >&
 SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
 COUNTER="$SESSION_DIR/restart-counter.json"
-TEMPLATE="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
-SCHEMA="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.schema.json"
+TEMPLATE="$(wf_contract_template)"
+SCHEMA="$(wf_contract_schema)"
 RULES="$SCRIPT_DIR/../rules/rules.json"
 
 directive() {

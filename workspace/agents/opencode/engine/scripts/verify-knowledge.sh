@@ -26,6 +26,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/paths.sh"  # N1: session state lives with the project
 source "${SCRIPT_DIR}/lib/knowledge.sh"
+source "${SCRIPT_DIR}/lib/plugin-assets.sh"
 PROJECT_DIR="$(resolve_project_root "${SCRIPT_DIR}/..")"
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
@@ -153,10 +154,10 @@ if [[ -z "$CONTRACT_FILE" ]]; then
     if [[ -n "$local_br" && "$local_br" != "HEAD" ]]; then
         CONTRACT_FILE="$PROJECT_DIR/session/contract.json"
         if [[ ! -f "$CONTRACT_FILE" ]]; then
-            CONTRACT_FILE="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
+            CONTRACT_FILE="$(wf_contract_template)"
         fi
     else
-        CONTRACT_FILE="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
+        CONTRACT_FILE="$(wf_contract_template)"
     fi
 fi
 

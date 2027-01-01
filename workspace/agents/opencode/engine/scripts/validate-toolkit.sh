@@ -16,6 +16,7 @@
 ENGINE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/paths.sh
 . "$ENGINE_ROOT/scripts/lib/paths.sh"
+. "$ENGINE_ROOT/scripts/lib/plugin-assets.sh"
 PROJECT_ROOT="$(resolve_project_root "$ENGINE_ROOT")"
 SESSION_DIR="$(resolve_session_dir "$PROJECT_ROOT")"
 VERBOSE=false
@@ -177,7 +178,7 @@ check_required_dirs() {
     fi
 
     # contract/ — committed definition files (all version-controlled)
-    dir="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract"
+    dir="$(wf_contract_dir)"
     if [[ ! -d "$dir" ]]; then
         log_fail "contract/ directory does not exist"
         violations=$((violations + 1))
@@ -356,7 +357,7 @@ check_opencode_symlinks() {
 check_contract_integrity() {
     echo "Check 3: Contract file integrity"
     local violations=0
-    local schema_file="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json"
+    local schema_file="$(wf_contract_schema)"
     
     # Check contract.schema.json is valid JSON
     if [[ ! -f "$schema_file" ]]; then
