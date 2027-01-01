@@ -52,7 +52,7 @@ has "$AG" WF_CONFIRMATION_REQUIRED
 has "$AG" user-confirm.sh
 RC="$(wf_reason_codes)"
 ok "reason codes complete" "$(for c in confirmation_required policy_scoped_off hard_floor_deny; do jq -e --arg c "$c" 'has($c)' "$RC" >/dev/null 2>&1 || exit 1; done && echo y || echo n)" y
-ok "ledger protected" "$(jq -e '.enforcement.shell_policy.protected_patterns | index("user-confirmations.jsonl") != null' "$ROOT/rules/rules.json" >/dev/null 2>&1 && echo y || echo n)" y
+ok "ledger protected" "$(jq -e '.enforcement.shell_policy.protected_patterns | index("user-confirmations.jsonl") != null' "$(wf_rules_file)" >/dev/null 2>&1 && echo y || echo n)" y
 ok "design doc present" "$([ -s "$ROOT/doc/GUARD-SCOPED-OVERRIDE-DESIGN.md" ] && echo y || echo n)" y
 
 MIRROR="$ROOT/scripts/parent-pointer-mirror.sh"
@@ -99,7 +99,7 @@ ok "scaffold syntax" "$(bash -n "$SCaffold" 2>/dev/null && echo y || echo n)" y
 
 # Isolated scaffold run: clone static assets into a fixture engine root.
 mkdir -p "$WORK/eng/rules" "$WORK/eng/plugins/opencode-workflow-guard/contract" "$WORK/eng/plugins/opencode-workflow-guard/src/api" "$WORK/eng/scripts/lib"
-cp "$ROOT"/rules/*.json "$WORK/eng/rules/"
+cp "$(wf_rules_dir)"/*.json "$WORK/eng/rules/"
 cp "$ROOT"/plugins/opencode-workflow-guard/contract/* "$WORK/eng/plugins/opencode-workflow-guard/contract/" 2>/dev/null || true
 cp "$ROOT"/plugins/opencode-workflow-guard/api.sh "$WORK/eng/plugins/opencode-workflow-guard/"
 cp "$ROOT"/plugins/opencode-workflow-guard/src/api/PluginApi.sh "$WORK/eng/plugins/opencode-workflow-guard/src/api/"

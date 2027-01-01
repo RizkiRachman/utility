@@ -7,7 +7,7 @@
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-source "$SCRIPT_DIR/../../lib/plugin-assets.sh"
+source "$SCRIPT_DIR/../lib/plugin-assets.sh"
 WORK_DIR="${TMPDIR:-/tmp}/opencode/governance-tests"
 PASS=0; FAIL=0
 pass() { echo "[PASS] $1"; PASS=$((PASS + 1)); }
