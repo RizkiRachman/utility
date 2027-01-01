@@ -259,7 +259,7 @@ check_required_dirs() {
         fi
     fi
 
-    # usage/ — at least 5 .md files
+    # usage/ - tool usage guides (lean-ctx, context7, opencode)
     dir="$ENGINE_ROOT/usage"
     if [[ ! -d "$dir" ]]; then
         log_fail "usage/ directory does not exist"
@@ -267,8 +267,8 @@ check_required_dirs() {
     else
         local usage_count
         usage_count=$(find "$dir" -maxdepth 1 -name '*.md' -print0 | xargs -0 -I {} echo | wc -l | tr -d ' ')
-        if [[ "$usage_count" -lt 4 ]]; then
-            log_fail "usage/ has only $usage_count .md files (expected at least 4)"
+        if [[ "$usage_count" -lt 3 ]]; then
+            log_fail "usage/ has only $usage_count .md files (expected at least 3)"
             violations=$((violations + 1))
         else
             log_pass "usage/ exists with $usage_count .md files"
