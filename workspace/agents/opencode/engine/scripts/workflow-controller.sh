@@ -185,12 +185,21 @@ phase_evidence_ok() {
 
 phase_score_threshold() {
   local phase="$1"
-  jq -er --arg from "${phase}_SCORED" '
+  # R1: the score gate lives on the edge. A coherent rules file carries the
+  # same require_score on the collapsed edge (${phase} -> next phase) and on
+  # the deprecated checkpoint edge (${phase}_SCORED -> next phase). When a
+  # harness tunes only the legacy edge (T15), the legacy value wins so both
+  # sides of the rollout agree.
+  jq -er --arg direct "$phase" --arg legacy "${phase}_SCORED" '
     [.state_machine.transitions[]
-      | select(.from == $from and (.require_score | type == "number"))
-      | .require_score]
-    | unique
-    | if length == 1 then .[0] else error("missing or ambiguous score threshold") end
+      | select((.from == $direct or .from == $legacy) and (.require_score | type == "number"))
+      | {from: .from, score: .require_score}] as $edges
+    | ([$edges[].score] | unique) as $vals
+    | if ($vals | length) == 1 then $vals[0]
+      elif ($edges | map(select(.from == $legacy)) | length) > 0 then
+        ($edges | map(select(.from == $legacy)) | .[0].score)
+      elif ($edges | length) > 0 then $edges[0].score
+      else error("missing or ambiguous score threshold") end
   ' "$RULES" 2>/dev/null
 }
 
@@ -395,11 +404,43 @@ allow() {
   audit "$OP" allow "$1" || { echo "WorkflowPolicy[$OP]: audit persistence failed" >&2; exit 1; }
   echo "$2"
 }
+denial_fix_command() {
+  local code="$1"
+  case "$code" in
+    WF_SESSION_BOOTSTRAP_MISSING|WF_SESSION_BOOTSTRAP_MISMATCH)
+      printf 'bash %s/bootstrap-session.sh --json' "$SCRIPT_DIR" ;;
+    WF_PROTECTED_TARGET|WF_SHELL_WRITE|WF_REDIRECT_PROTECTED|WF_OPAQUE_SHELL|WF_MUTATING_STATE|WF_UNCLASSIFIED_STATE)
+      printf 'run the write inside EXECUTE: bash %s/transition.sh --to EXECUTE --agent %s --evidence ledger:PASS' "$SCRIPT_DIR" "${AGENT:-orchestrator}" ;;
+    WF_CONTRACT_MISSING|WF_CONTRACT_UNPARSEABLE|WF_CONTRACT_UNRECOVERABLE)
+      recovery_command "${AGENT:-orchestrator}" contract_unparsed ;;
+    WF_EVIDENCE_INVALID)
+      printf 'bash %s/phase-exit.sh --phase %s --contract %s  # lists every missing exit requirement' "$SCRIPT_DIR" "${FROM:-PLAN}" "$CONTRACT" ;;
+    *)
+      printf 'bash %s/state-guard.sh --agent %s  # inspect the reported constraint' "$SCRIPT_DIR" "${AGENT:-orchestrator}" ;;
+  esac
+}
+# R4: every denial also carries a machine-readable recovery payload on its own
+# line. The first line stays byte-identical (the guard reads the [CODE] token
+# from it and pins its wording); this line is additive.
+denial_payload() {
+  local code="$1" msg="$2" fix payload missing
+  # Keep the human recovery hint out of the payload: a caller that parses
+  # the deny line for the Recovery command (T55) must see exactly one
+  # command, never the JSON-escaped copy of the same hint.
+  missing="${msg%% Recovery: *}"
+  [[ "$(jq -r '.enforcement.denial_payload.enabled // false' "$RULES" 2>/dev/null || echo false)" == "true" ]] || return 0
+  fix="$(denial_fix_command "$code")"
+  payload="$(jq -cn --arg code "$code" --arg missing "$missing" --arg fix "$fix" \
+    '{code:$code, missing:$missing, fix_command:$fix, recoverable:true}' 2>/dev/null)"
+  [[ -n "$payload" ]] || payload="{\"code\":\"$code\",\"recoverable\":true}"
+  printf 'WF_DENIAL: %s\n' "$payload"
+}
 # deny REASON [REASON_CODE]: stable reason codes travel on stderr and in the
 # audit record so agents can rank and trend denials (I-05).
 deny() {
   local msg="$1" code="${2:-WF_UNKNOWN}"
   echo "WorkflowPolicy[$OP][$code]: $msg" >&2
+  denial_payload "$code" "$msg" >&2
   audit "$OP" deny "code=$code $msg" 2>/dev/null || true
   exit 1
 }
