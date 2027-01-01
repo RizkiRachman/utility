@@ -68,7 +68,7 @@ This is a reusable orchestration toolkit for AI coding agents. The state machine
 | [`/opt/engine/doc/project.md`](/opt/engine/doc/project.md) | Project vision, scope, constraints |
 | [`/opt/engine/doc/service-rules-thresholds.md`](/opt/engine/doc/service-rules-thresholds.md) | Service rules and thresholds |
 | [`/opt/engine/doc/skill-conventions.md`](/opt/engine/doc/skill-conventions.md) | Skill packaging conventions |
-| [`/opt/engine/contract/README.md`](/opt/engine/contract/README.md) | Envelope schema reference |
+| [`/opt/engine/plugins/opencode-workflow-guard/contract/README.md`](/opt/engine/plugins/opencode-workflow-guard/contract/README.md) | Envelope schema reference |
 | [`/opt/engine/usage/lean-ctx.md`](/opt/engine/usage/lean-ctx.md), [`/opt/engine/usage/context7.md`](/opt/engine/usage/context7.md), [`/opt/engine/usage/opencode.md`](/opt/engine/usage/opencode.md) | Tool usage guides |
 | [`/opt/engine/rules/rules.json`](/opt/engine/rules/rules.json) | State machine transitions, scoring thresholds, cross-model review |
 
@@ -90,7 +90,7 @@ bash engine/scripts/health-check.sh             # full suite, 6 dimensions
 bash engine/scripts/check-cross-references.sh   # link/ID integrity
 bash engine/scripts/check-doc-style.sh          # doc style gate
 bash engine/scripts/validate-toolkit.sh         # toolkit integrity
-bash engine/scripts/validate-contract.sh --file engine/contract/contract.template.json --score
+bash engine/scripts/validate-contract.sh --file engine/plugins/opencode-workflow-guard/contract/contract.template.json --score
 ```
 
 Inside a running container the same scripts live at `/opt/engine/scripts/`. Session state is seeded with:
@@ -392,7 +392,7 @@ lean-ctx ctx_knowledge remember key <key> value <value>
 
 The engine itself is stateless. Live runtime state lives in the **project-root** `session/` directory. Compose mounts the project at `/home/node/workspace`, so that folder *is* the container's global session:
 
-- `session/contract.json`: live orchestration envelope, seeded from [`/opt/engine/contract/contract.template.json`](/opt/engine/contract/contract.template.json)
+- `session/contract.json`: live orchestration envelope, seeded from [`/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json`](/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json)
 - `session/state.md`: append-only state log; `state.example.md` is the tracked example
 - `session/archive/`: timestamped snapshots
 
@@ -434,7 +434,7 @@ The mounted `OPENCODE_WORKSPACE` is already the sandbox root. After `get_session
 - [x] Architecture convention checking (scripts/check-conventions.sh: agent paths, JSON schema, forbidden patterns, state.md sync)
 - [x] Toolkit integrity validation (scripts/validate-toolkit.sh: symlinks, contract integrity, agent consistency, cross-references)
 - [x] Session archival (scripts/archive-sessions.sh: days-based cleanup with dry-run/restore)
-- [x] JSON Schema enforcement (contract/contract.schema.json: Draft 2020-12, $defs, numeric constraints, valid states)
+- [x] JSON Schema enforcement (plugins/opencode-workflow-guard/contract/contract.schema.json: Draft 2020-12, $defs, numeric constraints, valid states)
 - [x] CI validation workflow (repository-root .github/workflows/validate.yml: JSON validity, `bash -n` sweep, cross-references, doc style gate, contract scoring, non-blocking conventions)
 - [x] Multi-model council consensus for high-stakes decisions
 - [x] Parallel shard execution with conflict reconciliation
@@ -474,7 +474,7 @@ As an advisory discovery layer over indexed repositories, wired via the baked co
 Different tools. `fetch` is a keyless, single-page HTTP GET with no index; Firecrawl adds an indexed primary-source search (`firecrawl_developer_search`, also keyless) plus keyed scrape/crawl/map/alexandria through the vendored plugin and `firecrawl-cli`. `fetch` stays as the zero-dependency fallback for one-off pages.
 
 **Why does `session/` live inside the project?**
-Compose mounts the project at `/home/node/workspace`, making project-root `session/` the container's global session directory. `session/contract.json` is seeded from [`/opt/engine/contract/contract.template.json`](/opt/engine/contract/contract.template.json). See [Where State Lives](#where-state-lives).
+Compose mounts the project at `/home/node/workspace`, making project-root `session/` the container's global session directory. `session/contract.json` is seeded from [`/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json`](/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json). See [Where State Lives](#where-state-lives).
 
 **Where do I put scratch files?**
 `sandbox/<session-slug>/` at the project root, never `/tmp` and never a repo path. The folder is tracked so the convention is visible, its contents are gitignored, and the rules live in the project-root `sandbox/README.md`. See [Sandbox (Playground)](#sandbox-playground).

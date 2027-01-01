@@ -438,7 +438,7 @@ main() {
         echo "   Status: ❌ No valid snapshots available for restoration."
         echo ""
         log_fail "No valid snapshots available for restoration."
-        echo "   Manual repair needed. Initialize from contract/contract.template.json"
+        echo "   Manual repair needed. Initialize from plugins/opencode-workflow-guard/contract/contract.template.json"
         exit 1
     fi
 
@@ -494,7 +494,7 @@ main() {
         echo "   Status: ❌ No valid snapshots available for restoration."
         echo ""
         log_fail "No valid snapshots available for restoration."
-        echo "   Manual repair needed. Initialize from contract/contract.template.json"
+        echo "   Manual repair needed. Initialize from plugins/opencode-workflow-guard/contract/contract.template.json"
         exit 1
     fi
 
@@ -537,7 +537,7 @@ main() {
         exit 0
     else
         log_fail "Restored contract is invalid — something went wrong."
-        log_info "Try manual restore or initialize from contract/contract.template.json"
+        log_info "Try manual restore or initialize from plugins/opencode-workflow-guard/contract/contract.template.json"
         exit 1
     fi
 }

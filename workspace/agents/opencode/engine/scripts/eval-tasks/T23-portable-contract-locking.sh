@@ -8,7 +8,7 @@ PERSIST="$ENGINE/scripts/persist-contract.sh"
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session" "$D/custom"
-cp "$ENGINE/contract/contract.template.json" "$D/custom/contract.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/custom/contract.json"
 cp "$D/custom/contract.json" "$D/original.json"
 printf '{"lock_test":"new"}\n' > "$D/source.json"
 LOCK_DIR="$D/custom/contract.json.lockdir"

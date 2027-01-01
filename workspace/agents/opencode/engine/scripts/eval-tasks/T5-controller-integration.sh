@@ -7,7 +7,7 @@ ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 C="$ENGINE/scripts/workflow-controller.sh"; T="$ENGINE/scripts/transition.sh"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
-cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
 printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
 jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg dir "$D" \
   '.session_bootstrap = {at: $at, ses_id: "ses_t5", parent_id: null, dir: $dir, files_copied: [], engine_version: "0.8.2"}

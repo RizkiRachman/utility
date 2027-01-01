@@ -27,7 +27,8 @@
 
 set -euo pipefail
 
-source "$(dirname "${BASH_SOURCE[0]}")/lib/paths.sh"  # N1
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/lib/paths.sh"  # N1
 PROJECT_ROOT="$(resolve_project_root "$(dirname "${BASH_SOURCE[0]}")/..")"
 SESSION_DIR="${WORKFLOW_SESSION_DIR:-$PROJECT_ROOT/session}"
 CONTRACT_FILE="$SESSION_DIR/contract.json"
@@ -73,8 +74,8 @@ BEHAVIOR
 
 SOURCE FILES
     session/contract.json              (live state)
-    contract/contract.template.json    (seed template)
-    contract/state.template.md         (seed template)
+    plugins/opencode-workflow-guard/contract/contract.template.json    (seed template)
+    plugins/opencode-workflow-guard/contract/state.template.md         (seed template)
 
 EXIT CODES
     0   Snapshot created successfully
@@ -121,7 +122,7 @@ compute_hash() {
 
 # Ensure session/ is initialized from the contract templates.
 init_session() {
-    local tpl="$PROJECT_ROOT/contract/contract.template.json"
+    local tpl="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
     if [[ ! -f "$tpl" ]]; then
         log_fail "contract/contract.template.json not found — nothing to snapshot"
         exit 1
@@ -136,8 +137,8 @@ init_session() {
     fi
     mkdir -p "$SESSION_DIR"
     cp "$tpl" "$CONTRACT_FILE"
-    [[ -f "$PROJECT_ROOT/contract/state.template.md" ]] && cp "$PROJECT_ROOT/contract/state.template.md" "$SESSION_DIR/state.md"
-    [[ -f "$PROJECT_ROOT/contract/contract.schema.json" ]] && cp "$PROJECT_ROOT/contract/contract.schema.json" "$SESSION_DIR/contract.schema.json"
+    [[ -f "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/state.template.md" ]] && cp "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/state.template.md" "$SESSION_DIR/state.md"
+    [[ -f "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.schema.json" ]] && cp "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.schema.json" "$SESSION_DIR/contract.schema.json"
     log_info "Initialized session state in $SESSION_DIR"
 }
 

@@ -61,7 +61,7 @@ Checks performed:
      .opencode/rules -> rules/, .opencode/orchestration -> contract/,
      .opencode/usage -> usage/
   3. Contract file integrity
- Verifies contract/contract.schema.json is valid JSON schema and all
+ Verifies plugins/opencode-workflow-guard/contract/contract.schema.json is valid JSON schema and all
  committed definition files exist.
   4. Agent file consistency
      Verifies each .md file in agents/ has a proper heading.
@@ -177,7 +177,7 @@ check_required_dirs() {
     fi
 
     # contract/ — committed definition files (all version-controlled)
-    dir="$ENGINE_ROOT/contract"
+    dir="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract"
     if [[ ! -d "$dir" ]]; then
         log_fail "contract/ directory does not exist"
         violations=$((violations + 1))
@@ -356,7 +356,7 @@ check_opencode_symlinks() {
 check_contract_integrity() {
     echo "Check 3: Contract file integrity"
     local violations=0
-    local schema_file="$ENGINE_ROOT/contract/contract.schema.json"
+    local schema_file="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json"
     
     # Check contract.schema.json is valid JSON
     if [[ ! -f "$schema_file" ]]; then

@@ -90,7 +90,7 @@ if [[ -z "$SRC" && -n "${WORKFLOW_SESSION_ROOT:-}" && -d "${WORKFLOW_SESSION_ROO
   done
 fi
 if [[ -z "$SRC" ]]; then
-  TEMPLATE="$(cd "$SCRIPT_DIR/.." && pwd)/contract/contract.template.json"
+  TEMPLATE="$(cd "$SCRIPT_DIR/.." && pwd)/plugins/opencode-workflow-guard/contract/contract.template.json"
   jq -e . "$TEMPLATE" >/dev/null 2>&1 && SRC="$TEMPLATE"
 fi
 [[ -n "$SRC" ]] || { echo "contract-recover: no validated snapshot for $CONTRACT" >&2; exit 2; }

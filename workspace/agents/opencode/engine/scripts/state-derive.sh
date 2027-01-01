@@ -25,7 +25,7 @@
 #              compatibility tier. No deployment path is ever hardcoded.
 #
 #   Template   Read from the canonical asset path only
-#              (<engine-root>/contract/contract.template.json); it is
+#              (<engine-root>/plugins/opencode-workflow-guard/contract/contract.template.json); it is
 #              never copied into a runtime session dir.
 #
 #   Signals    stdout tags: WF_CONTRACT_MISSING (fail closed: no WAL,
@@ -67,7 +67,7 @@ EX_INTEGRITY=4
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_ROOT="${ENGINE_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
-TEMPLATE="$ENGINE_ROOT/contract/contract.template.json"
+TEMPLATE="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract/contract.template.json"
 RULES_FILE="$ENGINE_ROOT/rules/rules.json"
 
 usage() {

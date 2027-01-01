@@ -11,7 +11,7 @@ ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 AS="$ENGINE/scripts/auto-score.sh"
 RS="$ENGINE/scripts/contract-restart.sh"
 RULES="$ENGINE/rules/rules.json"
-TEMPLATE="$ENGINE/contract/contract.template.json"
+TEMPLATE="$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json"
 pass=0; fail=0
 
 # Ambient session/root variables leak foreign envelopes into recovery scans

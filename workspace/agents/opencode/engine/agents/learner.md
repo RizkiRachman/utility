@@ -61,12 +61,12 @@ Every completed task is a data point. Your job is to turn that data into durable
 
 ## Orchestration Envelope - Session Protocol
 
-The shared JSON envelope in `contract/contract.template.json` carries state between agents (see shared protocol section 2).
+The shared JSON envelope in `plugins/opencode-workflow-guard/contract/contract.template.json` carries state between agents (see shared protocol section 2).
 
 ### At Session Start (before any work)
 1. **READ** - Resolve task_id from local session/contract.json first, then load the envelope: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact" (via the ctx_knowledge MCP tool - shell invocation is policy-blocked)`
   - If found: extract `session`, `requirements`, `decisions`, `outputs`, `score`, `metrics`, `lessons_learned[]` - these are your learning context
-  - If NOT found (running standalone): read `contract/contract.template.json` as base and log the standalone session for traceability; do not create the envelope yourself
+  - If NOT found (running standalone): read `plugins/opencode-workflow-guard/contract/contract.template.json` as base and log the standalone session for traceability; do not create the envelope yourself
 
 2. **CREATE** - Assemble the learning analysis in memory from the envelope data (or from orchestrator-provided inputs). Nothing is written in this step.
 

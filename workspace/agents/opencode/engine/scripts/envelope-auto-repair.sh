@@ -56,7 +56,7 @@ done
 SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
 RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
-SCHEMA="${SCHEMA_FILE:-$ENGINE_ROOT/contract/contract.schema.json}"
+SCHEMA="${SCHEMA_FILE:-$ENGINE_ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json}"
 MIRROR="$SESSION_DIR/contract.mirror.json"
 LEDGER="$SESSION_DIR/envelope-repair.jsonl"
 
@@ -329,7 +329,7 @@ main() {
     }
   fi
   if [[ -z "$chosen" ]] && allow_template; then
-    f="$ENGINE_ROOT/contract/contract.template.json"
+    f="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract/contract.template.json"
     [[ -f "$f" ]] && cand_ok "$f" && { chosen="$f"; chosen_source="template"; }
   fi
 

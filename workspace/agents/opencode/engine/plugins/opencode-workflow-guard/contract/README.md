@@ -94,7 +94,7 @@ Trimmed from `contract.template.json` (no secrets; see the template for every fi
 Validate any envelope file (run from the project root, `workspace/agents/opencode`):
 
 ```bash
-bash engine/scripts/validate-contract.sh --file engine/contract/contract.template.json --score
+bash engine/scripts/validate-contract.sh --file engine/plugins/opencode-workflow-guard/contract/contract.template.json --score
 ```
 
 `--score` applies the three-tier rule checks and prints a verdict. The verdict resolves against the configured thresholds: below the escalation threshold blocks; at or above it but below the pass threshold retries; at or above the pass threshold passes. Effective values come from `scripts/lib/score-threshold.sh`.
@@ -135,5 +135,5 @@ Project-root `session/contract.json` (gitignored), seeded by `scripts/snapshot-c
 ## Runtime Access
 
 At runtime the contract definitions are exposed through the config symlink
-`~/.config/opencode/contract` → `/opt/engine/contract/`, so agents read them as
-`/opt/engine/contract/contract.schema.json`.
+`~/.config/opencode/contract` → `/opt/engine/plugins/opencode-workflow-guard/contract/`, so agents read them as
+`/opt/engine/plugins/opencode-workflow-guard/contract/contract.schema.json`.

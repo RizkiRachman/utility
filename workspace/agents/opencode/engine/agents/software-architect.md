@@ -65,13 +65,13 @@ You are a **strategic technical advisor**. You provide guidance on architecture 
 
 ## Orchestration Envelope - Session Protocol
 
-The shared JSON envelope in `contract/contract.template.json` carries state between agents (see shared protocol section 2).
+The shared JSON envelope in `plugins/opencode-workflow-guard/contract/contract.template.json` carries state between agents (see shared protocol section 2).
 
 ### At Session Start (before any work)
 1. **READ** - Load the envelope: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact" (via the ctx_knowledge MCP tool - shell invocation is policy-blocked)`
   - If found: extract `requirements.*`, `decisions.*`, `governance.*`, `retry.issues[]`
   - If NOT found (running standalone): Create a fresh envelope:
-    - Read `contract/contract.template.json` as base
+    - Read `plugins/opencode-workflow-guard/contract/contract.template.json` as base
     - Populate `session.task_id` (short slug like `"software-architect-standalone-<date>"`), `session.created_at` (ISO timestamp)
     - Write: `lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> value <base JSON with populated fields>`
 

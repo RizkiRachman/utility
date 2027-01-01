@@ -254,7 +254,7 @@ opencode/
     ├── skills/                  # 47 skill directories
     ├── commands/                # 1 slash command (impeccable)
     ├── rules/                   # rules.json + rules.schema.json
-    ├── contract/                # Contract templates + JSON Schema
+    ├── plugins/opencode-workflow-guard/contract/  # Contract templates + JSON Schema
     ├── scripts/                 # Automation & validation scripts (incl. boot/)
     ├── usage/                   # 3 tool guides (lean-ctx, context7, opencode)
     ├── doc/                     # Workflow + health-check docs
@@ -439,7 +439,7 @@ On every push, GitHub Actions validates the tree (JSON, shell syntax, cross-refe
 Never committed or pushed:
 
 - `pre-installer/` (workspace root): offline package store (gitignored by design), with `pre-install/versions.lock` (tracked) as the version manifest.
-- `session/`: **project-local runtime state**. Compose mounts the workspace at `/home/node/workspace`, so this `session/` *is* the container's global session directory: `contract.json` (seeded from `engine/contract/contract.template.json` via `snapshot-contract.sh`), `state.md`, `state.example.md` (tracked), `archive/`. Gitignore policy: `session/*` ignored, `state.example.md` negated.
+- `session/`: **project-local runtime state**. Compose mounts the workspace at `/home/node/workspace`, so this `session/` *is* the container's global session directory: `contract.json` (seeded from `engine/plugins/opencode-workflow-guard/contract/contract.template.json` via `snapshot-contract.sh`), `state.md`, `state.example.md` (tracked), `archive/`. Gitignore policy: `session/*` ignored, `state.example.md` negated.
 - `sandbox/`: **session playground**. One folder per live session (`sandbox/<session-slug>/`) for probes, clones, and rendered tests. Tracked: `README.md`, `.gitignore`, `.gitkeep`; everything else is gitignored on the `certs/` pattern. Rules: [sandbox/README.md](../../../sandbox/README.md).
 
 The engine reference ([engine/README.md](engine/README.md)) covers internals.

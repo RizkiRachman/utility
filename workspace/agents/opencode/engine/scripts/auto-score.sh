@@ -54,7 +54,7 @@ RETRY_MIN=50
 TIER1_FLOOR=70
 
 # Default schema path
-SCHEMA_FILE="$PROJECT_DIR/contract/contract.schema.json"
+SCHEMA_FILE="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.schema.json"
 
 # Color output
 if [[ -t 1 ]]; then
@@ -139,7 +139,7 @@ EXIT CODES
     2   BLOCKED or error
 
 EXAMPLES
-    scripts/auto-score.sh --file contract/contract.template.json --rules rules/rules.json
+    scripts/auto-score.sh --file plugins/opencode-workflow-guard/contract/contract.template.json --rules rules/rules.json
     scripts/auto-score.sh --file session/contract.json --score-only
     scripts/auto-score.sh --file contract.json --tier 1
     scripts/auto-score.sh --file contract.json --dry-run

@@ -8,7 +8,7 @@ G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 P="$ENGINE/scripts/persist-contract.sh"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session" "$D/docs/adr" "$D/.leankg" "$D/pc"
-cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
 cp "$ENGINE/rules/rules.json" "$D/rules.json"
 export CONTRACT_FILE="$D/contract.json" RULES_FILE="$D/rules.json" AUDIT_FILE="$D/session/workflow-audit.jsonl"
 pass=0; fail=0
@@ -54,7 +54,7 @@ printf '{"op":"guard_armed","ts":"%s","pid":4242,"session_id":"%s"}\n' "$(date -
 ck "armed delegation" "$(ctl pre_delegation --agent developer --attempt-hash 2222222222222222222222222222222222222222222222222222222222222222)" allow
 
 # Recovery: persist keeps a valid .prev, --restore brings it back.
-cp "$ENGINE/contract/contract.template.json" "$D/pc/contract.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/pc/contract.json"
 cp "$D/contract.json" "$D/pc/next.json"
 bash "$P" --file "$D/pc/contract.json" --from-file "$D/pc/next.json" >/dev/null 2>&1
 ck "snapshot created" "$([[ -f "$D/pc/contract.json.prev" ]] && echo yes || echo no)" yes

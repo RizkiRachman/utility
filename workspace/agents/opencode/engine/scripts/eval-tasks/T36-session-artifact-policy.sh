@@ -52,7 +52,7 @@ done
 
 if command -v node >/dev/null 2>&1; then
   D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
-  cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
+  cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
   printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
   printf '{"op":"x"}\n' > "$D/scores.jsonl"
 
@@ -155,7 +155,7 @@ if command -v node >/dev/null 2>&1; then
   # Realistic default layout: envelope dir named "session". Reads through
   # transparent readers stay allowed under the split; unlisted shell forms
   # keep failing closed.
-  SD="$D/session/"; mkdir -p "$SD"; cp "$ENGINE/contract/contract.template.json" "$SD/contract.json"
+  SD="$D/session/"; mkdir -p "$SD"; cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$SD/contract.json"
   real=$(WORKFLOW_SESSION_DIR="$SD" node --input-type=module -e '
     const m = await import("file://" + process.argv[1]);
     const dir = process.argv[2];

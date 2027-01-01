@@ -28,7 +28,7 @@ Source of truth: `rules/rules.json` §state_machine.transitions.
 
 ## A2. Contract Envelope Structure
 
-The envelope is stored in lean-ctx knowledge under task-namespaced keys `orchestration-contract:<task_id>`. File: `contract/contract.template.json`. Full schema at `contract/contract.schema.json`.
+The envelope is stored in lean-ctx knowledge under task-namespaced keys `orchestration-contract:<task_id>`. File: `plugins/opencode-workflow-guard/contract/contract.template.json`. Full schema at `plugins/opencode-workflow-guard/contract/contract.schema.json`.
 
 ```json
 {

@@ -2,6 +2,11 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, appendFileSync, realpathSync, statSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+// The plugin resolves its own assets first, so it works standalone as well as
+// nested under engine/plugins/. Engine-relative paths are only a fallback.
+const PLUGIN_DIR = dirname(fileURLToPath(import.meta.url));
 
 // workflow-guard plugin.
 //
@@ -32,7 +37,8 @@ const DEFAULT_MUTATING = ["manage_adr", "upsert", "delete", "remove", "remember"
 const MUTATING_INTERPRETERS = new Set(["python", "python2", "python3", "node", "nodejs", "ruby", "perl"]);
 const DEFAULT_LANE = ["index_repository"];
 const CONTROLLER = process.env.WORKFLOW_CONTROLLER || "/opt/engine/scripts/workflow-controller.sh";
-const RULES = process.env.RULES_FILE || "/opt/engine/rules/rules.json";
+const RULES = process.env.RULES_FILE
+  || (existsSync(join(PLUGIN_DIR, "rules.json")) ? join(PLUGIN_DIR, "rules.json") : "/opt/engine/rules/rules.json");
 
 // Envelope auto-bootstrap (G0). The first tool event creates the per-tab
 // envelope from engine templates using the runtime id adopted by the hook.
@@ -43,6 +49,12 @@ const CONTRACT_RESTART_SCRIPT = process.env.CONTRACT_RESTART_SCRIPT
 const CONTRACT_RECOVER_SCRIPT = process.env.CONTRACT_RECOVER_SCRIPT
   || join(dirname(CONTROLLER), "contract-recover.sh");
 const ENGINE_ROOT = dirname(dirname(BOOTSTRAP_SCRIPT));
+
+/** Resolve an asset from the plugin dir first, then the engine tree. */
+function pluginAsset(rel, engineRel) {
+  const local = join(PLUGIN_DIR, rel);
+  return existsSync(local) ? local : join(ENGINE_ROOT, engineRel);
+}
 const ENSURED = new Set();
 const fileHash = (p) => {
   try { return createHash("sha256").update(readFileSync(p)).digest("hex"); }
@@ -930,8 +942,8 @@ function auditDeniedSessionAccess(layout, tool, args) {
 export function refreshEngineArtifacts(layout) {
   const dir = dirname(layout.contract);
   const pairs = [
-    [join(ENGINE_ROOT, "rules", "rules.json"), join(dir, "rules.json")],
-    [join(ENGINE_ROOT, "contract", "contract.schema.json"), join(dir, "contract.schema.json")],
+    [pluginAsset("rules.json", join("rules", "rules.json")), join(dir, "rules.json")],
+    [pluginAsset(join("contract", "contract.schema.json"), join("contract", "contract.schema.json")), join(dir, "contract.schema.json")],
   ];
   const refreshed = [];
   for (const [src, dst] of pairs) {

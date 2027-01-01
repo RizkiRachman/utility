@@ -23,7 +23,7 @@ ok "schema sha pattern" "$(jq -r '.properties.rules_sha256.pattern' "$SCHEMA")" 
 ok "schema closes extra props" "$(jq -r '.additionalProperties' "$SCHEMA")" false
 ok "schema children optional array" "$(jq -r '.properties.children.type' "$SCHEMA")" array
 
-CONTRACT="$ROOT/contract/contract.schema.json"
+CONTRACT="$ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json"
 ok "contract schema has parentPointer" "$(jq -r '.properties.parentPointer.type // ."$defs".parentPointer.type // empty' "$CONTRACT")" object
 
 UC="$ROOT/scripts/user-confirm.sh"
@@ -64,7 +64,7 @@ has "$ROOT/scripts/state-derive.sh" pointer_schema_ok
 # Portable end-to-end for the confirmation lane.
 FX="$WORK/fx"; mkdir -p "$FX/session/ses_test" "$FX/rules"
 cp "$ROOT/rules/rules.json" "$FX/rules.json"
-cp "$ROOT/contract/contract.template.json" "$FX/session/ses_test/contract.json"
+cp "$ROOT/plugins/opencode-workflow-guard/contract/contract.template.json" "$FX/session/ses_test/contract.json"
 jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   '.state = "EXECUTE"
    | .session_bootstrap = {at: $at, ses_id: "ses_test"}
@@ -80,7 +80,7 @@ fxctl() {
   local extra=()
   [ -n "$FXTOK" ] && extra=(--arg-token "$FXTOK")
   CONTRACT_FILE="$FX/session/ses_test/contract.json" RULES_FILE="$FX/rules.json" \
-  SCHEMA_FILE="$ROOT/contract/contract.schema.json" WORKFLOW_CONFIRM_FEATURE="${FXFLAG:-0}" \
+  SCHEMA_FILE="$ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json" WORKFLOW_CONFIRM_FEATURE="${FXFLAG:-0}" \
   bash "$WC" pre_tool_action --tool edit --agent orchestrator \
     --target "$FX/rules/x.json" "${extra[@]}"
 }
@@ -97,9 +97,9 @@ ok "scaffold present" "$([ -s "$SCaffold" ] && echo y || echo n)" y
 ok "scaffold syntax" "$(bash -n "$SCaffold" 2>/dev/null && echo y || echo n)" y
 
 # Isolated scaffold run: clone static assets into a fixture engine root.
-mkdir -p "$WORK/eng/rules" "$WORK/eng/contract" "$WORK/eng/scripts"
+mkdir -p "$WORK/eng/rules" "$WORK/eng/plugins/opencode-workflow-guard/contract" "$WORK/eng/scripts"
 cp "$ROOT"/rules/*.json "$WORK/eng/rules/"
-cp "$ROOT"/contract/* "$WORK/eng/contract/" 2>/dev/null || true
+cp "$ROOT"/plugins/opencode-workflow-guard/contract/* "$WORK/eng/plugins/opencode-workflow-guard/contract/" 2>/dev/null || true
 cp "$SCaffold" "$WORK/eng/scripts/"
 r1="$(ENGINE_ROOT="$WORK/eng" OPENCODE_WORKFLOW_ROOT="$WORK/eng/.opencode/workflow" bash "$WORK/eng/scripts/workflow-layout-init.sh" 2>&1)"
 ok "scaffold first run 4 rules" "$(printf '%s' "$r1" | grep -c '^ok .*rules/' )" 4

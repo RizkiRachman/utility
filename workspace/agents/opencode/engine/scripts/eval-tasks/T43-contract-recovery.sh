@@ -62,7 +62,7 @@ rm -f "$C" "$D/archive/old/contract.json"
 bash "$REC" --agent orchestrator --reason no-snapshot > "$D/out3" 2>&1; rc=$?
 ok "template bootstrap exit" "$rc" "0"
 ok "template bootstrap parses" "$(jq -e . "$C" >/dev/null 2>&1 && echo yes || echo no)" "yes"
-ok "template bootstrap state" "$(jq -r '.state' "$C")" "$(jq -r '.state' "$ENGINE/contract/contract.template.json")"
+ok "template bootstrap state" "$(jq -r '.state' "$C")" "$(jq -r '.state' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json")"
 printf '{ torn' > "$C"
 bash "$REC" --agent orchestrator >/dev/null 2>&1
 ok "missing reason denied" "$?" "2"
@@ -91,7 +91,7 @@ ok "flag-off no repair ledger" "$(test -f "$D3/$LEDGER" && echo yes || echo no)"
 
 D4="$D/enabled"; mkdir -p "$D4"
 C4="$D4/contract.json"; A4="$D4/workflow-audit.jsonl"
-jq '.state = "PLAN" | .session_bootstrap.ses_id = "t43r" | .governance.memory_bootstrap.at = "2026-12-30T00:00:00Z"' "$ENGINE/contract/contract.template.json" > "$C4.prev"
+jq '.state = "PLAN" | .session_bootstrap.ses_id = "t43r" | .governance.memory_bootstrap.at = "2026-12-30T00:00:00Z"' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$C4.prev"
 rm -f "$C4"
 out=$(CONTRACT_FILE="$C4" AUDIT_FILE="$A4" RULES_FILE="$RULES_EN" bash "$CTRL" pre_delegation --agent system-analyst --attempt-hash 43aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01 2>&1); rc=$?
 ok "enabled repair then delegation allow" "$rc" "0"
@@ -100,7 +100,7 @@ ok "enabled repair ledger row" "$(grep -cF '"op":"envelope_repair"' "$D4/$LEDGER
 
 D5="$D/arch"; mkdir -p "$D5/archive/t1"
 C5="$D5/contract.json"; A5="$D5/workflow-audit.jsonl"
-jq '.' "$ENGINE/contract/contract.template.json" > "$D5/archive/t1/contract.json"
+jq '.' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$D5/archive/t1/contract.json"
 printf '{ torn "state":"INIT","session_bootstrap":{"ses_id":"t43a"}' > "$C5"
 out=$(CONTRACT_FILE="$C5" AUDIT_FILE="$A5" RULES_FILE="$RULES_EN" bash "$AR" --contract "$C5" --agent controller --reason contract_unparsed 2>&1)
 ok "torn archive repair" "$(printf '%s' "$out" | grep -c 'repair_state=repaired')" "1"
@@ -109,7 +109,7 @@ ok "torn archive parses" "$(jq -e . "$C5" >/dev/null 2>&1 && echo yes || echo no
 
 D6="$D/schema"; mkdir -p "$D6"
 C6="$D6/contract.json"; A6="$D6/workflow-audit.jsonl"
-jq '.state = "PLAN" | .session_bootstrap.ses_id = "t43s" | .revision = 5' "$ENGINE/contract/contract.template.json" > "$C6.prev"
+jq '.state = "PLAN" | .session_bootstrap.ses_id = "t43s" | .revision = 5' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$C6.prev"
 printf '{"state":"PLAN"}' > "$C6"
 out=$(CONTRACT_FILE="$C6" AUDIT_FILE="$A6" RULES_FILE="$RULES_EN" bash "$AR" --contract "$C6" --agent controller --reason contract_unparsed 2>&1)
 ok "schema-invalid treated as torn" "$(printf '%s' "$out" | grep -c 'repair_state=repaired')" "1"
@@ -137,7 +137,7 @@ ok "no-rewind file untouched" "$(grep -cF '{ torn' "$C8")" "1"
 
 D9="$D/noop"; mkdir -p "$D9"
 C9="$D9/contract.json"; A9="$D9/workflow-audit.jsonl"
-jq '.' "$ENGINE/contract/contract.template.json" > "$C9"
+jq '.' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$C9"
 out=$(CONTRACT_FILE="$C9" AUDIT_FILE="$A9" RULES_FILE="$RULES_EN" bash "$AR" --contract "$C9" --agent controller --reason contract_unparsed 2>&1); rc=$?
 ok "valid no-op exit" "$rc" "0"
 ok "valid no-op verdict" "$(printf '%s' "$out" | grep -c 'repair_state=not_needed')" "1"
@@ -145,7 +145,7 @@ ok "valid no-op no ledger" "$(test -f "$D9/$LEDGER" && echo yes || echo no)" "no
 
 D10="$D/protected"; mkdir -p "$D10"
 C10="$D10/contract.json"; A10="$D10/workflow-audit.jsonl"
-jq '.' "$ENGINE/contract/contract.template.json" > "$C10"
+jq '.' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$C10"
 cp "$C10" "$D10/$MIRROR"
 printf 'x\n' > "$D10/$LEDGER"
 CONTRACT_FILE="$C10" AUDIT_FILE="$A10" bash "$CTRL" pre_shell --command "rm $D10/$MIRROR" >/dev/null 2>&1
@@ -155,7 +155,7 @@ ok "ledger redirect denied" "$( [[ $rc -ne 0 && "$out" == *WF_REDIRECT_PROTECTED
 
 D11="$D/trans"; mkdir -p "$D11"
 C11="$D11/contract.json"; A11="$D11/workflow-audit.jsonl"
-jq '.session_bootstrap.ses_id = "t43m"' "$ENGINE/contract/contract.template.json" > "$C11"
+jq '.session_bootstrap.ses_id = "t43m"' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$C11"
 printf 'x' > "$D11/T43-mirror"
 out=$(CONTRACT_FILE="$C11" AUDIT_FILE="$A11" bash "$ENGINE/scripts/transition.sh" --to PLAN --agent product-manager --evidence "file:$D11/T43-mirror" 2>&1); rc=$?
 ok "transition INIT to PLAN" "$rc" "0"

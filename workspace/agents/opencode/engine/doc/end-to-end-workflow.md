@@ -75,7 +75,7 @@ bash scripts/transition.sh --to EXECUTE --agent orchestrator --evidence ledger:P
 |---|---|---|
 | Session identity | `OPENCODE_SESSION_ID` from `get_session_id`, sanitized to `^[A-Za-z0-9_-]+$` | workflow plugin |
 | Sandbox | Private per-session scratch folder, reported as `sandbox_dir` | `scripts/session-isolation-guard.sh` |
-| Envelope | `contract.json` in the session envelope dir, the single source of truth | `contract/contract.template.json` |
+| Envelope | `contract.json` in the session envelope dir, the single source of truth | `plugins/opencode-workflow-guard/contract/contract.template.json` |
 | State machine | 9 states, forward edges plus BLOCKED, retry, and one audited continuation | `rules/rules.json` |
 | Scoring | Tier 1 rule checks, Tier 2 judge, combined verdict appended to the ledger | `scripts/auto-score.sh` |
 | Ledger | `scores.jsonl` beside the contract, one JSON row per scoring run | session envelope dir |
@@ -169,7 +169,7 @@ A scored edge rejects any evidence kind other than `ledger` (`WF_EVIDENCE_INVALI
 
 ## 5. The Contract Envelope
 
-`contract.json` is the shared envelope created from `contract/contract.template.json` and validated against `contract/contract.schema.json`. It holds:
+`contract.json` is the shared envelope created from `plugins/opencode-workflow-guard/contract/contract.template.json` and validated against `plugins/opencode-workflow-guard/contract/contract.schema.json`. It holds:
 
 | Field | Content |
 |---|---|
@@ -870,10 +870,6 @@ engine/
 ├── agents/                   17 agent instruction files
 ├── skills/                   47 skill directories with SKILL.md
 ├── commands/                 slash commands
-├── contract/
-│   ├── contract.template.json  working envelope template
-│   ├── contract.schema.json    envelope schema
-│   └── state.template.md       append-only state log template
 ├── rules/
 │   ├── rules.json            state machine, scoring, enforcement
 │   └── reason-codes.json     reason-code vocabulary and alternatives
@@ -882,7 +878,11 @@ engine/
 │   ├── workflow.md                 workflow index
 │   └── workflow/                   per-area workflow reference
 ├── plugins/
-│   └── opencode-workflow-guard/    guard plugin (guard.js, hook wiring)
+│   └── opencode-workflow-guard/    guard plugin (guard.js, hook wiring, bash engine)
+│       └── contract/               contract assets owned by the plugin
+│           ├── contract.template.json  working envelope template
+│           ├── contract.schema.json    envelope schema
+│           └── state.template.md       append-only state log template
 └── scripts/                  bootstrap, transition, scoring, validation, recovery
     ├── lib/                  shared libraries (session chain, paths, guard matcher)
     └── eval-tasks/           T-series regression checks
@@ -910,8 +910,8 @@ engine/
 | [skill-conventions.md](./skill-conventions.md) | skill packaging conventions |
 | [../agent.md](../agent.md) | orchestrator instruction file |
 | [../README.md](../README.md) | project overview and quick start |
-| [../contract/contract.template.json](../contract/contract.template.json) | envelope template |
-| [../contract/contract.schema.json](../contract/contract.schema.json) | envelope schema |
+| [../plugins/opencode-workflow-guard/contract/contract.template.json](../plugins/opencode-workflow-guard/contract/contract.template.json) | envelope template |
+| [../plugins/opencode-workflow-guard/contract/contract.schema.json](../plugins/opencode-workflow-guard/contract/contract.schema.json) | envelope schema |
 | [../rules/rules.json](../rules/rules.json) | state machine, scoring, enforcement source |
 | [../rules/reason-codes.json](../rules/reason-codes.json) | reason-code vocabulary |
 | [../usage/lean-ctx.md](../usage/lean-ctx.md) | lean-ctx access layer guide |

@@ -7,7 +7,7 @@ PERSIST="$ENGINE/scripts/persist-contract.sh"
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session" "$D/custom"
-cp "$ENGINE/contract/contract.template.json" "$D/source.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/source.json"
 export OPENCODE_PROJECT_ROOT="$D"
 pass=0
 fail=0

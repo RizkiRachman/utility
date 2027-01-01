@@ -1,6 +1,6 @@
 # Apply: P0-1 parent pointer schema
 
-The schema is already committed at `workspace/agents/opencode/engine/rules/parent_pointer.schema.json`. It is Draft 2020-12 and mirrors the `parentPointer` definition in `contract/contract.schema.json`.
+The schema is already committed at `workspace/agents/opencode/engine/rules/parent_pointer.schema.json`. It is Draft 2020-12 and mirrors the `parentPointer` definition in `plugins/opencode-workflow-guard/contract/contract.schema.json`.
 
 Verify in a fresh checkout:
 

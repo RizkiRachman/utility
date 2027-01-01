@@ -7,7 +7,7 @@ C="$ENGINE/scripts/workflow-controller.sh"
 T="$ENGINE/scripts/transition.sh"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
-cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
 jq '.session_bootstrap.ses_id = "t15-enforcement-gates"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 cp "$ENGINE/rules/rules.json" "$D/rules.json"
 printf '# S\n\n## Current Focus\n\nT\n\n## Known Blockers\n\nN\n' > "$D/state.md"
@@ -112,10 +112,10 @@ chmod +x "$D/no-python/python3"
 if PATH="$D/no-python:$PATH" CONTRACT_FILE="$D/contract.json" bash "$C" pre_tool_action --tool edit --target "$D/README.md" >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL controller accepted contract without full schema validator"
 else pass=$((pass+1)); fi
-if PATH="$D/no-python:$PATH" bash "$ENGINE/scripts/validate-contract.sh" --file "$ENGINE/contract/contract.template.json" --score >/dev/null 2>&1; then
+if PATH="$D/no-python:$PATH" bash "$ENGINE/scripts/validate-contract.sh" --file "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" --score >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL contract validator skipped missing jsonschema"
 else pass=$((pass+1)); fi
-if SCHEMA_FILE="$D/no-schema.json" bash "$ENGINE/scripts/validate-contract.sh" --file "$ENGINE/contract/contract.template.json" --score >/dev/null 2>&1; then
+if SCHEMA_FILE="$D/no-schema.json" bash "$ENGINE/scripts/validate-contract.sh" --file "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" --score >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL contract validator skipped missing schema"
 else pass=$((pass+1)); fi
 

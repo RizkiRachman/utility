@@ -18,7 +18,7 @@
 #      scored state that is already invalid) is skipped so recovery cannot loop
 #      on the same defect.
 #   5. Template restart: no valid snapshot — restart from
-#      contract/contract.template.json at INIT, preserving session.task_id,
+#      plugins/opencode-workflow-guard/contract/contract.template.json at INIT, preserving session.task_id,
 #      session_bootstrap.ses_id, and service_type extracted from the torn
 #      envelope.
 #
@@ -90,8 +90,8 @@ command -v jq >/dev/null 2>&1 || { echo "contract-restart.sh: jq is required" >&
 SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
 COUNTER="$SESSION_DIR/restart-counter.json"
-TEMPLATE="$SCRIPT_DIR/../contract/contract.template.json"
-SCHEMA="$SCRIPT_DIR/../contract/contract.schema.json"
+TEMPLATE="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
+SCHEMA="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.schema.json"
 RULES="$SCRIPT_DIR/../rules/rules.json"
 
 directive() {

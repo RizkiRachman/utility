@@ -270,7 +270,7 @@ fi
 # ─── 5. Envelope scaffolding (mkdir + lock + verify-then-copy) ───────────────
 mkdir -p "$SESSION_DIR" || die 1 "session-isolation-guard: cannot create ${SESSION_DIR}"
 
-ENGINE_CONTRACT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)/contract"
+ENGINE_CONTRACT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)/plugins/opencode-workflow-guard/contract"
 ENGINE_RULES_DIR="$(cd "$SCRIPT_DIR/.." && pwd)/rules"
 
 # Template sources resolve against the script location so this works from

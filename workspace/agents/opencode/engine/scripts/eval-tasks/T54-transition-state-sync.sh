@@ -12,8 +12,8 @@ pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
 
 mkdir -p "$D"
-cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
-cp "$ENGINE/contract/state.template.md" "$D/state.md"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/state.template.md" "$D/state.md"
 cp "$ENGINE/rules/rules.json" "$D/rules.json"
 python3 - "$D/contract.json" <<'PY'
 import json

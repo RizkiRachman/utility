@@ -32,7 +32,7 @@ assert "no graph pipe references in engine/scripts" "$([[ -z "$refs" ]] && echo 
 #    and produces no spool.
 rm -rf "$WORK_DIR"; mkdir -p "$WORK_DIR/session"
 D="$WORK_DIR/session"
-cp "$ENGINE_DIR/contract/contract.template.json" "$D/contract.json"
+cp "$ENGINE_DIR/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
 printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
 export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$ENGINE_DIR/rules/rules.json"
 

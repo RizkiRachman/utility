@@ -75,8 +75,8 @@ for f in contract.json state.md scores.jsonl workflow-audit.jsonl tool-audit.jso
   if [[ -f "$SESSION_DIR/$f" ]]; then cp "$SESSION_DIR/$f" "$ARCHIVE/$f" || exit 1; fi
 done
 : > "$SESSION_DIR/scores.jsonl"
-if [[ -f "$SCRIPT_DIR/../contract/state.template.md" ]]; then
-  cp "$SCRIPT_DIR/../contract/state.template.md" "$SESSION_DIR/state.md" || true
+if [[ -f "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/state.template.md" ]]; then
+  cp "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/state.template.md" "$SESSION_DIR/state.md" || true
 fi
 
 # CAS loop: transition.sh holds the lock for the audited write. Re-stamp the

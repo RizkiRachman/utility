@@ -66,7 +66,7 @@ engine_boot_checks() {
   fi
 
   echo "[entrypoint] engine boot: validating contract template (timeout ${ENGINE_BOOT_TIMEOUT}s)..."
-  if timeout "$ENGINE_BOOT_TIMEOUT" bash /opt/engine/scripts/validate-contract.sh --file /opt/engine/contract/contract.template.json --score; then
+  if timeout "$ENGINE_BOOT_TIMEOUT" bash /opt/engine/scripts/validate-contract.sh --file /opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json --score; then
     echo "[entrypoint]   OK    contract template"
   else
     echo "[entrypoint]   FAIL  contract template" >&2

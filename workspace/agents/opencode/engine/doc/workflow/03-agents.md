@@ -140,7 +140,7 @@ The pipeline shows the hierarchy: `agent.md` is loaded by every agent at session
 | Tools | MCP capabilities | `opencode.json` mcp section | OpenCode MCP client |
 | Usage guides | How-to references | `usage/*.md` | On-demand via lean-ctx read |
 | Governance | Rules, constraints, safety | `agent.md §6 + rules.json` | All agents at session start |
-| Contract schema | Envelope structure | `contract/contract.schema.json` | validate-contract.sh at every transition |
+| Contract schema | Envelope structure | `plugins/opencode-workflow-guard/contract/contract.schema.json` | validate-contract.sh at every transition |
 | Session archive | Per-session snapshots | `session/` | scripts/snapshot-contract.sh |
 | Audit-observability | State tracking, score analytics | `skills/audit-observability/SKILL.md` | On-demand via skill() |
 

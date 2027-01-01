@@ -1,6 +1,6 @@
 # STATE - Session Log (Example)
 
-> Worked example of the `engine/contract/state.template.md` structure, filled with plausible values.
+> Worked example of the `engine/plugins/opencode-workflow-guard/contract/state.template.md` structure, filled with plausible values.
 > Copy this structure to `session/state.md` (local state - never committed) and let
 > `scripts/snapshot-contract.sh` append transition rows.
 

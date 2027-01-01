@@ -41,13 +41,13 @@ You are a read-only code reviewer. You analyze code, configs, and dependencies  
 
 ## Orchestration Envelope  -  Session Protocol
 
-The shared JSON envelope in `contract/contract.template.json` carries state between agents (see shared protocol section 2).
+The shared JSON envelope in `plugins/opencode-workflow-guard/contract/contract.template.json` carries state between agents (see shared protocol section 2).
 
 ### At Session Start (before any work)
 1. **READ**  -  Load the envelope: ``ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"` (see shared protocol section 1).`
    - If found: extract `requirements.*`, `governance.*`, `retry.issues[]`, `outputs.code_changes[]` (these tell you what code was changed and what to review)
    - If NOT found (running standalone, not via orchestrator): Create a fresh envelope:
-     - Read `contract/contract.template.json` as base
+     - Read `plugins/opencode-workflow-guard/contract/contract.template.json` as base
      - Populate `session.task_id` (short slug like `"quality-analyst-standalone-<date>"`), `session.created_at` (ISO timestamp)
      - Write: `lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> value <base JSON with populated fields>`
      - Log the standalone session for traceability

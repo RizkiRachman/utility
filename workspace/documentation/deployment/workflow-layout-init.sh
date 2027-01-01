@@ -7,7 +7,7 @@ set -uo pipefail
 ENGINE_ROOT="${ENGINE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 WF_ROOT="${OPENCODE_WORKFLOW_ROOT:-$ENGINE_ROOT/.opencode/workflow}"
 RULES_SRC="$ENGINE_ROOT/rules"
-CONTRACT_SRC="$ENGINE_ROOT/contract"
+CONTRACT_SRC="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract"
 WITH_SESSION_PROJECTIONS=0
 [ "${1:-}" = "--with-session-projections" ] && WITH_SESSION_PROJECTIONS=1
 

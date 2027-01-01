@@ -408,7 +408,7 @@ check_relpath_refs() {
         fi
     done < <(find "$PROJECT_ROOT" -type f \( -name '*.md' -o -name '*.json' \) 2>/dev/null \
         | grep -vE "skills/[^/]+/(references|reference|library|templates|scripts|evals)/" \
-        | xargs grep -hoP '(?<![A-Za-z0-9_./-])\K(doc|usage|commands|contract|rules)/[A-Za-z0-9_./-]+' 2>/dev/null \
+        | xargs grep -hoP '(?<![A-Za-z0-9_./-])\K((doc|usage|commands|contract|rules)/[A-Za-z0-9_./-]+|plugins/opencode-workflow-guard/contract/[A-Za-z0-9_./-]+)' 2>/dev/null \
         | sort -u || true)
 
     if [[ "$broken" -eq 0 ]]; then

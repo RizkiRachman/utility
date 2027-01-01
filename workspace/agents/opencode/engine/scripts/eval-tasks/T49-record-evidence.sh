@@ -9,7 +9,7 @@ ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 S="$ENGINE/scripts/record-evidence.sh"
 CTRL="$ENGINE/scripts/workflow-controller.sh"
 RULES_FILE="$ENGINE/rules/rules.json"
-TEMPLATE="$ENGINE/contract/contract.template.json"
+TEMPLATE="$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json"
 unset WORKFLOW_SESSION_ROOT OPENCODE_PROJECT_ROOT
 D="$(mktemp -d)"
 trap 'rm -rf "$D"' EXIT

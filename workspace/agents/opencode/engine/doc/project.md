@@ -14,7 +14,7 @@
 - **Framework**: None -- doc-driven orchestration toolkit
 - **Architecture**: Contract-driven state machine (agents/ -> skills/ -> contract/)
 - **Storage**: `session/contract.json` (per-session shared envelope) + `ctx_knowledge` (cross-session persistence)
-- **API Spec**: `/opt/engine/contract/contract.schema.json` (canonical envelope schema)
+- **API Spec**: `/opt/engine/plugins/opencode-workflow-guard/contract/contract.schema.json` (canonical envelope schema)
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -77,7 +77,7 @@ The toolkit is organized as a **3-layer framework** of agents, skills, and contr
 | [`/opt/engine/doc/workflow.md`](workflow.md) | Canonical state machine, scoring pipeline, gates, and validation rules |
 | [`/opt/engine/doc/skill-conventions.md`](skill-conventions.md) | Skill authoring conventions |
 | `session/contract.json` | Per-session orchestration envelope (live state) |
-| [`/opt/engine/contract/contract.schema.json`](/opt/engine/contract/contract.schema.json) | Envelope JSON Schema |
+| [`/opt/engine/plugins/opencode-workflow-guard/contract/contract.schema.json`](/opt/engine/plugins/opencode-workflow-guard/contract/contract.schema.json) | Envelope JSON Schema |
 | [`/opt/engine/rules/rules.json`](/opt/engine/rules/rules.json) | State machine transitions and scoring rules |
 | [`/opt/engine/scripts/check-conventions.sh`](/opt/engine/scripts/check-conventions.sh) | Convention validation |
 | [`/opt/engine/scripts/validate-toolkit.sh`](/opt/engine/scripts/validate-toolkit.sh) | Full toolkit validation |

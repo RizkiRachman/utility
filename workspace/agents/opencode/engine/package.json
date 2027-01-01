@@ -13,7 +13,7 @@
   ],
   "files": [
     "scripts/*.sh",
-    "contract/*.json",
+    "plugins/opencode-workflow-guard/contract/*.json",
     "rules/rules.json",
     "agents/*.md",
     "skills/*/SKILL.md",

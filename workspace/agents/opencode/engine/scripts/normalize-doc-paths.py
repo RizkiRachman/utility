@@ -23,7 +23,7 @@ import re
 import sys
 
 DEPLOY_ROOT = "/opt/engine"
-DIRS = r"(?:scripts|contract|rules|agents|usage|skills|doc|templates)"
+DIRS = r"(?:scripts|contract|rules|agents|usage|skills|doc|templates|plugins/opencode-workflow-guard/contract)"
 TOKEN_RE = re.compile(
     r"(?P<prefix>`|\]\(|(?<=\s))"
     r"(?P<path>(?:\.\./)*\.?/?" + DIRS + r"/[A-Za-z0-9._/-]*)"
@@ -79,12 +79,17 @@ def rewrite_document(path: str, engine_root: str, deploy_root: str) -> bool:
 
 
 def iter_docs(engine_root: str):
-    skip = {os.path.join(engine_root, "plugins"), os.path.join(engine_root, "node_modules")}
+    plugins = os.path.join(engine_root, "plugins")
+    keep = os.path.join(plugins, "opencode-workflow-guard", "contract")
     for base, dirs, files in os.walk(engine_root):
-        dirs[:] = [d for d in dirs if os.path.join(base, d) not in skip and d != "node_modules"]
+        dirs[:] = [d for d in dirs if d != "node_modules" and os.path.join(base, d) != plugins]
         for name in files:
             if name.endswith(".md"):
                 yield os.path.join(base, name)
+    if os.path.isdir(keep):
+        for name in sorted(os.listdir(keep)):
+            if name.endswith(".md"):
+                yield os.path.join(keep, name)
 
 
 def main(argv: list[str]) -> int:

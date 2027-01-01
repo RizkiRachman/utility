@@ -461,7 +461,7 @@ Every agent MUST run these steps in order at session start:
 4. **Sync state**: Read `session/state.md` (Current Focus) + `PROJECT.md` (vision) + lean-ctx knowledge (past decisions)
 6. **Session archive check**: `ls session/` - if exists, load `contract.json` from there for state continuity
 7. **Validate contract integrity**: `bash scripts/validate-contract.sh --file session/contract.json --rules rules/rules.json --score`
-   → If contract.json missing: validate template instead: `bash scripts/validate-contract.sh --file contract/contract.template.json --score`
+   → If contract.json missing: validate template instead: `bash scripts/validate-contract.sh --file plugins/opencode-workflow-guard/contract/contract.template.json --score`
    → PASS (exit 0) → proceed
    → FAIL (exit 1 or 2) → BLOCKED: fix corruption before proceeding
 

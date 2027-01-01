@@ -71,7 +71,7 @@ CHECKS
       contract.template.json (the correct V2 chain).
 
   2. JSON Schema validation
-     Verifies contract/contract.schema.json exists and validates
+     Verifies plugins/opencode-workflow-guard/contract/contract.schema.json exists and validates
      session/contract.json against it using jq (Draft 2020-12).
 
   3. Forbidden patterns
@@ -186,13 +186,13 @@ check_json_schema() {
     echo "---"
     echo "Check 2: JSON Schema validation"
 
-    local schema_file="$ENGINE_ROOT/contract/contract.schema.json"
+    local schema_file="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json"
     local contract_file="$SESSION_DIR/contract.json"
 
     if [[ ! -f "$schema_file" ]]; then
         log_fail "contract/contract.schema.json does not exist"
         if [[ "$VERBOSE" == true ]]; then
-            echo "  -> Create a JSON Schema (Draft 2020-12) at contract/contract.schema.json"
+            echo "  -> Create a JSON Schema (Draft 2020-12) at plugins/opencode-workflow-guard/contract/contract.schema.json"
             echo "  -> Reference: https://json-schema.org/specification.html"
         fi
         return
@@ -243,7 +243,7 @@ check_json_schema() {
         if [[ -z "$unknown_keys" || "$unknown_keys" == "[]" ]]; then
             log_pass "contract/contract.schema.json exists and validates session/contract.json"
         else
-            log_fail "session/contract.json does not validate against contract/contract.schema.json"
+            log_fail "session/contract.json does not validate against plugins/opencode-workflow-guard/contract/contract.schema.json"
             if [[ "$VERBOSE" == true ]]; then
                 local clean_keys
                 clean_keys=$(echo "$unknown_keys" | tr -d '[]" \n')

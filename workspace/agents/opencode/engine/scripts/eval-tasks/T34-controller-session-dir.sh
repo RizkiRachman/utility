@@ -93,7 +93,7 @@ ok "d reason code" "$(printf '%s' "$err" | grep -o 'WF_CONTRACT_MISSING' | head 
 # scoped to the per-session chains (1 and 2), so legacy eval fixtures stay
 # green even when an outer session identity leaks into the environment.
 SD="$D/legacy"; mkdir -p "$SD"
-cp "$ENGINE/contract/contract.template.json" "$SD/contract.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$SD/contract.json"
 jq '.state = "EXECUTE" | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "legacy-ses", parent_id: null, dir: $d, files_copied: [], engine_version: "0"} | .governance.memory_bootstrap.at = "2026-01-01T00:00:00Z"' \
   --arg d "$SD" "$SD/contract.json" > "$SD/c.new" && mv "$SD/c.new" "$SD/contract.json"
 CONTRACT_FILE="$SD/contract.json" AUDIT_FILE="$SD/audit.jsonl" OPENCODE_SESSION_ID='../evil' \

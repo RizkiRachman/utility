@@ -323,7 +323,7 @@ self_heal_visible_layout() {
     mkdir -p "$ptrdir" "$target" || { log_warn "session-init.sh: cannot create visible layout under $VISIBLE_ROOT"; return 0; }
 
     if [[ ! -s "$target/contract.json" ]]; then
-        for src in "$CONTRACT" "$LEGACY_CONTRACT" "$(dirname "$SCRIPT_DIR")/contract/contract.template.json"; do
+        for src in "$CONTRACT" "$LEGACY_CONTRACT" "$(dirname "$SCRIPT_DIR")/plugins/opencode-workflow-guard/contract/contract.template.json"; do
             [[ -s "$src" ]] || continue
             validate_contract "$src" || continue
             tmp="$target/.contract.$$.$RANDOM"
@@ -332,7 +332,7 @@ self_heal_visible_layout() {
         done
     fi
     if [[ ! -e "$target/state.md" ]]; then
-        cp "$(dirname "$SCRIPT_DIR")/contract/state.template.md" "$target/state.md" 2>/dev/null || : > "$target/state.md"
+        cp "$(dirname "$SCRIPT_DIR")/plugins/opencode-workflow-guard/contract/state.template.md" "$target/state.md" 2>/dev/null || : > "$target/state.md"
     fi
     for f in wal.jsonl scores.jsonl audit.jsonl contract.lock; do
         [[ -e "$target/$f" ]] || : > "$target/$f"

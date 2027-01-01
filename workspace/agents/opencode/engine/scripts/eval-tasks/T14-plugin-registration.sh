@@ -97,7 +97,7 @@ NODE
   # End-to-end: an MCP-prefixed tool name must reach the controller and be
   # denied on protected artifacts. Bare-name sets used to miss this entirely.
   mkdir -p "$D/session"
-  cp "$SCRIPT_DIR/../../contract/contract.template.json" "$D/session/contract.json"
+  cp "$SCRIPT_DIR/../../plugins/opencode-workflow-guard/contract/contract.template.json" "$D/session/contract.json"
   out=$(WORKFLOW_CONTROLLER="$SCRIPT_DIR/../workflow-controller.sh" node --input-type=module - "$GUARD" "$D" <<'NODE'
 import { pathToFileURL } from "node:url";
 const [dir, tmp] = process.argv.slice(2);

@@ -29,7 +29,7 @@ DESC_RE = re.compile(r"^description:\s*(.+?)(?:\n[a-z-]+:|\n---)",
 
 # Focus = daily-learning corpus on the enforcement workflow + rules.
 FOCUS = [
-    ("workflow-core", ("engine/agent.md", "engine/rules/", "engine/contract/",
+    ("workflow-core", ("engine/agent.md", "engine/rules/", "engine/plugins/opencode-workflow-guard/contract/",
                        "engine/doc/workflow")),
     ("enforcement-scripts", ("engine/scripts/",)),
     ("engine-docs", ("engine/doc/",)),

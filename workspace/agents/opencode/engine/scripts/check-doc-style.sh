@@ -65,7 +65,7 @@ PLACEHOLDER_PATTERN='TODO|lorem|coming soon'
 
 # Default targets: shipped user-facing docs. Bare README.md resolves against
 # the repo root; engine docs resolve against PROJECT_ROOT (engine/).
-DEFAULT_TARGETS=("$REPO_ROOT/README.md" "$PROJECT_ROOT/README.md" "$PROJECT_ROOT/contract/README.md" "$PROJECT_ROOT/agent.md"
+DEFAULT_TARGETS=("$REPO_ROOT/README.md" "$PROJECT_ROOT/README.md" "$PROJECT_ROOT/plugins/opencode-workflow-guard/contract/README.md" "$PROJECT_ROOT/agent.md"
     "$PROJECT_ROOT/doc/health-check.md"
     "$PROJECT_ROOT/doc/project.md"
     "$PROJECT_ROOT/doc/service-rules-thresholds.md"
@@ -76,7 +76,7 @@ DEFAULT_TARGETS=("$REPO_ROOT/README.md" "$PROJECT_ROOT/README.md" "$PROJECT_ROOT
     "$PROJECT_ROOT/doc/workflow/05-operations.md"
     "$PROJECT_ROOT/doc/workflow/README.md"
     "$PROJECT_ROOT/usage/opencode.md"
-    "$PROJECT_ROOT/contract/state.template.md"
+    "$PROJECT_ROOT/plugins/opencode-workflow-guard/contract/state.template.md"
     "$REPO_ROOT/session/state.example.md")
 
 # Color output (disable if not a terminal)
@@ -107,7 +107,7 @@ OPTIONS
 
 ARGS
     FILE...      Files to check. With no files, the default set is checked:
-                 <repo>/README.md, engine/README.md, engine/contract/README.md,
+                 <repo>/README.md, engine/README.md, engine/plugins/opencode-workflow-guard/contract/README.md,
                  engine/agent.md, plus the engine docs listed in DEFAULT_TARGETS
 
 CHECKS

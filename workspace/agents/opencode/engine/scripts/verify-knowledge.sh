@@ -153,10 +153,10 @@ if [[ -z "$CONTRACT_FILE" ]]; then
     if [[ -n "$local_br" && "$local_br" != "HEAD" ]]; then
         CONTRACT_FILE="$PROJECT_DIR/session/contract.json"
         if [[ ! -f "$CONTRACT_FILE" ]]; then
-            CONTRACT_FILE="$PROJECT_DIR/contract/contract.template.json"
+            CONTRACT_FILE="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
         fi
     else
-        CONTRACT_FILE="$PROJECT_DIR/contract/contract.template.json"
+        CONTRACT_FILE="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
     fi
 fi
 

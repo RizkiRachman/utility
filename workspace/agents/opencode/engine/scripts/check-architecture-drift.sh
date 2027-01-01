@@ -46,7 +46,7 @@ if [[ -z "$CONTRACT_FILE" ]]; then
     CANDIDATES=(
         "$PROJECT_DIR/session/contract.json"
         "$PROJECT_DIR/contract/contract.json"
-        "$PROJECT_DIR/contract/contract.template.json"
+        "$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/contract.template.json"
     )
     for f in "${CANDIDATES[@]}"; do
         if [[ -f "$f" ]]; then CONTRACT_FILE="$f"; break; fi
@@ -151,7 +151,7 @@ if [[ -n "$ARCH" && "$ARCH" != "null" ]]; then
     # Check for cross-service contract violations
     if echo "$ARCH_LOWER" | grep -qE 'service|microservice|bounded.?context'; then
         if echo "$ARCH_LOWER" | grep -q 'contract'; then
-            META_CONTRACT="$PROJECT_DIR/contract/meta-contract.template.json"
+            META_CONTRACT="$SCRIPT_DIR/../plugins/opencode-workflow-guard/contract/meta-contract.template.json"
             if [[ -f "$META_CONTRACT" ]]; then
                 log_pass "Meta-contract exists for cross-service validation"
             else

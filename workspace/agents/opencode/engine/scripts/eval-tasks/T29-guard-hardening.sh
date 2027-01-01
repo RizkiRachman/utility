@@ -28,7 +28,7 @@ ckne() { [[ "$2" != "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAI
 export CONTRACT_FILE="$D/contract.json"
 export RULES_FILE="$D/rules.json"
 export AUDIT_FILE="$D/audit.jsonl"
-cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
 jq '.session.task_id = "t29-guard" | .governance.memory_bootstrap.at = "2026-12-30T00:00:00Z"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 cp "$RULES_SRC" "$D/rules.json"
 printf 'state log\n' > "$D/state.md"

@@ -12,7 +12,7 @@ pass=0; fail=0
 ok() { pass=$((pass+1)); }
 bad() { fail=$((fail+1)); echo "FAIL $1: $2"; }
 
-SCHEMA="$ENGINE/contract/contract.schema.json"
+SCHEMA="$ENGINE/plugins/opencode-workflow-guard/contract/contract.schema.json"
 OPS="$ENGINE/doc/workflow/05-operations.md"
 [[ -f "$SCHEMA" ]] || { echo "FAIL schema missing: $SCHEMA"; exit 1; }
 [[ -f "$OPS" ]] || { echo "FAIL operations doc missing: $OPS"; exit 1; }

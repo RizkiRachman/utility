@@ -58,7 +58,7 @@ Compare today's score against the last 3 entries in `session/health-record.md`:
 
 ```bash
 # Check template
-scripts/validate-contract.sh --file contract/contract.template.json --score
+scripts/validate-contract.sh --file plugins/opencode-workflow-guard/contract/contract.template.json --score
 exit_code=$?
 # 0=PASS (full points), 1=retry (half), 2=BLOCKED (0pts)
 
@@ -177,7 +177,7 @@ Copy and paste this entire block to your AI agent for a daily health check:
 >
 > 1. **Read context**: Load `doc/health-check.md` for the full protocol. Load `session/health-record.md` for trend history.
 > 2. **Run all 7 lenses** against the live engine (read-only - no --fix flags):
->    - Lens 1: `scripts/validate-contract.sh --file contract/contract.template.json --score`
+>    - Lens 1: `scripts/validate-contract.sh --file plugins/opencode-workflow-guard/contract/contract.template.json --score`
 >    - Lens 2: `scripts/drift-detect.sh --session session --verbose`
 >    - Lens 3: `bash -n` on all `scripts/*.sh`
 >    - Lens 4: Cross-reference agent docs vs scripts

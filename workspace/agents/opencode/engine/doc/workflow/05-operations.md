@@ -43,7 +43,7 @@ Every orchestration session persists its contract state to the `session/` direct
 ### Directory Layout
 
 ```
-contract/                    ← Contract templates (immutable)
+plugins/opencode-workflow-guard/contract/  ← Contract templates (immutable, plugin-owned)
   contract.template.json
   contract.schema.json
   state.template.md
@@ -328,7 +328,7 @@ See `skills/lean-ctx/` for the full annotation guide.
 
 ## E6. JSON Schema Reference
 
-Full schema: `contract/contract.schema.json`. Validate against any envelope:
+Full schema: `plugins/opencode-workflow-guard/contract/contract.schema.json`. Validate against any envelope:
 
 ```bash
 bash scripts/validate-contract.sh --file session/contract.json --score
@@ -425,7 +425,7 @@ For an envelope that no longer parses or fails schema validation. Restores
 the newest snapshot that parses, carries a known state, and validates against
 the schema with the effective service score threshold (candidates:
 `contract.json.prev`, `contract.mirror.json`, archive snapshots), otherwise
-restarts from `contract/contract.template.json` at INIT while preserving
+restarts from `plugins/opencode-workflow-guard/contract/contract.template.json` at INIT while preserving
 `session.task_id`, `session_bootstrap.ses_id`, and `service_type`. A
 parseable BLOCKED envelope is never rewound (exit 3).
 

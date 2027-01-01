@@ -10,7 +10,7 @@ trap 'rm -rf "$D"' EXIT
 pass=0; fail=0
 ck() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
 
-cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
 jq '.state = "PLAN" | .session_bootstrap.ses_id = "ses_t53"' "$D/contract.json" > "$D/contract.new"
 mv "$D/contract.new" "$D/contract.json"
 mkdir -p "$D"

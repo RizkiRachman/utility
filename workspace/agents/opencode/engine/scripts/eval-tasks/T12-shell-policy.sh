@@ -7,7 +7,7 @@ C="$ENGINE/scripts/workflow-controller.sh"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
-cp "$ENGINE/contract/contract.template.json" "$D/contract.json"
+cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
 cp "$ENGINE/rules/rules.json" "$D/rules.json"
 jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   '.session_bootstrap = {at: $at, ses_id: "ses_t12"}

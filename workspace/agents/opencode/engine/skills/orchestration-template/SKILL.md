@@ -48,7 +48,7 @@ lean-ctx ctx_knowledge recall --query "orchestration-contract:<task_id>"
 
 If YES:
 
-  1. Read `/opt/engine/contract/contract.template.json` (seed) and the live envelope at `session/contract.json`
+  1. Read `/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json` (seed) and the live envelope at `session/contract.json`
 
   2. Populate: session.task_id, session.session_id, session.created_at
 
@@ -141,7 +141,7 @@ BLOCKED (any phase) → user intervention → retry with guidance → back to fa
 
   # Save Session Protocol (all 6 steps):
   lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> value "<updated JSON>"
-  # Update contract/state.template.md
+  # Update plugins/opencode-workflow-guard/contract/state.template.md
   bash scripts/snapshot-contract.sh --snapshot-only   # archive snapshot
   lean-ctx ctx_session save                            # save conversation
 ```

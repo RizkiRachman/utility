@@ -132,9 +132,9 @@ fi
 
 # ── R2: schema carries exit_requires ─────────────────────────────────────────
 ok "schema declares exit_requires" \
-  "$(jq -r '.properties.governance.properties.exit_requires.type // "missing"' "$ENGINE/contract/contract.schema.json")" "object"
+  "$(jq -r '.properties.governance.properties.exit_requires.type // "missing"' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.schema.json")" "object"
 ok "template carries exit_requires" \
-  "$(jq -r '.governance.exit_requires.REVIEW | join(",")' "$ENGINE/contract/contract.template.json")" "ledger:PASS,judge_backed"
+  "$(jq -r '.governance.exit_requires.REVIEW | join(",")' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json")" "ledger:PASS,judge_backed"
 
 echo "test-refactor: $pass passed, $fail failed, $skip skipped"
 [[ "$fail" -eq 0 ]]

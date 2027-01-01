@@ -108,7 +108,7 @@ The engine ships inside the container image (`COPY engine/ /opt/engine/`) and is
    ├── skills/    → /opt/engine/skills/        47 skill directories
    ├── commands/  → /opt/engine/commands/      slash commands
    ├── rules/     → /opt/engine/rules/         rules.json (state machine)
-   ├── contract/  → /opt/engine/contract/      contract.template.json, contract.schema.json, state.template.md
+   ├── contract/  → /opt/engine/plugins/opencode-workflow-guard/contract/      contract.template.json, contract.schema.json, state.template.md
    ├── usage/     → /opt/engine/usage/         4 tool usage guides
    └── doc/       → /opt/engine/doc/           workflow guides, reports
 ```
@@ -127,7 +127,7 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 ├── /opt/engine/rules/             ← rules.json (state machine, scoring, cross-model review)
 ├── /opt/engine/skills/            ← 47 skill directories
 ├── /opt/engine/commands/          ← slash commands
-├── /opt/engine/contract/          ← contract.template.json, contract.schema.json, state.template.md
+├── /opt/engine/plugins/opencode-workflow-guard/contract/          ← contract.template.json, contract.schema.json, state.template.md
 ├── /opt/engine/usage/             ← 4 tool usage guides
 └── /opt/engine/scripts/           ← Automation & validation scripts
 ```
@@ -373,7 +373,7 @@ Every agent instruction file carries a short pointer to `engine/shared/protocol.
 Every agent runs this step at session start, before Context Load, planning, or edits. Recall is an MCP tool call, **never** a shell command (`lean-ctx knowledge` shell calls are policy-blocked for agents).
 
 1. **Load the orchestration envelope**: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"`.
-   - Empty → create fresh from `/opt/engine/contract/contract.template.json`, set `state=INIT`.
+   - Empty → create fresh from `/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json`, set `state=INIT`.
    - Found → resume from `state`, `retry.issues[]`, `decisions`, `governance`.
 2. **Recall prior lessons**: `ctx_knowledge recall --query "lessons" --mode semantic`.
    - On hits, copy the relevant ones into `governance.current_guidance`; dedupe against `lessons_learned[]`.
@@ -562,7 +562,7 @@ Controller operations (each appends a fail-closed audit event):
 - `pre_delegation` / `post_delegation` - `task`/`subagent` hooks route here with a required agent identity; state-guard checks the agent is permitted.
 - `pre_transition` / `post_transition` - legal edge, explicit agent identity, and evidence whose kind is permitted for the edge (`rules.json -> enforcement.phase_evidence`): scored edges require `ledger:PASS` matching the latest score row for the current task and source phase, meeting the transition's `require_score`; exits from BLOCKED require `manual:` with `governance.user_override=true`. `FROM` is resolved before evidence so manual BLOCKED exits work.
 - `pre_completion` - requires the scores ledger, memory-bootstrap receipt, judge-backed REVIEW evidence, judge coverage, and a verified learning record. For PLAN/EXECUTE/REVIEW, the latest current-task ledger row must be PASS and meet that phase's `require_score`; REVIEW must also be judge-backed. Malformed ledger rows are skipped, never trusted.
-- Controller entry validates the contract schema against `/opt/engine/contract/contract.schema.json`: parseable JSON, top-level plus nested required keys, the declared top-level type of each required property, and the enum and pattern constraints the schema declares (absent values are skipped); a missing or unparseable schema fails closed. Formats and numeric ranges are unchecked (see `/opt/engine/doc/efficiency-limits.md`). A structurally incomplete contract with a valid `state` is treated as UNKNOWN and denies all operations.
+- Controller entry validates the contract schema against `/opt/engine/plugins/opencode-workflow-guard/contract/contract.schema.json`: parseable JSON, top-level plus nested required keys, the declared top-level type of each required property, and the enum and pattern constraints the schema declares (absent values are skipped); a missing or unparseable schema fails closed. Formats and numeric ranges are unchecked (see `/opt/engine/doc/efficiency-limits.md`). A structurally incomplete contract with a valid `state` is treated as UNKNOWN and denies all operations.
 
 A live session (`state.md` present) with no contract fails closed. `pre_shell` / `post_shell` audit every shell command and deny write operators (`>`, `>>`, `mv`, `cp`, `tee`, `sed -i`, `jq`, `rm`, `chmod`, `chown`) against `rules.json -> enforcement.shell_policy.protected_patterns` (`contract.json`, `.env`, `opencode.json`, `.session/`, workflow/tool audit logs, `scores.jsonl`, `loop-state.json` plus configured additions). Never modify workflow evidence or `contract.state` outside the sanctioned scripts.
 

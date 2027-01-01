@@ -8,7 +8,7 @@ Status: landed in shadow mode. Everything here is additive: existing gates and t
 
 | Mechanism | Where | Behavior |
 |---|---|---|
-| Revision + CAS | `contract/contract.template.json`, `scripts/transition.sh` | The template carries `"revision": 1`. Every transition reads the stored revision under the existing lock and writes `revision + 1` in the same jq update. `--expect-revision N` exits non-zero with `STALE_REVISION` when the stored revision differs, before any write. |
+| Revision + CAS | `plugins/opencode-workflow-guard/contract/contract.template.json`, `scripts/transition.sh` | The template carries `"revision": 1`. Every transition reads the stored revision under the existing lock and writes `revision + 1` in the same jq update. `--expect-revision N` exits non-zero with `STALE_REVISION` when the stored revision differs, before any write. |
 | Journal | `session/journal.jsonl` | One `intent` line before the contract write, one `commit` line after, both carrying `from`, `to`, `revision`, and the idempotency key when one was supplied. Best effort: a missing journal directory never fails a transition. |
 | Idempotency | `scripts/transition.sh --idempotency-key KEY` | Before applying, the journal is checked for a committed line with the same key. Found: prints `ALREADY_APPLIED`, exits 0, writes nothing. No retries are added anywhere. |
 | Recovery report | `scripts/transition.sh --recover` | Read-only: prints the last journal line and whether the contract revision matches it. |

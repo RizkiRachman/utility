@@ -93,7 +93,7 @@ expect case-3 "score 60 blocked while retries remain" "requires score < 50"
 
 # Regression (P2a): upstream deadlock fix keeps the clean template at score 100
 # with zero parallel-configuration failures.
-TEMPLATE="${SCRIPT_DIR}/../../contract/contract.template.json"
+TEMPLATE="${SCRIPT_DIR}/../../plugins/opencode-workflow-guard/contract/contract.template.json"
 template_out="$(bash "$VALIDATE" --file "$TEMPLATE" --score 2>&1)"
 template_score="$(printf "%s\n" "$template_out" | tail -1 | tr -d "[:space:]")"
 if [[ "$template_score" == "100" ]] && ! printf "%s\n" "$template_out" | grep -q "\[FAIL\]"; then

@@ -25,7 +25,7 @@ permission:
 ## ⛔ PRE-FLIGHT GATE  -  DO NOT SKIP
 1. **Load contract**: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"` (see shared protocol section 1).
    → Extract: `decisions.*`, `governance.*`, `retry.issues[]`, `scope.included[]`
-   → If empty → create from `contract/contract.template.json`
+   → If empty → create from `plugins/opencode-workflow-guard/contract/contract.template.json`
    Gate: `/opt/engine/scripts/state-guard.sh --agent devops-engineer --contract session/contract.json` || STOP
 2. **Validate state**: Must be one of: EXECUTE, REVIEW
    → Expected states: `["EXECUTE", "REVIEW"]` (per rules.json agent_states)
