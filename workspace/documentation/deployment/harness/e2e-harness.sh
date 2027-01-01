@@ -97,9 +97,12 @@ ok "scaffold present" "$([ -s "$SCaffold" ] && echo y || echo n)" y
 ok "scaffold syntax" "$(bash -n "$SCaffold" 2>/dev/null && echo y || echo n)" y
 
 # Isolated scaffold run: clone static assets into a fixture engine root.
-mkdir -p "$WORK/eng/rules" "$WORK/eng/plugins/opencode-workflow-guard/contract" "$WORK/eng/scripts"
+mkdir -p "$WORK/eng/rules" "$WORK/eng/plugins/opencode-workflow-guard/contract" "$WORK/eng/plugins/opencode-workflow-guard/src/api" "$WORK/eng/scripts/lib"
 cp "$ROOT"/rules/*.json "$WORK/eng/rules/"
 cp "$ROOT"/plugins/opencode-workflow-guard/contract/* "$WORK/eng/plugins/opencode-workflow-guard/contract/" 2>/dev/null || true
+cp "$ROOT"/plugins/opencode-workflow-guard/api.sh "$WORK/eng/plugins/opencode-workflow-guard/"
+cp "$ROOT"/plugins/opencode-workflow-guard/src/api/PluginApi.sh "$WORK/eng/plugins/opencode-workflow-guard/src/api/"
+cp "$ROOT"/scripts/lib/plugin-assets.sh "$WORK/eng/scripts/lib/"
 cp "$SCaffold" "$WORK/eng/scripts/"
 r1="$(ENGINE_ROOT="$WORK/eng" OPENCODE_WORKFLOW_ROOT="$WORK/eng/.opencode/workflow" bash "$WORK/eng/scripts/workflow-layout-init.sh" 2>&1)"
 ok "scaffold first run 4 rules" "$(printf '%s' "$r1" | grep -c '^ok .*rules/' )" 4

@@ -3,7 +3,7 @@
 #
 # Single source of truth for the matching semantics shared by the controller
 # (scripts/workflow-controller.sh) and the plugin (guard.js mirrors these
-# functions in TypeScript-free JavaScript; T29-guard-hardening.sh pins parity).
+# functions in TypeScript-free JavaScript; guard/hardening-corpus.sh pins parity).
 #
 # PURE FUNCTIONS ONLY: no writes, no network, no side effects, no globals
 # mutated. Every function takes its inputs as arguments and prints results or

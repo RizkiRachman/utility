@@ -9,7 +9,7 @@ source "$SCRIPT_DIR/lib/paths.sh"
 source "$SCRIPT_DIR/lib/contract-lock.sh"
 # Session-envelope resolution chain (G0). Mirrors resolveSessionLayout in
 # plugins/opencode-workflow-guard/guard.js - keep both sides identical
-# (T34-controller-session-dir.sh pins the chain end to end):
+# (session/controller-session-dir.sh pins the chain end to end):
 #   0. explicit CONTRACT_FILE wins (eval harnesses, sanctioned overrides)
 #   1. WORKFLOW_SESSION_DIR -> <dir>/contract.json (explicit session dir
 #      wins over the derived per-session path)
