@@ -134,6 +134,8 @@ Project-root `session/contract.json` (gitignored), seeded by `scripts/snapshot-c
 
 ## Runtime Access
 
-At runtime the contract definitions are exposed through the config symlink
-`~/.config/opencode/contract` → `/opt/engine/plugins/opencode-workflow-guard/contract/`, so agents read them as
-`/opt/engine/plugins/opencode-workflow-guard/contract/contract.schema.json`.
+The definitions live inside the workflow-guard plugin at
+`engine/plugins/opencode-workflow-guard/contract/` and are deployed to
+`/opt/engine/plugins/opencode-workflow-guard/contract/`. Engine scripts resolve
+them through the plugin facade (`plugins/opencode-workflow-guard/api.sh`), not
+through a config symlink.

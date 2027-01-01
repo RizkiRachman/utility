@@ -59,7 +59,7 @@ Checks performed:
      rules/, usage/, .opencode/ all have expected contents.
   2. Symlinks in .opencode/ resolve correctly
      Verifies .opencode/agents -> agents/, .opencode/skills -> skills/,
-     .opencode/rules -> rules/, .opencode/orchestration -> contract/,
+     .opencode/rules -> rules/,
      .opencode/usage -> usage/
   3. Contract file integrity
  Verifies plugins/opencode-workflow-guard/contract/contract.schema.json is valid JSON schema and all
@@ -309,7 +309,6 @@ check_opencode_symlinks() {
         ["agents"]="agents"
         ["skills"]="skills"
         ["rules"]="rules"
-        ["orchestration"]="contract"
         ["usage"]="usage"
     )
 
@@ -349,7 +348,7 @@ check_opencode_symlinks() {
     done
 
     if [[ "$violations" -eq 0 ]]; then
-        echo "  Result: All 5 .opencode/ symlinks resolve correctly"
+        echo "  Result: All 4 .opencode/ symlinks resolve correctly"
     fi
 }
 

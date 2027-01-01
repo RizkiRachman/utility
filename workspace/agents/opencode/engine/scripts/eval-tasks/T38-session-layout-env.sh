@@ -56,5 +56,17 @@ ok "guard checks shell cwd" "$(has "$GUARD" 'cwdRef')" "yes"
 ok "guard resolves OPENCODE_SESSION_DIR" "$(has "$GUARD" 'process.env.OPENCODE_SESSION_DIR || join(projectRoot')" "yes"
 ok "guard denies shell envelope writes" "$(has "$GUARD" 'shellEnvelopeWrite')" "yes"
 
+# Default sandbox root when the user defined no env var and mounted no volume:
+# the OpenCode data directory, never an unwritable /home/node/workspace.
+SBX="$ENGINE/scripts/sandbox-guard.sh"
+ok "sandbox guard defaults to opencode data dir" "$(has "$SBX" 'opencode/workspace')" "yes"
+ok "sandbox guard uses XDG data home" "$(has "$SBX" 'XDG_DATA_HOME')" "yes"
+ok "isolation guard defaults to opencode data dir" "$(has "$ISO" 'opencode/workspace')" "yes"
+ok "guard.js defaults to opencode data dir" "$(has "$GUARD" '"opencode", "workspace"')" "yes"
+if [ -f "$EP" ]; then
+  ok "entrypoint falls back to data dir" "$(has "$EP" 'opencode/workspace')" "yes"
+  ok "entrypoint keeps mounted workspace when present" "$(has "$EP" '/proc/mounts')" "yes"
+fi
+
 echo "T38 session layout env: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

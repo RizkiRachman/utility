@@ -56,7 +56,6 @@ mkdir -p .opencode
 ln -sfn ../agents   .opencode/agents
 ln -sfn ../skills   .opencode/skills
 ln -sfn ../rules    .opencode/rules
-ln -sfn ../plugins/opencode-workflow-guard/contract .opencode/orchestration
 ln -sfn ../usage    .opencode/usage
 ln -sfn ../agent.md .opencode/AGENTS.md
 
@@ -69,7 +68,6 @@ declare -A SYMLINKS=(
   [".opencode/agents"]="../agents"
   [".opencode/skills"]="../skills"
   [".opencode/rules"]="../rules"
-  [".opencode/orchestration"]="../plugins/opencode-workflow-guard/contract"
   [".opencode/usage"]="../usage"
   [".opencode/AGENTS.md"]="../agent.md"
 )
@@ -93,7 +91,6 @@ if [ "$VALIDATION_FAILED" -eq 1 ]; then
   echo "  .opencode/agents        -> ../agents"
   echo "  .opencode/skills        -> ../skills"
   echo "  .opencode/rules         -> ../rules"
-  echo "  .opencode/orchestration -> ../plugins/opencode-workflow-guard/contract"
   echo "  .opencode/usage         -> ../usage"
   echo "  .opencode/AGENTS.md     -> ../agent.md"
   exit 1

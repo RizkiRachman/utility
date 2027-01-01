@@ -252,8 +252,12 @@ if [[ -z "$SANDBOX_ROOT" ]]; then
     PROJECT_ROOT="$(resolve_project_root "$SCRIPT_DIR/..")"
     if [[ -d "$PROJECT_ROOT/workspace/sandbox" ]]; then
         SANDBOX_ROOT="$PROJECT_ROOT/workspace/sandbox"
-    else
+    elif [[ -d "$PROJECT_ROOT/sandbox" ]]; then
         SANDBOX_ROOT="$PROJECT_ROOT/sandbox"
+    else
+        # Default when the user defined no env var and mounted no volume:
+        # the OpenCode data directory.
+        SANDBOX_ROOT="${XDG_DATA_HOME:-${HOME:-/home/node}/.local/share}/opencode/workspace"
     fi
 fi
 [[ -f "$SANDBOX_GUARD" ]] || die 1 "session-isolation-guard: sandbox guard missing: $SANDBOX_GUARD"

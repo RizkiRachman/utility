@@ -58,6 +58,11 @@ sandbox_root() {
       root="$repo/sandbox"
     fi
   fi
+  # Default when the user defined no env var and mounted no volume: the
+  # OpenCode data directory, which always exists and is writable.
+  if [ -z "$root" ]; then
+    root="${XDG_DATA_HOME:-${HOME:-/home/node}/.local/share}/opencode/workspace"
+  fi
   [ -n "$root" ] || return 1
   mkdir -p "$root" 2>/dev/null || return 1
   canonical_dir "$root"

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, appendFileSync, realpathSync, statSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { homedir } from "node:os";
 
 // The plugin resolves its own assets first, so it works standalone as well as
 // nested under engine/plugins/. Engine-relative paths are only a fallback.
@@ -597,8 +598,10 @@ function sandboxLayout(base) {
   const configuredRoot = process.env.OPENCODE_WORKSPACE
     || process.env.OPENCODE_SANDBOX_ROOT
     || process.env.WORKFLOW_SANDBOX_ROOT
-    || (process.env.WORKFLOW_SESSION_ROOT ? dirname(process.env.WORKFLOW_SESSION_ROOT) : "");
-  if (!configuredRoot) return null;
+    || (process.env.WORKFLOW_SESSION_ROOT ? dirname(process.env.WORKFLOW_SESSION_ROOT) : "")
+    // Default when no env var is set and no volume is mounted: the OpenCode
+    // data directory, which always exists and is writable.
+    || join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "opencode", "workspace");
   const root = resolve(configuredRoot);
   const parentId = process.env.OPENCODE_PARENT_SESSION_ID || "";
   const own = parentId && sesIdOk(parentId)
