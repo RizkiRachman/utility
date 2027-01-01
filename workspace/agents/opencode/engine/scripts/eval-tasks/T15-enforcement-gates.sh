@@ -53,6 +53,7 @@ else pass=$((pass+1)); fi
 printf '%s\n' '{"phase":"PLAN","task_id":"task-current","combined":90,"verdict":"PASS"}' >> "$D/scores.jsonl"
 allow pre_transition --to EXECUTE --agent orchestrator --evidence ledger:PASS && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL configured threshold rejected qualifying score"; }
 jq '(.state_machine.transitions[] | select(.from=="PLAN" and .to=="EXECUTE") | .require_score)=70' "$D/rules.json" > "$D/r.new" && mv "$D/r.new" "$D/rules.json"
+jq '(.state_machine.transitions[] | select(.from=="PLAN_SCORED" and .to=="EXECUTE") | .require_score)=70' "$D/rules.json" > "$D/r.new" && mv "$D/r.new" "$D/rules.json"
 printf '%s\n' '{"phase":"PLAN","task_id":"task-current","combined":85,"verdict":"PASS"}' >> "$D/scores.jsonl"
 trans EXECUTE "ledger:PASS" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL scored edge rejected ledger"; }
 
@@ -75,7 +76,7 @@ jq '.retry.attempt=1' "$D/exhausted.json" > "$D/retries-left.json"
 if bash "$ENGINE/scripts/state-guard.sh" --agent orchestrator --contract "$D/retries-left.json" --to BLOCKED >/dev/null 2>&1; then fail=$((fail+1)); echo "FAIL retry-left escalation accepted"; else pass=$((pass+1)); fi
 
 # 3c. A schema-invalid current contract cannot transition, even with valid evidence.
-jq '.state="PLAN" | .score.combined=0' "$D/contract.json" > "$D/invalid-phase.json"
+jq '.state="PLAN" | .score.combined=150' "$D/contract.json" > "$D/invalid-phase.json"
 if CONTRACT_FILE="$D/invalid-phase.json" bash "$T" --to EXECUTE --agent orchestrator --evidence "file:$D/state.md" >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL schema-invalid contract transitioned"
 else pass=$((pass+1)); fi
