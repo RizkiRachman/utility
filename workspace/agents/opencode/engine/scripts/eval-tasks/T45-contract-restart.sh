@@ -92,11 +92,11 @@ ok "F untouched" "$(sha256sum "$CF" | cut -d' ' -f1)" "$SHA_F"
 ok "F no counter" "$(test -f "$F/restart-counter.json" && echo yes || echo no)" "no"
 
 if python3 -c 'import jsonschema' >/dev/null 2>&1; then
-  # --- G: parseable but score/schema-invalid live envelope -> restore ---
+  # --- G: parseable but schema-invalid live envelope -> restore ---
   G="$D/g"; mkdir -p "$G"
   CG="$G/contract.json"
   jq '.state="PLAN" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g"' "$ENGINE/contract/contract.template.json" > "$CG.prev"
-  jq '.state="PLAN" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g" | .score.combined=0' \
+  jq '.state="PLAN" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g" | .score.combined=150' \
     "$ENGINE/contract/contract.template.json" > "$CG"
   ok "G fixture parses" "$(jq -e . "$CG" >/dev/null 2>&1 && echo yes || echo no)" "yes"
   denial=$(CONTRACT_FILE="$CG" bash "$ENGINE/scripts/workflow-controller.sh" pre_tool_action --tool ctx_read 2>&1)

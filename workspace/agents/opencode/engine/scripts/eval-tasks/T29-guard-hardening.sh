@@ -40,7 +40,9 @@ set_state() {
   # by session-isolation-guard.sh (the controller denies without it).
   jq --arg s "$1" --arg d "$D" \
      '.state = $s
-      | if ($s == "PLAN" or $s == "EXECUTE" or $s == "REVIEW") then .score.combined = 90 | .score.verdict = "PASS" else . end
+      | if ($s == "PLAN" or $s == "EXECUTE" or $s == "REVIEW") then .score.combined = 90 | .score.verdict = "PASS"
+        elif $s == "BLOCKED" then .retry.attempt = 3
+        else . end
        | .governance.memory_bootstrap.at = "2026-12-30T00:00:00Z"
       | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "t29-ses", parent_id: null, dir: $d, files_copied: [], engine_version: "0"}' \
     "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
