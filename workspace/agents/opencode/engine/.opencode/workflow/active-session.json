@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "session_id": "ses_t40",
+  "contract_path": "/home/node/workspace/utility/workspace/agents/opencode/engine/.opencode/workflow/sessions/ses_t40/contract.json",
+  "sandbox_dir": "/home/node/workspace/ses_t40",
+  "rules_sha256": "b7fb948c5b0208726f8a5b7252d73c1b77cdbaff6168659af26c177c0faa430e",
+  "pid": 489640,
+  "tty": null,
+  "engine_root": "/home/node/workspace/utility/workspace/agents/opencode/engine",
+  "workflow_root": "/home/node/workspace/utility/workspace/agents/opencode/engine/.opencode/workflow",
+  "engine_version": "0.8.0",
+  "updated_at": "2027-01-01T14:28:06Z",
+  "role": "compat-hint",
+  "source_of_truth": "/home/node/workspace/utility/workspace/agents/opencode/engine/.opencode/workflow/sessions/parents/parent_ses_t40.json"
+}

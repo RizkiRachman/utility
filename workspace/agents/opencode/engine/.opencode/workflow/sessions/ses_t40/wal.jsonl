@@ -1,0 +1,1 @@
+{"seq":1,"ts":"2027-01-01T14:28:05Z","phase":"commit","op":"session.init","session_id":"ses_t40","revision":1,"agent":"session-init.sh","evidence":null,"payload_sha256":"3b32f76acda4cff71dcc7026fad2415e2e5c246a673652547f38472d8d56a66a","payload":{"task_id":"ses_t40","state":"INIT","session":{"session_id":"ses_t40","created_at":"2027-01-01T14:28:05Z","parent_id":null}}}

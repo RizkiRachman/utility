@@ -56,6 +56,11 @@ function pluginAsset(rel, engineRel) {
   const local = join(PLUGIN_DIR, rel);
   return existsSync(local) ? local : join(ENGINE_ROOT, engineRel);
 }
+/** Resolve an engine-owned asset first, then the plugin copy (standalone mode). */
+function engineAsset(engineRel, rel) {
+  const fromEngine = join(ENGINE_ROOT, engineRel);
+  return existsSync(fromEngine) ? fromEngine : join(PLUGIN_DIR, rel);
+}
 const ENSURED = new Set();
 const fileHash = (p) => {
   try { return createHash("sha256").update(readFileSync(p)).digest("hex"); }
@@ -945,7 +950,7 @@ function auditDeniedSessionAccess(layout, tool, args) {
 export function refreshEngineArtifacts(layout) {
   const dir = dirname(layout.contract);
   const pairs = [
-    [pluginAsset("rules.json", join("rules", "rules.json")), join(dir, "rules.json")],
+    [engineAsset(join("rules", "rules.json"), "rules.json"), join(dir, "rules.json")],
     [pluginAsset(join("contract", "contract.schema.json"), join("contract", "contract.schema.json")), join(dir, "contract.schema.json")],
   ];
   const refreshed = [];
