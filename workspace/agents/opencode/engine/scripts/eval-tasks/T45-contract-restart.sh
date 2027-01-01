@@ -22,14 +22,14 @@ ok "restart script executable" "$(test -x "$RS" && echo yes || echo no)" "yes"
 # --- A: unparseable envelope + valid snapshot -> restored ---
 A="$D/a"; mkdir -p "$A"
 CA="$A/contract.json"
-jq '.state="EXECUTE_SCORED" | .revision=5 | .session.task_id="t45a" | .session_bootstrap.ses_id="t45a" | .score.combined=80 | .score.verdict="PASS"' \
+jq '.state="EXECUTE" | .revision=5 | .session.task_id="t45a" | .session_bootstrap.ses_id="t45a" | .score.combined=80 | .score.verdict="PASS"' \
   "$ENGINE/contract/contract.template.json" > "$CA"
 cp "$CA" "$CA.prev"
 printf '{"torn' > "$CA"
 out=$(CONTRACT_FILE="$CA" bash "$RS" --reason torn --agent orchestrator); rc=$?
 ok "A restart rc" "$rc" "0"
 ok "A parses" "$(jq -e . "$CA" >/dev/null 2>&1 && echo yes || echo no)" "yes"
-ok "A state restored" "$(jq -r '.state' "$CA")" "EXECUTE_SCORED"
+ok "A state restored" "$(jq -r '.state' "$CA")" "EXECUTE"
 ok "A task id" "$(jq -r '.session.task_id' "$CA")" "t45a"
 ok "A counter" "$(jq -r '.count' "$A/restart-counter.json")" "1"
 ok "A action" "$(printf '%s' "$out" | jq -r '.action' 2>/dev/null)" "restored"
@@ -62,7 +62,7 @@ Dx="$D/d"; mkdir -p "$Dx"
 CD="$Dx/contract.json"
 jq '.state="BLOCKED" | .session.task_id="t45d" | .session_bootstrap.ses_id="t45d"' \
   "$ENGINE/contract/contract.template.json" > "$CD"
-printf '{"state":"EXECUTE_SCORED","revision":1,"session":{"task_id":"old"},"session_bootstrap":{"ses_id":"t45d","parent_id":null}}' > "$CD.prev"
+printf '{"state":"EXECUTE","revision":1,"session":{"task_id":"old"},"session_bootstrap":{"ses_id":"t45d","parent_id":null}}' > "$CD.prev"
 SHA_D=$(sha256sum "$CD" | cut -d' ' -f1)
 CONTRACT_FILE="$CD" bash "$RS" --reason blocked > "$Dx/out" 2>&1; rc=$?
 ok "D blocked refuse rc" "$rc" "3"
@@ -96,7 +96,7 @@ if python3 -c 'import jsonschema' >/dev/null 2>&1; then
   G="$D/g"; mkdir -p "$G"
   CG="$G/contract.json"
   jq '.state="PLAN" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g"' "$ENGINE/contract/contract.template.json" > "$CG.prev"
-  jq '.state="PLAN_SCORED" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g" | .score.combined=0' \
+  jq '.state="PLAN" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g" | .score.combined=0' \
     "$ENGINE/contract/contract.template.json" > "$CG"
   ok "G fixture parses" "$(jq -e . "$CG" >/dev/null 2>&1 && echo yes || echo no)" "yes"
   denial=$(CONTRACT_FILE="$CG" bash "$ENGINE/scripts/workflow-controller.sh" pre_tool_action --tool ctx_read 2>&1)

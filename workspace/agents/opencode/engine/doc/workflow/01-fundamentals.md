@@ -9,7 +9,7 @@ This part covers the core orchestration mechanics: state machine transitions, co
 ## A1. State Machine Diagram + Transitions
 
 ```
-INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE
+INIT → PLAN → EXECUTE → REVIEW → COMPLETE
    ↘ (any phase) ↘                                        ↙ (any phase) ↙
                      BLOCKED - score < 50 or retry ≥ 3, escalated to user
 ```
@@ -19,11 +19,8 @@ INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVI
 | Transition | Gate | Description |
 |---|---|---|
 | INIT → PLAN | Task starts | Envelope created with state=INIT, delegate to system-analyst |
-| PLAN → PLAN_SCORED | Scoring pipeline | Score ≥ 70 → PASS, 50-69 → RETRY, <50 → BLOCKED |
-| EXECUTE → EXECUTE_SCORED | Scoring pipeline | Same scoring thresholds |
-| EXECUTE_SCORED → REVIEW | Score ≥ 70 | Delegate to quality-analyst |
-| REVIEW → REVIEW_SCORED | Scoring pipeline | Verdict: PASS/BLOCK/FLAG |
-| REVIEW_SCORED → COMPLETE | Score ≥ 70 | All gates passed, ship ready |
+| EXECUTE → REVIEW | Score ≥ 70 | Delegate to quality-analyst |
+| REVIEW → COMPLETE | Score ≥ 70 | All gates passed, ship ready |
 | Any → BLOCKED | Score < 50 or attempt ≥ 3 | Escalated to user |
 
 Source of truth: `rules/rules.json` §state_machine.transitions.
@@ -35,7 +32,7 @@ The envelope is stored in lean-ctx knowledge under task-namespaced keys `orchest
 
 ```json
 {
-  "state": "PLAN_SCORED",
+  "state": "PLAN",
   "session": {
     "task_id": "task-slug",
     "session_id": "",
@@ -96,11 +93,8 @@ The contract is the single source of truth. Every delegation starts by reading t
 | Phase | Reads from Contract | Activity | Writes to Contract | Delegated To |
 |---|---|---|---|---|
 | INIT→PLAN | requirements.*, governance.*, retry.issues[] | Refine requirements + system design & plan | state: PLAN, session.*, scope.* | product-manager → system-analyst |
-| PLAN→PLAN_SCORED | outputs.plan, scope.* | Score plan (+ SDD spec) | state: PLAN_SCORED, score.*, decisions.* | orchestrator (+ software-architect) |
-| EXECUTE→EXECUTE_SCORED | outputs.code_changes[], outputs.test_results | Score implementation | state: EXECUTE_SCORED, score.* | orchestrator |
-| EXECUTE_SCORED→REVIEW | score.*, outputs.* | Code quality + security review | state: REVIEW | quality-analyst + security-engineer |
-| REVIEW→REVIEW_SCORED | outputs.agent_reports[] | Score review findings | state: REVIEW_SCORED, score.*, outputs.score_summary | orchestrator |
-| REVIEW_SCORED→COMPLETE | score.*, outputs.* | Ship, learn, persist (scrum-master DoD gate) | state: COMPLETE, lessons_learned[], metrics.* | learner |
+| EXECUTE→REVIEW | score.*, outputs.* | Code quality + security review | state: REVIEW | quality-analyst + security-engineer |
+| REVIEW→COMPLETE | score.*, outputs.* | Ship, learn, persist (scrum-master DoD gate) | state: COMPLETE, lessons_learned[], metrics.* | learner |
 | At BLOCKED | retry.issues[], retry.cur_phase | Escalate, arbitrate, persist | state: BLOCKED, retry.escalation_trace[], retry.attempt+1 | scrum-master |
 
 ---

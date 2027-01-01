@@ -247,7 +247,7 @@ print('$field' in data)
 }
 
 # --- Step 3: Validate state enum ------------------------------------------
-VALID_STATES=("INIT" "PLAN" "PLAN_SCORED" "EXECUTE" "EXECUTE_SCORED" "REVIEW" "REVIEW_SCORED" "COMPLETE" "BLOCKED")
+VALID_STATES=("INIT" "PLAN" "EXECUTE" "REVIEW" "COMPLETE" "BLOCKED")
 
 check_state_enum() {
     local file="$1"
@@ -407,7 +407,7 @@ scope = data.get('scope', {})
 decisions = data.get('decisions', {})
 validation = data.get('validation', {})
 
-state_rank = ['INIT', 'PLAN', 'PLAN_SCORED', 'EXECUTE', 'EXECUTE_SCORED', 'REVIEW', 'REVIEW_SCORED', 'COMPLETE', 'BLOCKED']
+state_rank = ['INIT', 'PLAN', 'EXECUTE', 'REVIEW', 'COMPLETE', 'BLOCKED']
 try:
     si = state_rank.index(state)
 except ValueError:
@@ -415,28 +415,32 @@ except ValueError:
 
 combined = score.get('combined', 0)
 verdict = score.get('verdict', 'INIT')
-# 1. If state beyond INIT, score should not be all zeros/INIT; *_SCORED
-#    states require a passing score at the effective service threshold.
+# 1. If state beyond INIT, score should not be all zeros/INIT. A scored
+#    phase that has been entered (EXECUTE after the PLAN gate, REVIEW after
+#    the EXECUTE gate) carries a verdict; RETRY stays in the phase, so the
+#    retry band is legal there. COMPLETE only follows a passing REVIEW.
 if si >= 1 and combined == 0 and verdict == 'INIT':
     fails.append('State %s but score still 0/INIT' % state)
 threshold = int(os.environ.get('CONTRACT_THRESHOLD', '70'))
-if state in ('PLAN_SCORED', 'EXECUTE_SCORED', 'REVIEW_SCORED') and (combined < threshold or verdict != 'PASS'):
+if state in ('EXECUTE', 'REVIEW') and (combined < 50 or verdict not in ('PASS', 'RETRY')):
+    fails.append('State %s requires a scored phase (combined>=50, verdict PASS or RETRY): combined=%s, verdict=%s' % (state, combined, verdict))
+if state == 'COMPLETE' and (combined < threshold or verdict != 'PASS'):
     fails.append('State %s requires a passing score: combined=%s, verdict=%s, threshold=%d' % (state, combined, verdict, threshold))
 
-# 2. If PLAN_SCORED+, outputs.plan should not be null
+# 2. If EXECUTE+, outputs.plan should not be null
 if si >= 2:
     plan = outputs.get('plan')
     if plan is None or plan == '':
         fails.append('State %s but outputs.plan null/empty' % state)
 
-# 3. If REVIEW_SCORED+, outputs.architecture should not be null
-if si >= 6:
+# 3. If COMPLETE, outputs.architecture should not be null
+if si >= 4:
     arch = outputs.get('architecture')
     if arch is None:
         fails.append('State %s but outputs.architecture null' % state)
 
-# 4. If EXECUTE_SCORED+, outputs.code_changes should not be empty
-if si >= 4:
+# 4. If REVIEW+, outputs.code_changes should not be empty
+if si >= 3:
     changes = outputs.get('code_changes', [])
     if len(changes) == 0:
         fails.append('State %s but outputs.code_changes empty' % state)
@@ -463,14 +467,14 @@ incl = scope.get('included', [])
 if len(incl) > 3:
     fails.append('scope.included has %d items (>3) — SDD should trigger' % len(incl))
 
-# 8. DDD: if PLAN_SCORED+, decisions.ddd_performed should be true
+# 8. DDD: if EXECUTE+, decisions.ddd_performed should be true
 if si >= 2:
     ddd = decisions.get('ddd_performed', False)
     if not ddd:
         fails.append('State %s but decisions.ddd_performed false — DDD should have run' % state)
 
-# 9. Build verify: if REVIEW_SCORED+, validation.build_verified should be true
-if si >= 6:
+# 9. Build verify: if COMPLETE, validation.build_verified should be true
+if si >= 4:
     bv = validation.get('build_verified', False)
     if not bv:
         fails.append('State %s but validation.build_verified false — build verify should have run' % state)
@@ -1007,7 +1011,7 @@ main() {
         exit 2
     fi
 
-    VALID_STATES=("INIT" "PLAN" "PLAN_SCORED" "EXECUTE" "EXECUTE_SCORED" "REVIEW" "REVIEW_SCORED" "COMPLETE" "BLOCKED")
+    VALID_STATES=("INIT" "PLAN" "EXECUTE" "REVIEW" "COMPLETE" "BLOCKED")
     STATE_FOUND=false
     for vs in "${VALID_STATES[@]}"; do
         if [[ "$STATE_VALUE" == "$vs" ]]; then

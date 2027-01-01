@@ -16,8 +16,8 @@ This is an MCP tool call, never a shell command. A bare un-namespaced legacy key
 
 ## 3. Full flow (mandatory)
 
-Every task follows `INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED →
-REVIEW → REVIEW_SCORED → COMPLETE`. Scope or task labels never waive a phase.
+Every task follows `INIT → PLAN → EXECUTE →
+REVIEW → COMPLETE`. Scope or task labels never waive a phase.
 The guard allows direct file-edit tools and recognized shell mutations only in
 `EXECUTE`; MCP mutations follow their explicit `mutating_allowed_states`
 allowlist, and unknown non-read tools are denied outside `EXECUTE`. Scoring

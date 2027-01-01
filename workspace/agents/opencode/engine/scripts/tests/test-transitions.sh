@@ -34,7 +34,7 @@ fixture() {
         --argjson score "$score" \
         --argjson attempt "$attempt" \
         --argjson max_attempts "$max_attempts" \
-        '{state: "PLAN_SCORED",
+        '{state: "PLAN",
           governance: {target_state: "BLOCKED", user_override: false},
           score: {combined: $score},
           retry: {attempt: $attempt, max_attempts: $max_attempts}}' \

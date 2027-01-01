@@ -4,7 +4,7 @@
 
 **Contract-driven state machine orchestration engine for AI agent workflows.**
 
-State machine: `INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE` (manual recovery from `BLOCKED` via host-authorized `scripts/unblock-session.sh`; one audited continuation edge: `COMPLETE → INIT` via `scripts/continue-session.sh`)
+State machine: `INIT → PLAN → EXECUTE → REVIEW → COMPLETE` (manual recovery from `BLOCKED` via host-authorized `scripts/unblock-session.sh`; one audited continuation edge: `COMPLETE → INIT` via `scripts/continue-session.sh`)
 
 Single source of truth for all AI agents. Reference skills and usage guides for depth. This file is `instructions[0]` - loaded by every agent at session start.
 
@@ -39,7 +39,7 @@ Single source of truth for all AI agents. Reference skills and usage guides for 
 ### State Machine Transitions
 
 ```
-INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE
+INIT → PLAN → EXECUTE → REVIEW → COMPLETE
                               ↘                ↘                ↘
                           BLOCKED (score < 50 or retry ≥ 3)
                                 ↘
@@ -49,12 +49,9 @@ INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVI
 | Transition | Gate | Condition |
 |-----------|------|-----------|
 | INIT → PLAN | Session created | Always |
-| PLAN → PLAN_SCORED | Plan produced | Always |
-| PLAN_SCORED → EXECUTE | Plan accepted | Score meets `require_score` |
-| EXECUTE → EXECUTE_SCORED | Implementation done | Always |
-| EXECUTE_SCORED → REVIEW | Code review | Score meets `require_score` |
-| REVIEW → REVIEW_SCORED | Review done | Always |
-| REVIEW_SCORED → COMPLETE | All gates pass | Score meets `require_score` |
+| PLAN → EXECUTE | Plan accepted | Score meets `require_score` |
+| EXECUTE → REVIEW | Code review | Score meets `require_score` |
+| REVIEW → COMPLETE | All gates pass | Score meets `require_score` |
 | Any except COMPLETE → BLOCKED | Escalation | Score below `score_lt` or retries exhausted |
 | COMPLETE → INIT | Audited continuation | `continue-session.sh`: user override, manual evidence, verified learning record, intact audit chain |
 
@@ -66,7 +63,7 @@ INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVI
 4. **Scores Ledger**: each scoring run appends a JSONL line (timestamp, phase, combined, verdict) to scores.jsonl beside the contract (auto-score.sh --phase).
 5. **Persist the ledger (MANDATORY)** - after every delegation and scoring, run:
    `lean-ctx ctx_shell /opt/engine/scripts/auto-score.sh --file session/contract.json --rules /opt/engine/rules/rules.json --phase <PHASE>`
-   This appends one JSONL line (timestamp, phase, combined, verdict, task, agent, model, commit) to `session/scores.jsonl`. A scoring phase with no ledger line is **not complete**; `/opt/engine/scripts/state-guard.sh` warns when the ledger is absent past `PLAN_SCORED`.
+   This appends one JSONL line (timestamp, phase, combined, verdict, task, agent, model, commit) to `session/scores.jsonl`. A scoring phase with no ledger line is **not complete**; `/opt/engine/scripts/state-guard.sh` warns when the ledger is absent past `PLAN`.
 6. **Judge coverage (MANDATORY)** - before REVIEW and COMPLETE, run `lean-ctx ctx_shell /opt/engine/scripts/judge-coverage.sh session/scores.jsonl`; record the result under `governance.judge_coverage`. `coverage_pct = 0` means no phase had independent judge evidence - report it explicitly and never present a `tier1_only` score as judge-backed.
 7. **Typed failure loop** - on a RETRY verdict, run `/opt/engine/scripts/failure-loop.sh --type CLASS --attempt N --max M --hash H --last-hash LH` (classes: compile, convention, malformed, model-drift, security, test, review, gate, timeout/flaky). It returns one strategy mechanically: RETRY_WITH_GUIDANCE (0), CHANGE_APPROACH (2), ESCALATE (3), BLOCKED (4). Never re-run an identical attempt hash. The verdict corpus `/opt/engine/scripts/eval-tasks/T4-score-calibration.sh` checks boundary scores and false-PASS/false-BLOCK drift; `/opt/engine/scripts/eval-tasks/T9-judge-agreement.sh` checks verdict aggregation and jitter stability on a labeled fixture corpus; it does not measure agreement between real model judges (see `/opt/engine/doc/efficiency-limits.md`).
 
@@ -163,25 +160,25 @@ The `engine/` source mirrors the runtime layout - edit here, rebuild to deploy:
 | Agent | Role | Key MCPs | Access | Contract States | Model | Skills | File |
 |-------|------|----------|--------|----------------|-------|--------|------|
 | **product-manager** | Requirements + acceptance-criteria backlog (GWT) | lean-ctx, context7, codebase-memory-mcp | Read-only | `INIT`, `PLAN` | default | business-analyst, brainstorming, writing-plans, diagram-design | `/opt/engine/agents/product-manager.md` |
-| **system-analyst** | Impact analysis, specs, detailed plans | lean-ctx, codebase-memory-mcp | Read-only | `INIT`, `PLAN`, `PLAN_SCORED` | executor | system-analyst, business-analyst, writing-plans, diagram-design | `/opt/engine/agents/system-analyst.md` |
-| **software-architect** | Architecture trade-offs, tech-debt assessment | lean-ctx, codebase-memory-mcp | Read-only | `INIT`, `PLAN`, `PLAN_SCORED`, `REVIEW` | light | system-analyst, java-developer, diagram-design | `/opt/engine/agents/software-architect.md` |
+| **system-analyst** | Impact analysis, specs, detailed plans | lean-ctx, codebase-memory-mcp | Read-only | `INIT`, `PLAN`, `PLAN` | executor | system-analyst, business-analyst, writing-plans, diagram-design | `/opt/engine/agents/system-analyst.md` |
+| **software-architect** | Architecture trade-offs, tech-debt assessment | lean-ctx, codebase-memory-mcp | Read-only | `INIT`, `PLAN`, `PLAN`, `REVIEW` | light | system-analyst, java-developer, diagram-design | `/opt/engine/agents/software-architect.md` |
 
 ### Implementation Agents (read/write)
 
 | Agent | Role | Key MCPs | Access | Contract States | Model | Skills | File |
 |-------|------|----------|--------|----------------|-------|--------|------|
-| **developer** | Implements the plan, writes tests alongside code | lean-ctx, codebase-memory-mcp | Read/write (lean-ctx only) | `EXECUTE`, `EXECUTE_SCORED` | executor | test-driven-development, software-developer, design-taste-frontend, impeccable, awesome-pr, tool-economy | `/opt/engine/agents/developer.md` |
-| **devops-engineer** | CI/CD, containerization, deploy, migrations, observability, rollback | lean-ctx, codebase-memory-mcp | Read/write (lean-ctx only) | `EXECUTE`, `EXECUTE_SCORED`, `REVIEW` | default | devops-expert, observability-and-instrumentation, diagram-design | `/opt/engine/agents/devops-engineer.md` |
+| **developer** | Implements the plan, writes tests alongside code | lean-ctx, codebase-memory-mcp | Read/write (lean-ctx only) | `EXECUTE`, `EXECUTE` | executor | test-driven-development, software-developer, design-taste-frontend, impeccable, awesome-pr, tool-economy | `/opt/engine/agents/developer.md` |
+| **devops-engineer** | CI/CD, containerization, deploy, migrations, observability, rollback | lean-ctx, codebase-memory-mcp | Read/write (lean-ctx only) | `EXECUTE`, `EXECUTE`, `REVIEW` | default | devops-expert, observability-and-instrumentation, diagram-design | `/opt/engine/agents/devops-engineer.md` |
 | **fixer** | Bounded, scoped fixes for well-defined tasks | lean-ctx, codebase-memory-mcp | Read/write (lean-ctx only) | `EXECUTE` | executor | systematic-debugging | `/opt/engine/agents/fixer.md` |
 
 ### Quality & Process Agents (read-only)
 
 | Agent | Role | Key MCPs | Access | Contract States | Model | Skills | File |
 |-------|------|----------|--------|----------------|-------|--------|------|
-| **quality-analyst** | Independent quality review (5-axis: correctness, readability, architecture, security, performance) | lean-ctx, codebase-memory-mcp | Read-only | `REVIEW`, `REVIEW_SCORED` | default | qa-expert, security-expert, code-review-and-quality, impeccable | `/opt/engine/agents/quality-analyst.md` |
-| **security-engineer** | Independent security review - threat model, vulns, secrets, trust boundaries | lean-ctx, codebase-memory-mcp | Read-only | `REVIEW`, `REVIEW_SCORED` | default | security-expert, code-review-and-quality | `/opt/engine/agents/security-engineer.md` |
+| **quality-analyst** | Independent quality review (5-axis: correctness, readability, architecture, security, performance) | lean-ctx, codebase-memory-mcp | Read-only | `REVIEW`, `REVIEW` | default | qa-expert, security-expert, code-review-and-quality, impeccable | `/opt/engine/agents/quality-analyst.md` |
+| **security-engineer** | Independent security review - threat model, vulns, secrets, trust boundaries | lean-ctx, codebase-memory-mcp | Read-only | `REVIEW`, `REVIEW` | default | security-expert, code-review-and-quality | `/opt/engine/agents/security-engineer.md` |
 | **scrum-master** | Process owner - guards the contract, state machine, and workflow; unblocks BLOCKED, DoD gate | lean-ctx | Read-only | `*` (all), `BLOCKED` | default | orchestration-template, audit-observability, adaptive-solver | `/opt/engine/agents/scrum-master.md` |
-| **learner** | Post-execution retro - extract lessons, gotchas, patterns | lean-ctx | Read-only | `REVIEW_SCORED`, `COMPLETE` | default | verification-before-completion | `/opt/engine/agents/learner.md` |
+| **learner** | Post-execution retro - extract lessons, gotchas, patterns | lean-ctx | Read-only | `REVIEW`, `COMPLETE` | default | verification-before-completion | `/opt/engine/agents/learner.md` |
 
 ### Support Agents (read-only)
 
@@ -304,8 +301,8 @@ One owner per capability; agents must use the designated tool, not a parallel pa
 ### Task sizing (no workflow bypass)
 
 Every task follows the full state machine and uses a live orchestration
-envelope: `INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW →
-REVIEW_SCORED → COMPLETE`. Small tasks may have shorter plans and lighter
+envelope: `INIT → PLAN → EXECUTE → REVIEW →
+REVIEW → COMPLETE`. Small tasks may have shorter plans and lighter
 evidence, but task size, urgency, or a `trivial`/`prototype` label never skips a
 state, score gate, review, or completion gate. Do not edit inline before the
 contract reaches `EXECUTE`.
@@ -552,7 +549,7 @@ See [orchestration-template skill](/opt/engine/skills/orchestration-template/SKI
 
 ### Controller guards (C3/C4/C5)
 
-- **Loop guard (C3)**: `workflow-controller.sh pre_delegation` calls `/opt/engine/scripts/loop-guard.sh` automatically before every delegated agent call, bounded by `enforcement.loop_guard.max_loop_iterations`; exit 2 means changed approach required and exit 3 means state=BLOCKED. The orchestrator also runs the guard explicitly after every *_SCORED verdict.
+- **Loop guard (C3)**: `workflow-controller.sh pre_delegation` calls `/opt/engine/scripts/loop-guard.sh` automatically before every delegated agent call, bounded by `enforcement.loop_guard.max_loop_iterations`; exit 2 means changed approach required and exit 3 means state=BLOCKED. The orchestrator also runs the guard explicitly after every scored verdict.
 - **Checkpoint (C4)**: the orchestrator runs `/opt/engine/scripts/checkpoint.sh --contract session/contract.json` before every delegation; warn (exit 1) runs the Save Session Protocol immediately; critical (exit 2) persists and hands off to a fresh session that resumes from session/contract.json alone.
 - **Memory policy (C5)**: every ctx_knowledge write passes `/opt/engine/scripts/knowledge-gate.sh write --category C --key K --source-task T --tag verified|observed-once|dead_end --rationale R` first; exit 0 proceeds with remember; exit 2 updates the existing entry instead of inserting; exit 3 compacts the category first (archive oldest). Contamination rule: tag=dead_end entries are excluded from governance.current_guidance assembly.
 

@@ -27,9 +27,9 @@ permission:
    → Extract: `requirements.*`, `governance.*`, `retry.issues[]`, `scope.*`
    → If empty → create from `contract.json` template
    Gate: `/opt/engine/scripts/state-guard.sh --agent system-analyst --contract session/contract.json` || STOP
-2. **Validate state**: Must be one of: INIT, PLAN, PLAN_SCORED
-   → Expected states: `["INIT", "PLAN", "PLAN_SCORED"]` (per rules.json agent_states)
-   → If wrong state → STOP, report "Contract state is ${state}, expected one of: INIT, PLAN, PLAN_SCORED"
+2. **Validate state**: Must be one of: INIT, PLAN
+   → Expected states: `["INIT", "PLAN"]` (per rules.json agent_states)
+   → If wrong state → STOP, report "Contract state is ${state}, expected one of: INIT, PLAN"
 3. **Read rules.json**: `rules/rules.json`
    → CRITICAL rules cannot be violated
 4. Use `lean-ctx ctx_shell` for all shell commands; `bash` is denied (shared protocol section 3).

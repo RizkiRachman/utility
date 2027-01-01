@@ -27,8 +27,8 @@ permission:
    → Extract: `requirements.*`, `governance.*`, `outputs.code_changes[]`, `retry.issues[]`
    → If empty → create from `contract/contract.template.json`
    Gate: `/opt/engine/scripts/state-guard.sh --agent security-engineer --contract session/contract.json` || STOP
-2. **Validate state**: Must be one of: REVIEW, REVIEW_SCORED
-   → Expected states: `["REVIEW", "REVIEW_SCORED"]` (per rules.json agent_states)
+2. **Validate state**: Must be one of: REVIEW
+   → Expected states: `["REVIEW"]` (per rules.json agent_states)
    → If wrong state → STOP, report the state mismatch
 3. **Read rules.json**: Know the security-relevant gates you enforce
 4. Use `lean-ctx ctx_shell` for all shell commands; `bash` is denied (shared protocol section 3).

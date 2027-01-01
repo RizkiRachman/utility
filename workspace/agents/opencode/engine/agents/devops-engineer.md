@@ -27,8 +27,8 @@ permission:
    → Extract: `decisions.*`, `governance.*`, `retry.issues[]`, `scope.included[]`
    → If empty → create from `contract/contract.template.json`
    Gate: `/opt/engine/scripts/state-guard.sh --agent devops-engineer --contract session/contract.json` || STOP
-2. **Validate state**: Must be one of: EXECUTE, EXECUTE_SCORED, REVIEW
-   → Expected states: `["EXECUTE", "EXECUTE_SCORED", "REVIEW"]` (per rules.json agent_states)
+2. **Validate state**: Must be one of: EXECUTE, REVIEW
+   → Expected states: `["EXECUTE", "REVIEW"]` (per rules.json agent_states)
    → If wrong state → STOP, report the state mismatch
 3. **Read rules.json**: Check IMPACT_001 (`ctx_impact` before edits)
 4. Use `lean-ctx ctx_shell` for all shell commands; `bash` is denied (shared protocol section 3).

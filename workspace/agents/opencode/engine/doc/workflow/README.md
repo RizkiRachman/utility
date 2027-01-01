@@ -21,11 +21,8 @@ The orchestration contract is the shared JSON envelope that tracks every task fr
 | Phase | Reads from Contract | Activity | Writes to Contract | Delegated To |
 |---|---|---|---|---|
 | INIT→PLAN | requirements.*, governance.*, retry.issues[] | Refine requirements + system design & plan | state: PLAN, session.*, scope.* | product-manager → system-analyst |
-| PLAN→PLAN_SCORED | outputs.plan, scope.* | Score plan (+ SDD spec) | state: PLAN_SCORED, score.*, decisions.* | orchestrator (+ software-architect) |
-| EXECUTE→EXECUTE_SCORED | outputs.code_changes[], outputs.test_results | Score implementation | state: EXECUTE_SCORED, score.* | orchestrator |
-| EXECUTE_SCORED→REVIEW | score.*, outputs.* | Code quality + security review | state: REVIEW | quality-analyst + security-engineer |
-| REVIEW→REVIEW_SCORED | outputs.agent_reports[] | Score review findings | state: REVIEW_SCORED, score.*, outputs.score_summary | orchestrator |
-| REVIEW_SCORED→COMPLETE | score.*, outputs.* | Ship, learn, persist (scrum-master DoD gate) | state: COMPLETE, lessons_learned[], metrics.* | learner |
+| EXECUTE→REVIEW | score.*, outputs.* | Code quality + security review | state: REVIEW | quality-analyst + security-engineer |
+| REVIEW→COMPLETE | score.*, outputs.* | Ship, learn, persist (scrum-master DoD gate) | state: COMPLETE, lessons_learned[], metrics.* | learner |
 | At BLOCKED | retry.issues[], retry.cur_phase | Escalate, arbitrate, persist | state: BLOCKED, retry.escalation_trace[], retry.attempt+1 | scrum-master |
 
 The table lists which fields each phase reads and owns; it does not describe the write mechanism. Every write goes through a sanctioned lane below, never a direct file edit.
@@ -43,7 +40,7 @@ Recovery when an envelope is damaged or a scored phase fails: `scripts/contract-
 
 ## Scoring Gates
 
-Scores are computed **before** the corresponding `*_SCORED` state is entered, and the phase's ledger row must be PASS at or above the configured threshold. Effective pass and escalation thresholds resolve per service type at validation time via `scripts/lib/score-threshold.sh` (contract-declared service rule, else `rules.json` `scoring.thresholds`, else the 70/50 fallbacks); docs avoid pinning literal numbers. See [04-scoring.md](./04-scoring.md).
+Scores are computed **before** the scored phase advances, and the phase's ledger row must be PASS at or above the configured threshold. Effective pass and escalation thresholds resolve per service type at validation time via `scripts/lib/score-threshold.sh` (contract-declared service rule, else `rules.json` `scoring.thresholds`, else the 70/50 fallbacks); docs avoid pinning literal numbers. See [04-scoring.md](./04-scoring.md).
 
 ## File Index
 

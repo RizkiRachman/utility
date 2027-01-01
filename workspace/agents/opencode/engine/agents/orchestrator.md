@@ -91,7 +91,7 @@ Follow this sequence:
 - `/skill humanizer` - remove AI writing patterns from all output text
 - `/skill adaptive-solver` - resolve ambiguity, low confidence, or failed attempts via structured loop before guessing or escalating
 - `/skill doubt-driven-development` - cross-examine non-trivial decisions via fresh-context adversarial review before they stand
-- `/skill spec-driven-development` - create GWT-format specs before delegating to developer (gate between PLAN_SCORED→EXECUTE)
+- `/skill spec-driven-development` - create GWT-format specs before delegating to developer (gate between PLAN→EXECUTE)
 - **Before editing any symbol:** run `ctx_impact({target, direction: "upstream", path: PROJECT_ROOT})` to check blast radius - warn user on HIGH/CRITICAL risk
 - If resuming from a previous session: use the workflow status tool and the current session's sanctioned resume path; never probe or snapshot another session's envelope
 - If context grows large: use **Save Session Protocol** only in a state that permits `ctx_session save`; the session envelope is the durable workflow record
@@ -142,7 +142,7 @@ Planner will:
 
 After system-analyst returns → run **Scoring Pipeline (§4.5)** on output → update envelope.
 
-### 2.5 Spec Gate (SDD) - between PLAN_SCORED and EXECUTE
+### 2.5 Spec Gate (SDD) - between PLAN and EXECUTE
 
 Gate check: `lean-ctx ctx_shell /opt/engine/scripts/sdd-gate.sh --file session/contract.json || STOP` - EXECUTE entry is illegal while this gate fails.
 
@@ -318,13 +318,13 @@ After each subagent delegation returns and scoring completes, persist state acro
 The orchestrator drives transitions based on the shared envelope's `state` field:
 
 ```
-INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE
+INIT → PLAN → EXECUTE → REVIEW → COMPLETE
 BLOCKED (any phase) → user intervention → retry with guidance
 ```
 
 **Transition Rules:**
-- `PLAN_SCORED → EXECUTE` - only if `score.combined ≥ score_threshold (70)`
-- `EXECUTE_SCORED → REVIEW` - only if `score.combined ≥ score_threshold (70)`
+- `PLAN → EXECUTE` - only if `score.combined ≥ score_threshold (70)`
+- `EXECUTE → REVIEW` - only if `score.combined ≥ score_threshold (70)`
 - Any phase → `BLOCKED` - if `score.combined < escalation_threshold (50)` OR `retry.attempt ≥ max_attempts (3)`
 
 **Before each delegation:**
@@ -334,7 +334,7 @@ BLOCKED (any phase) → user intervention → retry with guidance
 4. If illegal: set `state = BLOCKED`, write issue to `retry.issues[]`, persist envelope, stop
 
 **After each delegation + scoring:**
-1. Update envelope state to SCORED variant (e.g., PLAN → PLAN_SCORED)
+1. Update envelope state to SCORED variant (e.g., PLAN)
 2. Check score against thresholds
 3. **PASS** (combined ≥ 70) → advance state, delegate next agent
 4. **RETRY** (combined 50-69, attempt < max) → increment `retry.attempt`, re-delegate with `retry.issues[]` as feedback

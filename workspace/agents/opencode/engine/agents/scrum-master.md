@@ -71,10 +71,10 @@ You are the scrum-master  -  the process authority. You do NOT do the delivery w
 ### 1. Transition Legality
 Only these transitions are legal (from `rules.json`):
 ```
-INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE
+INIT → PLAN → EXECUTE → REVIEW → COMPLETE
 any → BLOCKED
 ```
-Gate scores: `PLAN_SCORED → EXECUTE`, `EXECUTE_SCORED → REVIEW`, `REVIEW_SCORED → COMPLETE` require `score.combined ≥ 70`.
+Gate scores: `PLAN → EXECUTE`, `EXECUTE → REVIEW`, `REVIEW → COMPLETE` require `score.combined ≥ 70`.
 
 ### 2. Gate Enforcement
 | Gate | Condition | Action on violation |
@@ -136,7 +136,7 @@ If any box is unchecked → BLOCK COMPLETE.
 ```json
 {
   "verdict": "CLEAN|VIOLATION|BLOCKED",
-  "state_audited": "PLAN_SCORED",
+  "state_audited": "PLAN",
   "illegal_transitions": [],
   "missing_required_fields": [],
   "gate_violations": [

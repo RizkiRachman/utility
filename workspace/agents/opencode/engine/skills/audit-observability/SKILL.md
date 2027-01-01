@@ -28,7 +28,7 @@ Every state transition **MUST** append an audit entry to `contract.audit_log[]`.
 ```json
 {
   "timestamp": "2026-06-17T10:00:00Z",
-  "prev_state": "PLAN_SCORED",
+  "prev_state": "PLAN",
   "new_state": "EXECUTE",
   "triggered_by": "orchestrator",
   "transition_reason": "Spec score ≥ 70 - proceeding to execution",
@@ -173,8 +173,8 @@ Track which phases produce the most RETRY or BLOCKED verdicts:
 
 ```json
 {
-  "EXECUTE_SCORED": { "total": 5, "retry": 2, "blocked": 0, "failure_rate": 0.4 },
-  "REVIEW_SCORED":  { "total": 3, "retry": 1, "blocked": 0, "failure_rate": 0.33 }
+  "EXECUTE": { "total": 5, "retry": 2, "blocked": 0, "failure_rate": 0.4 },
+  "REVIEW":  { "total": 3, "retry": 1, "blocked": 0, "failure_rate": 0.33 }
 }
 ```
 
@@ -407,7 +407,7 @@ This is the only case where `prev_state` is `null`. All subsequent transitions h
 
 ### Missing scoring_snapshot
 
-Transitions that don't run the scoring pipeline (e.g., INIT→PLAN, EXECUTE→EXECUTE_SCORED) omit `scoring_snapshot` or set it to an empty object `{}`. Score analytics queries should filter for entries where `scoring_snapshot` is non-empty and contains `combined`.
+Transitions that don't run the scoring pipeline (e.g., INIT→PLAN, EXECUTE) omit `scoring_snapshot` or set it to an empty object `{}`. Score analytics queries should filter for entries where `scoring_snapshot` is non-empty and contains `combined`.
 
 ```
 query: audit_log.filter(e => e.scoring_snapshot?.combined != null)

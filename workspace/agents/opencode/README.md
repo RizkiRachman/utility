@@ -356,7 +356,7 @@ opencode serve attaches to:
 
 The engine at `engine/` manages agent coordination through contract gates and formal roles:
 
-- **State machine lifecycle**: Tasks move through sequential states: `INIT` -> `PLAN` -> `PLAN_SCORED` -> `EXECUTE` -> `EXECUTE_SCORED` -> `REVIEW` -> `REVIEW_SCORED` -> `COMPLETE`. If blockers occur, the state switches to `BLOCKED`.
+- **State machine lifecycle**: Tasks move through sequential states: `INIT` -> `PLAN` -> `PLAN` -> `EXECUTE` -> `EXECUTE` -> `REVIEW` -> `REVIEW` -> `COMPLETE`. If blockers occur, the state switches to `BLOCKED`.
 - **Scoring pipeline**: Transitions require a composite score of 70 or higher:
   $$\text{Score} = \frac{\text{Tier 1 Rules Subtotal} + \text{Tier 2 Judge Score}}{2}$$
   - *Tier 1 (Rules)*: Starts at 100 points with deterministic deductions (-40 for permission violations, -40 for unacknowledged high blast radius, -15 for schema errors, -15 for writing order violations, -15 for missing required fields).

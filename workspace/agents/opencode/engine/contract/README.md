@@ -111,7 +111,7 @@ State and field writes go through lanes, never through direct edits of `session/
 | Manual exit from `BLOCKED` | `scripts/unblock-session.sh --to STATE --reason TOKEN`: requires the host-only `WORKFLOW_OPERATOR_OVERRIDE=1` grant; the override is audited and consumed |
 | Snapshot and archival | `scripts/snapshot-contract.sh` |
 
-Scores are computed **before** the corresponding `*_SCORED` state is entered: the phase's ledger row must be PASS at or above the configured threshold for the `PLAN_SCORED`, `EXECUTE_SCORED`, and `REVIEW_SCORED` transitions.
+Scores are computed **before** the scored phase advances: the phase's ledger row must be PASS at or above the configured threshold for the `PLAN`, `EXECUTE`, and `REVIEW` transitions.
 
 ## Recovery
 

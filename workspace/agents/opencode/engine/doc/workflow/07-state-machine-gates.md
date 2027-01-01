@@ -6,23 +6,21 @@
 
 ## 1. States
 
-`INIT`, `PLAN`, `PLAN_SCORED`, `EXECUTE`, `EXECUTE_SCORED`, `REVIEW`, `REVIEW_SCORED`, `COMPLETE`, `BLOCKED`.
+`INIT`, `PLAN`, `PLAN`, `EXECUTE`, `EXECUTE`, `REVIEW`, `REVIEW`, `COMPLETE`, `BLOCKED`.
 
 ## 2. Transitions and evidence
 
 | Edge | Requirement | Evidence kind |
 |---|---|---|
 | `INIT` to `PLAN` | Session created | default |
-| `PLAN` to `PLAN_SCORED` | Plan produced | default |
-| `PLAN_SCORED` to `EXECUTE` | Score at least 70 | `ledger` |
-| `EXECUTE` to `EXECUTE_SCORED` | Implementation done | default |
-| `EXECUTE_SCORED` to `REVIEW` | Score at least 70 | `ledger` |
-| `REVIEW` to `REVIEW_SCORED` | Review done | default |
-| `REVIEW_SCORED` to `COMPLETE` | Score at least 70 plus completion checks | `ledger` |
+| `PLAN` to `EXECUTE` | Score at least 70 | `ledger` |
+| `EXECUTE` to `REVIEW` | Score at least 70 | `ledger` |
+| `REVIEW` to `COMPLETE` | Score at least 70 plus completion checks | `ledger` |
 | any except `COMPLETE` to `BLOCKED` | Score below 50 or retries exhausted | default |
 | `COMPLETE` to `INIT` | User-authorized continuation via `continue-session.sh` | `manual` |
 | `BLOCKED` to `INIT`, `PLAN`, `EXECUTE` or `REVIEW` | User override | `manual` |
-| `*_SCORED` back to the prior phase | Retry allowed, under 3 attempts | default |
+
+A RETRY verdict leaves the envelope in the scored phase and re-scores it, bounded by the retry limits; there is no separate retry edge.
 
 Default evidence accepts `file`, `phase`, `ledger` or `manual`. A manual exit from `BLOCKED` uses `scripts/unblock-session.sh --to STATE --reason TOKEN`; the host process must provide `WORKFLOW_OPERATOR_OVERRIDE=1`. The wrapper records `governance.user_override` through the audited evidence setter, performs the transition, and consumes the override in the same atomic state write. `blocked_ttl_hours` is 24. `COMPLETE` stays in `terminal_states`: the `*` to `BLOCKED` edge still carries `except_states: ["COMPLETE"]`, and every `COMPLETE` edge is denied except one audited exit. `scripts/continue-session.sh` is the sole sanctioned caller for `COMPLETE -> INIT`: it archives the completed task, truncates the live ledger, stamps `governance.user_override`, and calls `transition.sh` with compare-and-swap revision and an idempotency key. The controller allows that edge only with `manual` evidence, `user_override=true`, a verified unexpired learning record and an intact audit hash chain. All other completed-session edges and all mutating tools in `COMPLETE` remain denied.
 
@@ -55,11 +53,11 @@ Confidence is scored 1 to 5 at each decision point. Minimum 3 to proceed, escala
 |---|---|
 | `INIT` | product-manager |
 | `PLAN` | system-analyst |
-| `PLAN_SCORED` | orchestrator |
+| `PLAN` | orchestrator |
 | `EXECUTE` | developer |
-| `EXECUTE_SCORED` | orchestrator |
+| `EXECUTE` | orchestrator |
 | `REVIEW` | quality-analyst |
-| `REVIEW_SCORED` | orchestrator |
+| `REVIEW` | orchestrator |
 | `COMPLETE` | learner |
 | `BLOCKED` | scrum-master |
 

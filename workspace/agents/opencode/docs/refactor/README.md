@@ -32,7 +32,8 @@ bash engine/scripts/tests/test-refactor.sh   # was 2 skipped, becomes 40 passed 
 
 - `rules.json` — R1 canonical direct edges (`PLAN->EXECUTE`, `EXECUTE->REVIEW`,
   `REVIEW->COMPLETE`, `require_score: 70`) with matching `phase_evidence`; the
-  `*_SCORED` edges stay as `"deprecated": true` compatibility paths; the 0.8.3
+  `*_SCORED` edges stayed as `"deprecated": true` compatibility paths for one
+  release and are now removed (the scored phase holds its own verdict); the 0.8.3
   `interim_unblock` block is retired (`write_allowed_states: ["EXECUTE"]`,
   `policy_integrity: true`); `enforcement.denial_payload` and
   `enforcement.exit_requires` are declared.

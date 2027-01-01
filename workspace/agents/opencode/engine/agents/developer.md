@@ -26,9 +26,9 @@ permission:
    → Extract: `decisions.*`, `governance.*`, `retry.issues[]`, `scope.included`
    → If empty → create from `contract.json` template
    Gate: `/opt/engine/scripts/state-guard.sh --agent developer --contract session/contract.json` || STOP
-2. **Validate state**: Must be one of: EXECUTE, EXECUTE_SCORED
-   → Expected states: `["EXECUTE", "EXECUTE_SCORED"]` (per rules.json agent_states)
-   → If wrong state → STOP, report "Contract state is ${state}, expected one of: EXECUTE, EXECUTE_SCORED"
+2. **Validate state**: Must be one of: EXECUTE
+   → Expected states: `["EXECUTE"]` (per rules.json agent_states)
+   → If wrong state → STOP, report "Contract state is ${state}, expected one of: EXECUTE"
 3. **Check session**: Confirm the `session/` directory exists for this run
    → If no session: run `bash scripts/snapshot-contract.sh` first
 4. **Read rules.json**: Check IMPACT_001 (`ctx_impact` before edits)

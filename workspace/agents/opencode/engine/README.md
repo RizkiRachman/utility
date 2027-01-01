@@ -170,15 +170,12 @@ Diagrams follow one standard: Mermaid blocks inside markdown, one diagram per co
 stateDiagram-v2
     [*] --> INIT
     INIT --> PLAN
-    PLAN --> PLAN_SCORED
-    PLAN_SCORED --> EXECUTE
-    EXECUTE --> EXECUTE_SCORED
-    EXECUTE_SCORED --> REVIEW
-    REVIEW --> REVIEW_SCORED
-    REVIEW_SCORED --> COMPLETE
+    PLAN --> EXECUTE
+    EXECUTE --> REVIEW
+    REVIEW --> COMPLETE
     COMPLETE --> [*]
-    EXECUTE_SCORED --> BLOCKED
-    REVIEW_SCORED --> BLOCKED
+    EXECUTE --> BLOCKED
+    REVIEW --> BLOCKED
     BLOCKED --> [*]
 ```
 
@@ -187,12 +184,9 @@ Any state can escalate to `BLOCKED` when a combined score lands below the config
 | Transition | Gate | Condition |
 |-----------|------|-----------|
 | INIT → PLAN | Session created | Always |
-| PLAN → PLAN_SCORED | Plan produced | Always |
-| PLAN_SCORED → EXECUTE | Plan accepted | Score ≥ configured pass threshold |
-| EXECUTE → EXECUTE_SCORED | Implementation done | Always |
-| EXECUTE_SCORED → REVIEW | Code review | Score ≥ configured pass threshold |
-| REVIEW → REVIEW_SCORED | Review done | Always |
-| REVIEW_SCORED → COMPLETE | All gates pass | Score ≥ configured pass threshold |
+| PLAN → EXECUTE | Plan accepted | Score ≥ configured pass threshold |
+| EXECUTE → REVIEW | Code review | Score ≥ configured pass threshold |
+| REVIEW → COMPLETE | All gates pass | Score ≥ configured pass threshold |
 | Any → BLOCKED | Escalation | Score < escalation threshold or retry ≥ max attempts |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -207,7 +201,7 @@ Three-tier scoring runs after every delegation:
 | 2 | LLM-as-judge | Requirements 0-40, governance 0-30, completeness 0-20, edge cases 0-10 |
 | 3 | **Combined verdict** | **score ≥ pass threshold: PASS** · below pass: RETRY (max configured attempts) · below escalation threshold: BLOCKED |
 
-Scores are computed **before** the corresponding `*_SCORED` state is entered: the phase's ledger row must be PASS and meet the configured threshold for the `PLAN_SCORED`, `EXECUTE_SCORED`, and `REVIEW_SCORED` transitions. `scripts/lib/score-threshold.sh` is the single resolver for the effective values.
+Scores are computed **before** the scored phase advances: the phase's ledger row must be PASS and meet the configured threshold for the `PLAN`, `EXECUTE`, and `REVIEW` transitions. `scripts/lib/score-threshold.sh` is the single resolver for the effective values.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

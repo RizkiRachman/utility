@@ -30,9 +30,9 @@ permission:
    → Extract: `requirements.*`, `governance.*`, `decisions.*`
    → If empty → create from `contract.json` template
    Gate: `/opt/engine/scripts/state-guard.sh --agent software-architect --contract session/contract.json` || STOP
-2. **Validate state**: Must be one of: INIT, PLAN, PLAN_SCORED, REVIEW
-   → Expected states: `["INIT", "PLAN", "PLAN_SCORED", "REVIEW"]` (per rules.json agent_states)
-   → If wrong state → STOP, report "Contract state is ${state}, expected one of: INIT, PLAN, PLAN_SCORED, REVIEW"
+2. **Validate state**: Must be one of: INIT, PLAN, REVIEW
+   → Expected states: `["INIT", "PLAN", "REVIEW"]` (per rules.json agent_states)
+   → If wrong state → STOP, report "Contract state is ${state}, expected one of: INIT, PLAN, REVIEW"
 3. **Read rules**: `rules/rules.json`
    → Check architecture-related rules
 4. **Use ctx_shell for shell commands**: Use `lean-ctx ctx_shell` for all shell commands. `bash` is denied in `opencode.json` - triggers permission prompts and blocks automation.

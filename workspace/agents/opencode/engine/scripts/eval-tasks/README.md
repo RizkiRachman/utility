@@ -79,7 +79,7 @@ Exit 0 = pass, non-zero = fail. Tasks are read-only over the working tree and sa
 | T52-session-continuation.sh | COMPLETE-to-INIT continuation resets task scope and preserves session identity | `transition.sh` + continuation contract state |
 | T53-flow-policy.sh | Shell, tool, transition, and maintenance preflights share delivery, receipt, policy, and state gates | `workflow-controller.sh` + `plugins/opencode-workflow-guard/guard.js` |
 | T54-transition-state-sync.sh | Same-state retries are idempotent and contract state stays synchronized with state.md | `transition.sh` + `snapshot-contract.sh` |
-| T55-recovery-target-alignment.sh | Bounded recovery repairs the preflight-resolved PLAN_SCORED envelope, not a healthy cwd decoy | `workflow-controller.sh` + `contract-restart.sh` |
+| T55-recovery-target-alignment.sh | Bounded recovery repairs the preflight-resolved PLAN envelope, not a healthy cwd decoy | `workflow-controller.sh` + `contract-restart.sh` |
 
 > Number collision, kept: two `T29-*` files exist (`T29-guard-hardening.sh`, `T29-mcp-boot-degrade.sh`) and both run in the glob loop; they gate different hardening work.
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # T46-score-persist-recovery.sh — regression for two follow-up fixes:
 #   1. auto-score.sh --persist-score writes the computed score.* block into
-#      the envelope under the same lock as the scores ledger append, so a
-#      *_SCORED state never carries score.combined=0 (the deadlock root cause).
+#      the envelope under the same lock as the scores ledger append, so a scored
+#      phase never carries score.combined=0 (the deadlock root cause).
 #   2. contract-restart.sh skips snapshots that parse but violate the score
 #      gate for their state, so recovery cannot restore the same defect twice.
 set -uo pipefail
@@ -59,7 +59,7 @@ ok "C rejects tier 2 rc" "$rc" "2"
 # --- D: restart skips a newer but schema-invalid snapshot ---
 E="$D/e"; mkdir -p "$E/archive"
 jq '.state="INIT"' "$TEMPLATE" > "$E/archive/contract.json"
-jq '.state="PLAN_SCORED" | .score.combined=0' "$TEMPLATE" > "$E/contract.json.prev"
+jq '.state="PLAN" | .score.combined=0' "$TEMPLATE" > "$E/contract.json.prev"
 printf '%s' '{torn' > "$E/contract.json"
 out=$(bash "$RS" --contract "$E/contract.json" --check 2>&1); rc=$?
 ok "D check rc" "$rc" "0"

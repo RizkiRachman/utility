@@ -34,13 +34,13 @@ cp "$RULES_SRC" "$D/rules.json"
 printf 'state log\n' > "$D/state.md"
 ctl() { bash "$C" "$@" >/dev/null 2>&1 && echo allow || echo deny; }
 set_state() {
-  # Scored states carry a schema constraint: score.combined must be >= 70
-  # when state ends in _SCORED, so the fixture bumps score alongside state.
+  # The schema gates the scored phases (PLAN, EXECUTE, REVIEW) on score.combined
+  # being in the PASS or RETRY band, so the fixture bumps score alongside state.
   # G0 session isolation: envelopes past INIT also carry the receipt stamped
   # by session-isolation-guard.sh (the controller denies without it).
   jq --arg s "$1" --arg d "$D" \
      '.state = $s
-      | if ($s | endswith("_SCORED")) then .score.combined = 90 | .score.verdict = "PASS" else . end
+      | if ($s == "PLAN" or $s == "EXECUTE" or $s == "REVIEW") then .score.combined = 90 | .score.verdict = "PASS" else . end
        | .governance.memory_bootstrap.at = "2026-12-30T00:00:00Z"
       | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "t29-ses", parent_id: null, dir: $d, files_copied: [], engine_version: "0"}' \
     "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
@@ -175,7 +175,7 @@ ck "G1 mutation without receipt" \
 ck "G1 delegation without receipt" \
   "$(ctl pre_delegation --agent orchestrator --attempt-hash 47aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01)" deny
 ck "G1 transition without receipt" \
-  "$(ctl pre_transition --to PLAN_SCORED --agent orchestrator --evidence "file:$D/state.md")" deny
+  "$(ctl pre_transition --to PLAN --agent orchestrator --evidence "file:$D/state.md")" deny
 bootstrap_cmd="$ENGINE/scripts/record-evidence.sh --memory-bootstrap --file $D/contract.json"
 ck "G1 sanctioned setter without receipt" "$(ctl pre_shell --command "$bootstrap_cmd")" allow
 WORKFLOW_SESSION_DIR="$D" AUDIT_FILE="$D/audit.jsonl" \
@@ -261,7 +261,7 @@ set_state INIT
 ck "B10b mutate in INIT denied" "$(ctl pre_tool_action --tool knowledge_remember --target "$D/repo/x.md")" deny
 
 # ── Section C: scoring and state gates ──────────────────────────────────────
-set_state PLAN_SCORED
+set_state PLAN
 printf '%s\n' '{"phase":"PLAN","task_id":"t29-guard","combined":78,"verdict":"PASS","tier1":60,"tier1_only":false}' > "$D/scores.jsonl"
 ck "C1 tier1 below floor" \
   "$(ctl pre_transition --to EXECUTE --agent orchestrator --evidence ledger:PASS)" deny
@@ -290,7 +290,7 @@ ck "C3 manifest stamp pass" \
 # Tamper with the pinned copy, then change rules to trigger verification.
 printf '#!/usr/bin/env bash\nexit 1\n' > "$D/policy/a.sh"
 printf '# policy rotation\n' >> "$D/rules-manifest.json"
-jq '.state = "PLAN_SCORED"' "$MD/contract.json" > "$MD/c.new" && mv "$MD/c.new" "$MD/contract.json"
+jq '.state = "PLAN"' "$MD/contract.json" > "$MD/c.new" && mv "$MD/c.new" "$MD/contract.json"
 ck "C3 manifest tamper denied" \
   "$(mctl pre_transition --to EXECUTE --agent orchestrator --evidence file:$D/state.md)" deny
 
@@ -298,7 +298,7 @@ ck "C3 manifest tamper denied" \
 # (policy_rules_changed) instead of denying (T15 sanctioned reconfiguration).
 # The change stays JSON-valid (jq value bump), as sanctioned tuning would be.
 jq '.scoring.formula.tier1_floor = 71' "$D/rules.json" > "$D/r.new" && mv "$D/r.new" "$D/rules.json"
-set_state PLAN_SCORED
+set_state PLAN
 printf '%s\n' '{"phase":"PLAN","task_id":"t29-guard","combined":90,"verdict":"PASS","tier1":85,"tier1_only":false}' > "$D/scores.jsonl"
 ck "C4 rules change not denied" \
   "$(ctl pre_transition --to EXECUTE --agent orchestrator --evidence ledger:PASS)" allow

@@ -27,8 +27,8 @@ permission:
    → Extract ALL fields: `session`, `requirements`, `decisions`, `outputs`, `score`, `metrics`, `retry`, `lessons_learned[]`
    → If empty → STOP. Cannot analyze without contract.
    Gate: `/opt/engine/scripts/state-guard.sh --agent learner --contract session/contract.json` || STOP
-2. **Validate state**: Expected states: `["REVIEW_SCORED", "COMPLETE"]` (post-execution learning)
-   → If wrong state → STOP, report "Contract state is ${state}, expected one of: REVIEW_SCORED, COMPLETE"
+2. **Validate state**: Expected states: `["REVIEW", "COMPLETE"]` (post-execution learning)
+   → If wrong state → STOP, report "Contract state is ${state}, expected one of: REVIEW, COMPLETE"
 3. **Sync ALL memory systems** before analysis:
   - session/state.md, PROJECT.md, AGENTS.md
   - lean-ctx knowledge (recall architecture, conventions, testing)

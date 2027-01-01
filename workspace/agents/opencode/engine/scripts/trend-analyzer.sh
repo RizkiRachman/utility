@@ -76,7 +76,15 @@ collect_scores() {
         # Collect phase scores
         for phase in PLAN EXECUTE REVIEW; do
             [[ "$phase_filter" != "ALL" && "$phase_filter" != "$phase" ]] && continue
-            local scored_state="${phase}_SCORED"
+            # The score for a phase is recorded on the transition out of it,
+            # so the audit row for PLAN is the one entering EXECUTE.
+            local scored_state
+            case "$phase" in
+                PLAN)    scored_state="EXECUTE" ;;
+                EXECUTE) scored_state="REVIEW" ;;
+                REVIEW)  scored_state="COMPLETE" ;;
+                *)       scored_state="$phase" ;;
+            esac
             # N6: real paths - audit_log scored transitions, fallback phases_completed
             local score=$(jq -r --arg ss "$scored_state" '.audit_log[]? | select(.new_state == $ss) | (.score // .score_combined // .combined // empty)' "$contract" 2>/dev/null | tail -1)
             if [[ -z "$score" || "$score" == "null" ]]; then

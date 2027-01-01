@@ -26,16 +26,13 @@
   ],
   "properties": {
     "state": {
-      "description": "Current state machine state. Transitions: INIT → PLAN → PLAN_SCORED → EXECUTE → EXECUTE_SCORED → REVIEW → REVIEW_SCORED → COMPLETE. Any → BLOCKED on escalation.",
+      "description": "Current state machine state. Transitions: INIT → PLAN → EXECUTE → REVIEW → COMPLETE. Any → BLOCKED on escalation.",
       "type": "string",
       "enum": [
         "INIT",
         "PLAN",
-        "PLAN_SCORED",
         "EXECUTE",
-        "EXECUTE_SCORED",
         "REVIEW",
-        "REVIEW_SCORED",
         "COMPLETE",
         "BLOCKED"
       ]
@@ -983,129 +980,6 @@
     }
   },
   "allOf": [
-    {
-      "description": "PLAN_SCORED score gate — PASS proceeds and RETRY remains valid in the configured retry band.",
-      "if": {
-        "properties": {
-          "state": {
-            "const": "PLAN_SCORED"
-          }
-        },
-        "required": [
-          "state"
-        ]
-      },
-      "then": {
-        "oneOf": [
-          {
-            "properties": {
-              "score": {
-                "properties": {
-                  "combined": {"minimum": 70},
-                  "verdict": {"const": "PASS"}
-                },
-                "required": ["combined", "verdict"]
-              }
-            },
-            "required": ["score"]
-          },
-          {
-            "properties": {
-              "score": {
-                "properties": {
-                  "combined": {"minimum": 50, "maximum": 69},
-                  "verdict": {"const": "RETRY"}
-                },
-                "required": ["combined", "verdict"]
-              }
-            },
-            "required": ["score"]
-          }
-        ]
-      }
-    },
-    {
-      "description": "EXECUTE_SCORED score gate — PASS proceeds and RETRY remains valid in the configured retry band.",
-      "if": {
-        "properties": {
-          "state": {
-            "const": "EXECUTE_SCORED"
-          }
-        },
-        "required": [
-          "state"
-        ]
-      },
-      "then": {
-        "oneOf": [
-          {
-            "properties": {
-              "score": {
-                "properties": {
-                  "combined": {"minimum": 70},
-                  "verdict": {"const": "PASS"}
-                },
-                "required": ["combined", "verdict"]
-              }
-            },
-            "required": ["score"]
-          },
-          {
-            "properties": {
-              "score": {
-                "properties": {
-                  "combined": {"minimum": 50, "maximum": 69},
-                  "verdict": {"const": "RETRY"}
-                },
-                "required": ["combined", "verdict"]
-              }
-            },
-            "required": ["score"]
-          }
-        ]
-      }
-    },
-    {
-      "description": "REVIEW_SCORED score gate — PASS proceeds and RETRY remains valid in the configured retry band.",
-      "if": {
-        "properties": {
-          "state": {
-            "const": "REVIEW_SCORED"
-          }
-        },
-        "required": [
-          "state"
-        ]
-      },
-      "then": {
-        "oneOf": [
-          {
-            "properties": {
-              "score": {
-                "properties": {
-                  "combined": {"minimum": 70},
-                  "verdict": {"const": "PASS"}
-                },
-                "required": ["combined", "verdict"]
-              }
-            },
-            "required": ["score"]
-          },
-          {
-            "properties": {
-              "score": {
-                "properties": {
-                  "combined": {"minimum": 50, "maximum": 69},
-                  "verdict": {"const": "RETRY"}
-                },
-                "required": ["combined", "verdict"]
-              }
-            },
-            "required": ["score"]
-          }
-        ]
-      }
-    },
     {
       "description": "BLOCKED escalation check — requires retry.attempt ≥ 3 OR score.combined below the configured escalation threshold.",
       "if": {

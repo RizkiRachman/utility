@@ -15,7 +15,8 @@
 #      score threshold) is restored — contract.json.prev, contract.mirror.json,
 #      archive/*/contract.json, .session/*/tasks/*/contract.json. A merely
 #      parseable but schema-invalid snapshot (e.g. score.combined=0 at a
-#      *_SCORED state) is skipped so recovery cannot loop on the same defect.
+#      scored state that is already invalid) is skipped so recovery cannot loop
+#      on the same defect.
 #   5. Template restart: no valid snapshot — restart from
 #      contract/contract.template.json at INIT, preserving session.task_id,
 #      session_bootstrap.ses_id, and service_type extracted from the torn
@@ -37,7 +38,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/contract-lock.sh"
 
-STATES=" INIT PLAN PLAN_SCORED EXECUTE EXECUTE_SCORED REVIEW REVIEW_SCORED COMPLETE BLOCKED "
+STATES=" INIT PLAN EXECUTE REVIEW COMPLETE BLOCKED "
 
 usage() {
     cat <<EOF
