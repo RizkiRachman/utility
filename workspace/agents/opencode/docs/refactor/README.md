@@ -1,4 +1,10 @@
-# Six-state migration — hard-floor patch
+# Six-state migration: hard-floor patch
+
+<p>
+  <img alt="scope: workflow guard" src="https://img.shields.io/badge/scope-workflow%20guard-0969DA">
+  <img alt="states: 6" src="https://img.shields.io/badge/states-6-2d3142">
+  <img alt="status: historical spec" src="https://img.shields.io/badge/status-historical%20spec-f08a59">
+</p>
 
 The six-state machine (R1) and the three review gaps land as one patch spec
 because every file they touch is on the workflow guard's hard floor

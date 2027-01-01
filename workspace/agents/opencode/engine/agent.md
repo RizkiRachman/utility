@@ -85,10 +85,11 @@ INIT → PLAN → EXECUTE → REVIEW → COMPLETE
 agents/     → 17 agent instruction files (orchestrator, product-manager, scrum-master, developer, devops-engineer, quality-analyst, security-engineer, …)
 skills/     → 47 skill directories (system-analyst, writing-plans, spec-driven-development, …)
 commands/   → slash commands (impeccable)
-contract/   → contract.template.json, contract.schema.json, state.template.md
-rules/      → rules.json (state machine transitions, scoring thresholds, cross-model review)
+plugins/    → opencode-workflow-guard/ (guard engine `wf`, `api.sh` accessors, contract/ + rules/ assets), opencode-firecrawl/, opencode-cbmcp/
 doc/        → workflow guides, project.md, gap analysis, reports
 ```
+
+The contract templates, schema, and state machine rules are plugin-owned assets. Call the accessors in `scripts/lib/plugin-assets.sh` (`wf_contract_template`, `wf_contract_schema`, `wf_rules_file`, `wf_rules_dir`) instead of writing a plugin path.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

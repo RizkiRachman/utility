@@ -2,7 +2,11 @@
 
 Fixed, deterministic evaluation tasks for the workflow-state engine (R2-15): each task is a thin wrapper around an existing quality gate so the same checks that ship code also measure it.
 
-![eval tasks](https://img.shields.io/badge/tasks-57-0969DA)
+<p>
+  <img alt="tasks: 57" src="https://img.shields.io/badge/tasks-57-0969DA">
+  <img alt="groups: 9 needs" src="https://img.shields.io/badge/groups-9%20needs-2d3142">
+  <img alt="mode: read-only" src="https://img.shields.io/badge/mode-read--only-1F883D">
+</p>
 
 Run the full set before a release and read the results next to the month-over-month trend in `session/eval-report.md` (produced by `metrics-aggregator.sh --mode monthly` from the `auto-score.sh` JSONL ledger).
 
