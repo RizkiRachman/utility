@@ -62,6 +62,7 @@ This is a reusable orchestration toolkit for AI coding agents. The state machine
 
 | Resource | Content |
 |---|---|
+| [`/opt/engine/doc/end-to-end-workflow.md`](/opt/engine/doc/end-to-end-workflow.md) | End-to-end agent guide: bootstrap to COMPLETE, every step and gate |
 | [`/opt/engine/doc/workflow.md`](/opt/engine/doc/workflow.md) + [`doc/workflow/`](/opt/engine/doc/workflow/README.md) | Canonical state machine, gates, validation rules (5 parts) |
 | [`/opt/engine/doc/health-check.md`](/opt/engine/doc/health-check.md) | Health check dimensions and wiring |
 | [`/opt/engine/doc/project.md`](/opt/engine/doc/project.md) | Project vision, scope, constraints |

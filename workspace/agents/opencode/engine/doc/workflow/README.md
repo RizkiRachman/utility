@@ -7,7 +7,7 @@
 
 The orchestration contract is the shared JSON envelope that tracks every task from start to finish. This directory splits the full workflow reference into 10 focused documents.
 
-**Read first: [01-fundamentals.md](./01-fundamentals.md)** - State machine, contract envelope, and the mandatory read→activity→write protocol.
+**Start with [end-to-end-workflow.md](../end-to-end-workflow.md)** for the whole task path in one page (bootstrap to COMPLETE), then read [01-fundamentals.md](./01-fundamentals.md) for the state machine, contract envelope, and the mandatory read→activity→write protocol.
 
 ## Table of Contents
 
@@ -49,6 +49,7 @@ Scores are computed **before** the corresponding `*_SCORED` state is entered, an
 
 | File | Content | When to Read |
 |------|---------|-------------|
+| [../end-to-end-workflow.md](../end-to-end-workflow.md) | End-to-end agent guide: bootstrap, phases, gates, guard, completion | First read of a session |
 | [01-fundamentals.md](./01-fundamentals.md) | State machine, contract envelope, R/W protocol | Every session start |
 | [02-lifecycle.md](./02-lifecycle.md) | Phase walkthrough, gates, BLOCKED | During planning/execution |
 | [03-agents.md](./03-agents.md) | 17-agent integration matrix, tools, skills | Before delegation |
