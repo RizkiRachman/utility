@@ -122,7 +122,11 @@ if oc:
     expected = set(allowed)
     judge = cfg["models"].get("judge")
     if judge:
+        # The judge may share its model with a reviewer agent (DeepSeek V4.1
+        # Flash reviews and judges), so the ad-hoc judge is excluded from BOTH
+        # sides of the comparison instead of from the allow-list only.
         expected.discard(judge)
+        oc_models = set(oc_models) - {judge}
     if oc_models != expected:
         print(f"[DRIFT] opencode.json model set {sorted(oc_models)} != expected {sorted(expected)}")
         sys.exit(1)

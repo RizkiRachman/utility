@@ -49,6 +49,24 @@
         "find": "      \"interim_unblock\": {\n        \"reason\": \"Bootstrap ordering traps (analysis heat-map #1) deadlocked agents: envelope loss left rules_sha256 unstampable, denying writes and repair alike; docs-only work was denied PLAN->EXECUTE for lacking a scored ledger row.\",\n        \"changes\": [\n          \"write_allowed_states widened to PLAN/EXECUTE/REVIEW so legitimate phase work (including docs) is not write-gated behind a scored ledger\",\n          \"policy_integrity disabled until the manifest-stamp catch-22 is fixed (R7 in docs/planning/refactor-plan.md); re-enable with R7\",\n          \"Revert both to write_allowed_states=[EXECUTE] and policy_integrity=true when refactor-plan R1+R7 land\"\n        ],\n        \"tracked_by\": \"workspace/agents/opencode/docs/planning/refactor-plan.md (R7)\"\n      },\n      \"description\": \"Every task follows the full state machine. Host file writes and recognized shell mutations are allowed in PLAN/EXECUTE/REVIEW (interim; EXECUTE-only after R7); classified MCP mutations follow their explicit state allowlist; every mutating or delivery path passes state, receipt, and terminal-state preflights.\"",
         "with": "      \"description\": \"Every task follows the full state machine. Host file writes and recognized shell mutations are allowed in EXECUTE only (0.8.3 interim_unblock retired with R1+R7); classified MCP mutations follow their explicit state allowlist; every mutating or delivery path passes state, receipt, and terminal-state preflights.\"",
         "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "        \"fallback\": [\n          \"kanari/glm-5.3-flash\"\n        ],",
+        "with": "        \"fallback\": [\n          \"sumopod/glm-5.3-flash\"\n        ],",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "        \"require_reviewer_model\": \"sumopod/glm-5.3-flash\",",
+        "with": "        \"require_reviewer_model\": \"kanari/deepseek-v4.1-flash-1214\",",
+        "count": 1
+      },
+      {
+        "type": "replace",
+        "find": "        \"desc\": \"Separation is model-level: glm-5.3-flash executor vs glm-5.3-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.\",",
+        "with": "        \"desc\": \"Separation is model-level: glm-5.3-flash executor vs deepseek-v4.1-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.\",",
+        "count": 1
       }
     ]
   },
