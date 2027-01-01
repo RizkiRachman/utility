@@ -6,7 +6,7 @@
 # and phase-exit.sh all resolve the active contract through this library instead
 # of re-deriving their own default. The chain mirrors resolveSessionLayout in
 # plugins/opencode-workflow-guard/guard.js and the block at the top of
-# workflow-controller.sh (pinned by T34-controller-session-dir.sh):
+# workflow-controller.sh (pinned by session/controller-session-dir.sh):
 #
 #   0. explicit CONTRACT_FILE wins (eval harnesses, sanctioned overrides)
 #   1. WORKFLOW_SESSION_DIR -> <dir>/contract.json

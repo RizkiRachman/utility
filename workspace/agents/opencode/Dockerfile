@@ -402,8 +402,8 @@ RUN set -eux; \
 
 # Fail the build if a stale or unclean doc ships in the engine tree. Both
 # gates report checkout-only assertions as N/A in the deployed layout.
-RUN bash /opt/engine/scripts/eval-tasks/T20-doc-hygiene.sh \
- && bash /opt/engine/scripts/eval-tasks/T3-doc-style.sh
+RUN bash /opt/engine/scripts/eval-tasks/docs/doc-hygiene.sh \
+ && bash /opt/engine/scripts/eval-tasks/docs/doc-style.sh
 
 # Drop back to the runtime user; nothing below needs root.
 USER node

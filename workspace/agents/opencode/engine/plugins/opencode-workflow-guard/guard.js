@@ -12,7 +12,7 @@ const PLUGIN_DIR = dirname(fileURLToPath(import.meta.url));
 // workflow-guard plugin.
 //
 // Matching semantics mirror scripts/lib/guard-matcher.sh (the canonical bash
-// implementation). T29-guard-hardening.sh pins bash/JS parity on a shared
+// implementation). guard/hardening-corpus.sh pins bash/JS parity on a shared
 // corpus; when you change one side, change both and extend the corpus.
 
 // Match on name tokens, never exact names: MCP hosts prefix tools with a
@@ -273,7 +273,7 @@ export function classifyTool(tool, argTokens = [], policy = POLICY) {
   }
   return "unclassified";
 }
-// Back-compat alias (T27/T5 probe the mutation predicate by name).
+// Back-compat alias (guard/retrieval-policy.sh and workflow/controller-integration.sh probe the mutation predicate by name).
 const isMutatingMcpTool = (tool, argTokens) => classifyTool(tool, argTokens) === "mutate";
 export function shellMutates(cmd, policy = POLICY) {
   const command = String(cmd || "");
@@ -299,9 +299,9 @@ const argTokensOf = (args) => [args.action, args.operation, args.mode]
 // step: a CONTRACT_FILE carried in the host process env is a sanctioned
 // tooling override for DIRECT controller invocations only. The hook always
 // derives the envelope from its workspace directory and controllerEnv
-// overwrites whatever CONTRACT_FILE the host process carried (T29 sections
+// overwrites whatever CONTRACT_FILE the host process carried (guard/hardening-corpus.sh sections
 // E/F pin exactly that override). Keep both sides in sync
-// (T34-controller-session-dir.sh pins the controller side):
+// (session/controller-session-dir.sh pins the controller side):
 //   1. WORKFLOW_SESSION_DIR -> that dir's contract.json (explicit session dir)
 //   2. sanitized OPENCODE_SESSION_ID under WORKFLOW_SESSION_ROOT
 //      (<root>/<parent>/<ses_id> when OPENCODE_PARENT_SESSION_ID is set and

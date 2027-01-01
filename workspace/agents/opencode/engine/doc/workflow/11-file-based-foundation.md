@@ -24,7 +24,7 @@ Status: landed in shadow mode. Everything here is additive: existing gates and t
 
 ## Regression Gate
 
-`scripts/eval-tasks/T30-foundation.sh` asserts the template revision field, the rollout block, the outcome constants, that a normal transition increments the revision, `STALE_REVISION` on mismatch with no write, `ALREADY_APPLIED` on a duplicate key with exactly one commit, journal intent and commit lines, the `--recover` report, and that a session without a journal still transitions.
+`scripts/eval-tasks/workflow/foundation.sh` asserts the template revision field, the rollout block, the outcome constants, that a normal transition increments the revision, `STALE_REVISION` on mismatch with no write, `ALREADY_APPLIED` on a duplicate key with exactly one commit, journal intent and commit lines, the `--recover` report, and that a session without a journal still transitions.
 
 ## Deferred
 

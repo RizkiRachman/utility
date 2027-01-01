@@ -94,7 +94,7 @@ or out-of-range values are ignored so a damaged rules file cannot widen a gate.
 `validate-contract.sh` and `persist-contract.sh` both source this resolver, so
 a score that passes persistence also passes validation. `persist-contract.sh`
 honours `PERSIST_RULES_FILE` to resolve verdicts against an alternate rules
-file (used by `T48-score-threshold-single-source.sh`). T48 also proves the
+file (used by `governance/score-threshold.sh`). score-threshold also proves the
 regression this replaced: a Core envelope with `score.combined=70` used to be
 stamped PASS from a hardcoded literal while validation required 75; it is now
 stamped RETRY consistently.

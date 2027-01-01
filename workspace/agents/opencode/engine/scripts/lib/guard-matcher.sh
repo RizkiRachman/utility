@@ -3,7 +3,7 @@
 #
 # Single source of truth for the matching semantics shared by the controller
 # (scripts/workflow-controller.sh) and the plugin (guard.js mirrors these
-# functions in TypeScript-free JavaScript; T29-guard-hardening.sh pins parity).
+# functions in TypeScript-free JavaScript; guard/hardening-corpus.sh pins parity).
 #
 # PURE FUNCTIONS ONLY: no writes, no network, no side effects, no globals
 # mutated. Every function takes its inputs as arguments and prints results or
@@ -472,7 +472,7 @@ wf_confirm_parse_token() {
 # Full shell verdict: prints the reason code for a denial, or WF_ALLOW, and
 # returns 0 when the command must be denied, 1 when it is allowed.
 # This is the single decision point shared by the controller and mirrored by
-# guard.js (T29 pins identical verdicts on a parity corpus).
+# guard.js (hardening-corpus pins identical verdicts on a parity corpus).
 guard_shell_verdict() {
   local cmd="$1"
   shift
@@ -490,7 +490,7 @@ guard_shell_verdict() {
       # mysession/notes.md no longer trips the session/ entry while
       # sandbox/session/x still does. Bare filename patterns keep the
       # conservative substring probe: an opaque command cannot be parsed
-      # into arguments (T29 corpus pins open-contract.json-write as denied).
+      # into arguments (hardening-corpus pins open-contract.json-write as denied).
       if [[ "$base" == */* ]]; then
         guard_slash_pattern_at_boundary "$cmd" "$base" && { echo "WF_OPAQUE_SHELL"; return 0; }
       elif [[ "$cmd" == *"$base"* ]]; then

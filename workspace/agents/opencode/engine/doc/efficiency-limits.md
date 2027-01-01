@@ -11,12 +11,12 @@ checkable proxy for a proven outcome.
 
 | Concern | Enforcement | Evidence |
 |---|---|---|
-| Phases instrumented per task | `phase-telemetry.sh coverage` checks start/stop pairs by task class and task id; exits nonzero when a required phase is missing | T17 |
-| Cycle time, tokens, verdict by phase/class | `phase-telemetry.sh report` aggregates completed runs only; malformed rows and orphaned starts are excluded | T7 |
-| Learning record validity | `learning-record.sh` requires evidence, verifier, and expiry; stable keys update in place | T8 |
-| Learning reuse | `learning-record.sh hit` / `impact` count reuse of a record across tasks | T18 |
-| Judge aggregation behavior | `T9` checks verdict math and jitter on labelled fixtures | T9 |
-| Completion evidence | `pre_completion` requires the ledger, bootstrap receipt, judge-backed REVIEW, current-task PLAN/EXECUTE/REVIEW rows, and an active learning record | T15 |
+| Phases instrumented per task | `phase-telemetry.sh coverage` checks start/stop pairs by task class and task id; exits nonzero when a required phase is missing | telemetry-coverage |
+| Cycle time, tokens, verdict by phase/class | `phase-telemetry.sh report` aggregates completed runs only; malformed rows and orphaned starts are excluded | phase-telemetry |
+| Learning record validity | `learning-record.sh` requires evidence, verifier, and expiry; stable keys update in place | context-provenance |
+| Learning reuse | `learning-record.sh hit` / `impact` count reuse of a record across tasks | learning-impact |
+| Judge aggregation behavior | `judge-agreement` checks verdict math and jitter on labelled fixtures | judge-agreement |
+| Completion evidence | `pre_completion` requires the ledger, bootstrap receipt, judge-backed REVIEW, current-task PLAN/EXECUTE/REVIEW rows, and an active learning record | enforcement-gates |
 
 ## Explicit limits
 
@@ -30,7 +30,7 @@ checkable proxy for a proven outcome.
    `start`/`stop`; `coverage` can detect a missing phase after the fact, but
    nothing in the runtime emits the events automatically. Coverage proves a
    phase was recorded, not that the instrumentation fired at the true boundary.
-3. **Judge agreement is aggregation-level.** `T9` runs deterministic verdict
+3. **Judge agreement is aggregation-level.** `judge-agreement` runs deterministic verdict
    math over fixture labels and jitters a numeric score. It does not measure
    agreement between two real model judges on independently labelled real
    tasks. That needs a production-labelled dataset; the repository cannot

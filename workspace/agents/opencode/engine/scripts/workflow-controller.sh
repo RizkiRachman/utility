@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/lib/contract-lock.sh"
 source "$SCRIPT_DIR/lib/plugin-assets.sh"
 # Session-envelope resolution chain (G0). Mirrors resolveSessionLayout in
 # plugins/opencode-workflow-guard/guard.js - keep both sides identical
-# (T34-controller-session-dir.sh pins the chain end to end):
+# (session/controller-session-dir.sh pins the chain end to end):
 #   0. explicit CONTRACT_FILE wins (eval harnesses, sanctioned overrides)
 #   1. WORKFLOW_SESSION_DIR -> <dir>/contract.json (explicit session dir
 #      wins over the derived per-session path)
@@ -52,7 +52,7 @@ if [[ -z "$CONTRACT" ]]; then
     else
       CONTRACT="session/contract.json"
       # No runtime id: use the guard's own resolver so hook and controller
-      # agree when the runtime identity env is absent (T41 pins parity).
+      # agree when the runtime identity env is absent (session/resolution-parity.sh pins parity).
       RESOLVER="$ENGINE_ROOT/scripts/workflow-envelope-resolve.mjs"
       if [[ -f "$RESOLVER" ]] && command -v node >/dev/null 2>&1; then
         DISCOVERED="$(node "$RESOLVER" "$(pwd)" 2>/dev/null || true)"
@@ -74,7 +74,7 @@ if [[ -n "${OPENCODE_SESSION_ID:-}" ]] && wf_id_ok "$OPENCODE_SESSION_ID"; then
 fi
 RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
 SCHEMA="${SCHEMA_FILE:-$(wf_contract_schema)}"
-# Canonical matcher: one decision point shared with guard.js (T29 pins parity).
+# Canonical matcher: one decision point shared with guard.js (guard/hardening-corpus.sh pins parity).
 source "$SCRIPT_DIR/lib/guard-matcher.sh"
 # Scoped structural override (host-only, default off). The verifier is inert
 # unless WORKFLOW_CONFIRM_FEATURE=1; confirm_lane_allows is called only then.
@@ -422,7 +422,7 @@ denial_fix_command() {
 denial_payload() {
   local code="$1" msg="$2" fix payload missing
   # Keep the human recovery hint out of the payload: a caller that parses
-  # the deny line for the Recovery command (T55) must see exactly one
+  # the deny line for the Recovery command (contract/recovery-target-alignment.sh) must see exactly one
   # command, never the JSON-escaped copy of the same hint.
   missing="${msg%% Recovery: *}"
   [[ "$(jq -r '.enforcement.denial_payload.enabled // false' "$RULES" 2>/dev/null || echo false)" == "true" ]] || return 0
@@ -576,7 +576,7 @@ shell_mutating() {
 #   - governance.rules_sha256 is AUDIT metadata: stamped at INIT->PLAN by
 #     transition.sh, stamped here on first use, and re-stamped (audited) when
 #     the rules file legitimately changes mid-session. Sanctioned
-#     reconfiguration - T15 tunes require_score between transitions - is never
+#     reconfiguration - workflow/enforcement-gates.sh tunes require_score between transitions - is never
 #     denied on its account; deployed-layout rules/ is shell- and tool-gated.
 #   - the runtime policy manifest gates ENGINE SCRIPTS: stamped on first use,
 #     verified at every transition, tamper = deny.

@@ -31,7 +31,7 @@ validate_evidence() {
     kind="${item%%:*}"; val="${item#*:}"
     case "$kind" in
       file)   [[ -f "$val" ]] || { echo "learning-record: evidence file missing: $val" >&2; return 1; } ;;
-      test)   [[ -f "$val" || -f "$val.sh" || -f "scripts/eval-tasks/$val.sh" ]] || { echo "learning-record: evidence test missing: $val" >&2; return 1; } ;;
+      test)   [[ -f "$val" || -f "$val.sh" || -f "scripts/eval-tasks/$val.sh" ]] || compgen -G "scripts/eval-tasks/*/$val.sh" >/dev/null || compgen -G "scripts/eval-tasks/*/$val" >/dev/null || { echo "learning-record: evidence test missing: $val" >&2; return 1; } ;;
       pr|commit|review) [[ -n "$val" ]] || return 1 ;;
       *) echo "learning-record: unknown evidence kind: $kind" >&2; return 1 ;;
     esac

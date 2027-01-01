@@ -21,8 +21,8 @@ engine_boot_checks() {
   # engine update can restore an older snapshot after the build gate ran, so
   # the deployed docs must be revalidated at startup.
   failed_gates=""
-  for gate in /opt/engine/scripts/eval-tasks/T20-doc-hygiene.sh \
-              /opt/engine/scripts/eval-tasks/T3-doc-style.sh; do
+  for gate in /opt/engine/scripts/eval-tasks/docs/doc-hygiene.sh \
+              /opt/engine/scripts/eval-tasks/docs/doc-style.sh; do
     [ -f "$gate" ] || continue
     name=$(basename "$gate")
     echo "[entrypoint] engine boot: doc gate $name"

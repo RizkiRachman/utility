@@ -203,7 +203,7 @@
     ]
   },
   {
-    "file": "workspace/agents/opencode/engine/scripts/eval-tasks/T15-enforcement-gates.sh",
+    "file": "workspace/agents/opencode/engine/scripts/eval-tasks/workflow/enforcement-gates.sh",
     "ops": [
       {
         "type": "replace",

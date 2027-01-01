@@ -4,7 +4,7 @@
 
 Contract-driven state machine orchestration engine for AI agent workflows: 17 agents, 47 skills, gated scoring on every delegation.
 
-Inventory is pinned: 47 skills are the `SKILL.md` manifests under `engine/skills/` (vendored plugin skills under `engine/plugins/` are third-party content, not counted); 17 agents are the instruction files in `engine/agents/`; 5 MCP servers are the `.mcp.servers` keys in `config/opencode.json`. `T20-doc-hygiene.sh` keeps README, tree, and config in agreement.
+Inventory is pinned: 47 skills are the `SKILL.md` manifests under `engine/skills/` (vendored plugin skills under `engine/plugins/` are third-party content, not counted); 17 agents are the instruction files in `engine/agents/`; 5 MCP servers are the `.mcp.servers` keys in `config/opencode.json`. `docs/doc-hygiene.sh` keeps README, tree, and config in agreement.
 
 <p>
   <img alt="states: 8 + BLOCKED" src="https://img.shields.io/badge/states-8%20%2B%20BLOCKED-0969DA">
@@ -277,7 +277,7 @@ Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by p
 | Workflow guard | `/opt/engine/scripts/unblock-session.sh` | Host-authorized, audited recovery from `BLOCKED`; requires `WORKFLOW_OPERATOR_OVERRIDE=1` |
 | Workflow guard | `/opt/engine/scripts/workflow-controller.sh` | Central WorkflowPolicy boundary: protected artifacts, state gates, lanes, break-glass, hash-chained audit |
 | Workflow guard | `/opt/engine/scripts/lib/guard-matcher.sh` | Canonical shell and path matcher; mirrored by `plugins/opencode-workflow-guard/guard.js` |
-| Workflow guard | `/opt/engine/scripts/eval-tasks/T29-guard-hardening.sh` | Guard regression gate: bash/JS parity corpus, controller, scoring, lane and resilience checks |
+| Workflow guard | `/opt/engine/scripts/eval-tasks/guard/hardening-corpus.sh` | Guard regression gate: bash/JS parity corpus, controller, scoring, lane and resilience checks |
 | Boot and runtime | `/opt/engine/scripts/boot/engine-check.sh` | Boot-time engine validation |
 | Boot and runtime | `/opt/engine/scripts/boot/mcp-check.sh` | Boot-time MCP readiness probe |
 | Boot and runtime | `/opt/engine/scripts/mcp-health.sh` | MCP health probes |
@@ -447,7 +447,7 @@ The mounted `OPENCODE_WORKSPACE` is already the sandbox root. After `get_session
 - [x] Knowledge persistence verification (scripts/verify-knowledge.sh)
 - [x] Cross-session learning feedback loop (agents/orchestrator.md, /opt/engine/agents/learner.md)
 - [x] Code graph MCP server (codebase-memory-mcp baked binary; stdio; SQLite graph; usage guide at config/cbmcp-usage.md)
-- [x] Atomic file-lock release and RACE_TOLERANCE_PCT contention tolerance (scripts/lib/common.sh, eval T5/T23)
+- [x] Atomic file-lock release and RACE_TOLERANCE_PCT contention tolerance (scripts/lib/common.sh, eval controller-integration/portable-locking)
 - [x] Session-scoped sandbox (project-root `sandbox/`, one folder per session, gitignored contents, `enforcement.sandbox` policy)
 - [ ] Skill registry publishing
 

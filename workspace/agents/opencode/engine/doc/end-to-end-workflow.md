@@ -885,7 +885,7 @@ engine/
 │           └── state.template.md       append-only state log template
 └── scripts/                  bootstrap, transition, scoring, validation, recovery
     ├── lib/                  shared libraries (session chain, paths, guard matcher)
-    └── eval-tasks/           T-series regression checks
+    └── eval-tasks/           grouped regression checks (contract/, workflow/, guard/, session/, governance/, platform/, docs/)
 ```
 
 ## 23. Related Documentation

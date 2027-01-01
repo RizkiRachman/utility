@@ -81,7 +81,7 @@ removed on exit. A missing path still fails with a clear message.
 
 ### Test fixture
 
-`eval-tasks/T15-enforcement-gates.sh` no longer tunes the legacy
+`eval-tasks/workflow/enforcement-gates.sh` no longer tunes the legacy
 `PLAN_SCORED → EXECUTE` edge; it tunes `PLAN → EXECUTE` only, which is what the
 six-state machine carries.
 
