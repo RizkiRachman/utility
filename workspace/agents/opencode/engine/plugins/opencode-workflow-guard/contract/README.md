@@ -2,6 +2,12 @@
 
 Orchestration envelope definitions for the Workflow State Engine: schema, seed templates, and state log template.
 
+<p>
+  <img alt="files: 5 definitions" src="https://img.shields.io/badge/files-5%20definitions-0969DA">
+  <img alt="schema: draft 2020-12" src="https://img.shields.io/badge/schema-draft%202020--12-2d3142">
+  <img alt="state: version-controlled" src="https://img.shields.io/badge/state-version--controlled-1F883D">
+</p>
+
 **All files here are version-controlled definitions**: no runtime state.
 
 ## Table of Contents

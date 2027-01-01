@@ -6,6 +6,12 @@
   <img alt="status: historical spec" src="https://img.shields.io/badge/status-historical%20spec-f08a59">
 </p>
 
+## Table of Contents
+
+1. [Apply on the host (unguarded shell, repo root)](#apply-on-the-host-unguarded-shell-repo-root)
+2. [What the spec changes](#what-the-spec-changes)
+3. [Rollback](#rollback)
+
 The six-state machine (R1) and the three review gaps land as one patch spec
 because every file they touch is on the workflow guard's hard floor
 (`WF_HARD_FLOOR_PATTERNS`, never overridable from a guarded session):

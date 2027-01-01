@@ -4,6 +4,14 @@ Behavior-preserving code simplification and readability-focused refactoring for 
 
 ![skill](https://img.shields.io/badge/skill-simplify-8250DF) ![scope](https://img.shields.io/badge/changes-behavior%20preserving-1F883D)
 
+## Table of Contents
+
+1. [Overview](#overview)
+2. [Usage](#usage)
+3. [Scope](#scope)
+4. [Source](#source)
+5. [Installation](#installation)
+
 ## Overview
 
 Simplify reviews and rewrites code for clarity without changing behavior: readability, maintainability, and reducing unnecessary complexity. In this engine it is a runnable skill under `/opt/engine/skills/simplify/`, loaded on demand with `/skill simplify`. It typically runs after the `developer` or `fixer` agent lands a change and before `quality-analyst` review.
