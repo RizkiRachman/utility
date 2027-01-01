@@ -99,14 +99,14 @@ The contract templates, schema, and state machine rules are plugin-owned assets.
 
 ### Deployment Layout
 
-The engine ships inside the container image (`COPY engine/ /opt/engine/`) and is exposed to OpenCode through symlinks in the config directory. Agents read it at `/opt/engine/`:
+The engine ships inside the container image (`COPY engine/ /opt/engine/`) and is exposed to OpenCode in the config directory (symlinks for `agent.md`, `agents/`, `commands/`, `usage/`, `doc/`; a copy of `skills/`). Agents read it at `/opt/engine/`:
 
 ```
 ~/.config/opencode/
    ├── opencode.json → (bind-mounted) config/opencode.json
    ├── agent.md   → /opt/engine/agent.md      (instructions[0])
    ├── agents/    → /opt/engine/agents/        17 agent instruction files
-   ├── skills/    → /opt/engine/skills/        47 skill directories
+   ├── skills/    ← copied from /opt/engine/skills/   47 skill directories
    ├── commands/  → /opt/engine/commands/      slash commands
    ├── usage/     → /opt/engine/usage/         3 tool usage guides
    └── doc/       → /opt/engine/doc/           workflow guides, reports
