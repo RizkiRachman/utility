@@ -355,7 +355,7 @@ Run the health-check protocol from doc/health-check.md to evaluate the current w
 3. Review doc/workflow/*.md against actual scripts/*.sh - flag docs drift
 4. Check session/health-record.md for score trend (up/down/flat)
 5. Check session/state.md last 5 entries - spot recurring patterns
-6. Cross-reference wf_rules_file agent_states with actual agents/*.md - are agents in sync with rules?
+6. Cross-reference `wf_rules_file` agent_states with actual agents/*.md - are agents in sync with rules?
 7. ctx_delta({scope: "compare", base_ref: "main"}) - any unexpected scope creep?
 
 If health_score < 90: produce a gap analysis + fix plan (like the 15-gap campaign)

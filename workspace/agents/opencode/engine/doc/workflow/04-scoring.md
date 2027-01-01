@@ -2,7 +2,7 @@
 
 # Part D - Scoring & Governance
 
-> Source of truth: wf_rules_file §scoring
+> Source of truth: `wf_rules_file` §scoring
 > See [doc/workflow/README.md](../workflow/README.md) for index.
 
 This part defines how every delegation is scored across 3 tiers, what validation gates can block transitions, and the governance rules that constrain all agent behavior.
