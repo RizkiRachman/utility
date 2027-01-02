@@ -6,8 +6,10 @@ set -uo pipefail
 
 ENGINE_ROOT="${ENGINE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 WF_ROOT="${OPENCODE_WORKFLOW_ROOT:-$ENGINE_ROOT/.opencode/workflow}"
-RULES_SRC="$ENGINE_ROOT/rules"
-CONTRACT_SRC="$ENGINE_ROOT/plugins/opencode-workflow-guard/contract"
+# Plugin-owned assets are resolved through the accessors, never a plugin path.
+source "$ENGINE_ROOT/scripts/lib/plugin-assets.sh"
+RULES_DIR="$(wf_rules_dir)"
+CONTRACT_SRC="$(wf_contract_dir)"
 WITH_SESSION_PROJECTIONS=0
 [ "${1:-}" = "--with-session-projections" ] && WITH_SESSION_PROJECTIONS=1
 
@@ -37,9 +39,12 @@ stamp_asset() {
 
 mkdir -p "$WF_ROOT/rules" "$WF_ROOT/contract" || die "cannot create workflow root: $WF_ROOT"
 
-for a in rules.json rules.schema.json reason-codes.json parent_pointer.schema.json; do
-  stamp_asset "$RULES_SRC/$a" "$WF_ROOT/rules/$a"
-done
+rules_count=0
+while IFS= read -r src; do
+  [ -n "$src" ] || continue
+  stamp_asset "$src" "$WF_ROOT/rules/$(basename "$src")"
+  rules_count=$((rules_count + 1))
+done < <(wf_rules_assets)
 for a in contract.schema.json contract.template.json meta-contract.template.json README.md state.template.md; do
   stamp_asset "$CONTRACT_SRC/$a" "$WF_ROOT/contract/$a"
 done
@@ -53,4 +58,4 @@ if [ "$WITH_SESSION_PROJECTIONS" = "1" ]; then
   done
 fi
 
-printf 'workflow-layout-init: rules_assets=%s contract_assets=%s root=%s\n' 4 5 "$WF_ROOT"
+printf 'workflow-layout-init: rules_assets=%s contract_assets=%s root=%s\n' "$rules_count" 5 "$WF_ROOT"

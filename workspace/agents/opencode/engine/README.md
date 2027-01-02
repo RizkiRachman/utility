@@ -312,7 +312,7 @@ engine/
 ├── usage/                 ← Tool usage guides (lean-ctx, context7, opencode)
 ├── doc/                   ← Workflow, project, and health-check docs
 ├── plugins/               ← vendored first-party plugins (firecrawl, cbmcp, workflow-guard)
-│   └── opencode-workflow-guard/  ← guard engine (`wf` + `src/` + `action/`), `api.sh` accessors, `contract/` templates + schema, `rules/` state machine
+│   └── opencode-workflow-guard/  ← guard engine (`wf` + `src/` + `action/`), `api.sh` accessors, `scripts/` guard entrypoints, `contract/` templates + schema, `rules/` state machine
 ├── scripts/               ← automation & validation scripts (see table above)
 ├── templates/             ← judge-prompt.md
 ├── .githooks/             ← pre-commit hook (bash -n sweep + cross-references + doc style)

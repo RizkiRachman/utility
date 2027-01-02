@@ -254,7 +254,7 @@ opencode/
     ├── skills/                  # 47 skill directories
     ├── commands/                # 1 slash command (impeccable)
     ├── plugins/
-    │   ├── opencode-workflow-guard/  # Guard plugin: wf engine, src/, action/, api.sh, contract/, rules/
+    │   ├── opencode-workflow-guard/  # Guard plugin: wf engine, src/, action/, scripts/, api.sh, contract/, rules/
     │   ├── opencode-firecrawl/       # Vendored Firecrawl plugin
     │   └── opencode-cbmcp/           # Code-graph plugin
     ├── scripts/                 # Automation & validation scripts (incl. boot/)

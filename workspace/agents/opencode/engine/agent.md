@@ -85,7 +85,7 @@ INIT → PLAN → EXECUTE → REVIEW → COMPLETE
 agents/     → 17 agent instruction files (orchestrator, product-manager, scrum-master, developer, devops-engineer, quality-analyst, security-engineer, …)
 skills/     → 47 skill directories (system-analyst, writing-plans, spec-driven-development, …)
 commands/   → slash commands (impeccable)
-plugins/    → opencode-workflow-guard/ (guard engine `wf`, `api.sh` accessors, contract/ + rules/ assets), opencode-firecrawl/, opencode-cbmcp/
+plugins/    → opencode-workflow-guard/ (guard engine `wf`, `api.sh` accessors, scripts/ entrypoints, contract/ + rules/ assets), opencode-firecrawl/, opencode-cbmcp/
 doc/        → workflow guides, project.md, gap analysis, reports
 ```
 

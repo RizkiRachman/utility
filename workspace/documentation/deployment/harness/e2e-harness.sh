@@ -99,7 +99,7 @@ ok "scaffold syntax" "$(bash -n "$SCaffold" 2>/dev/null && echo y || echo n)" y
 
 # Isolated scaffold run: clone static assets into a fixture engine root.
 mkdir -p "$WORK/eng/plugins" "$WORK/eng/scripts/lib"
-cp -R "$(wf_plugin_dir)" "$WORK/eng/plugins/opencode-workflow-guard"
+cp -R "$(wf_plugin_dir)" "$WORK/eng/plugins/$(basename "$(wf_plugin_dir)")"
 cp "$ROOT/scripts/lib/plugin-assets.sh" "$WORK/eng/scripts/lib/"
 cp "$ROOT/scripts/workflow-layout-init.sh" "$WORK/eng/scripts/"
 r1="$(ENGINE_ROOT="$WORK/eng" OPENCODE_WORKFLOW_ROOT="$WORK/eng/.opencode/workflow" bash "$WORK/eng/scripts/workflow-layout-init.sh" 2>&1)"
