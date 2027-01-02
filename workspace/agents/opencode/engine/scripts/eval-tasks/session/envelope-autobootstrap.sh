@@ -23,7 +23,7 @@ if command -v node >/dev/null 2>&1; then
   out=$(node --input-type=module -e '
     import fs from "node:fs";
     import path from "node:path";
-    const script = process.argv[1], root = process.argv[2], g = process.argv[3];
+    const script = process.argv[1], root = process.argv[2], g = process.argv[3], rulesSrc = process.argv[4];
     process.env.SESSION_BOOTSTRAP_SCRIPT = script;
     process.env.WORKFLOW_SESSION_ROOT = root;
     process.env.OPENCODE_SESSION_ID = "ses_t40";
@@ -34,8 +34,7 @@ if command -v node >/dev/null 2>&1; then
     const before = fs.readFileSync(layout.contract);
     fs.writeFileSync(path.join(dir, "rules.json"), "corrupt");
     const refreshed = m.refreshEngineArtifacts(layout);
-    const engineRoot = path.dirname(path.dirname(script));
-    const ruleSrc = fs.readFileSync(path.join(engineRoot, "plugins", "opencode-workflow-guard", "rules", "rules.json"));
+    const ruleSrc = fs.readFileSync(rulesSrc);
     process.stdout.write(JSON.stringify({
       contract: present("contract.json"),
       schema: present("contract.schema.json"),
@@ -47,7 +46,7 @@ if command -v node >/dev/null 2>&1; then
       stateUntouched: !refreshed.includes("state.md"),
       refreshedRules: refreshed.includes("rules.json"),
     }));
-  ' "$(wf_plugin_asset scripts/session-isolation-guard.sh)" "$D" "$G")
+  ' "$(wf_plugin_asset scripts/session-isolation-guard.sh)" "$D" "$G" "$(wf_rules_file)")
 
   ok "contract copied" "$(printf '%s' "$out" | jq -r '.contract')" "true"
   ok "schema copied" "$(printf '%s' "$out" | jq -r '.schema')" "true"
