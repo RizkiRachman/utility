@@ -39,8 +39,7 @@ const MUTATING_INTERPRETERS = new Set(["python", "python2", "python3", "node", "
 const DEFAULT_LANE = ["index_repository"];
 const CONTROLLER = process.env.WORKFLOW_CONTROLLER || "/opt/engine/scripts/workflow-controller.sh";
 const RULES = process.env.RULES_FILE
-  || (existsSync(join(PLUGIN_DIR, "rules", "rules.json")) ? join(PLUGIN_DIR, "rules", "rules.json")
-    : existsSync(join(PLUGIN_DIR, "rules.json")) ? join(PLUGIN_DIR, "rules.json") : "");
+  || (existsSync(join(PLUGIN_DIR, "rules", "rules.json")) ? join(PLUGIN_DIR, "rules", "rules.json") : "");
 
 // Envelope auto-bootstrap (G0). The first tool event creates the per-tab
 // envelope from engine templates using the runtime id adopted by the hook.
