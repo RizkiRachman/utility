@@ -234,7 +234,7 @@ Scores are computed **before** the scored phase advances: the phase's ledger row
 
 ## Scripts
 
-Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by purpose:
+Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by purpose. Guard-owned scripts are implemented in the workflow-guard plugin (`plugins/opencode-workflow-guard/scripts/`); the `engine/scripts/<name>.sh` files are thin shims that locate the plugin through `scripts/lib/plugin-assets.sh` and exec the implementation, so the table below stays the stable public entrypoints:
 
 | Group | Script | Purpose |
 |---|---|---|

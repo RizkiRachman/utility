@@ -97,7 +97,7 @@ fi
 # production scorer. Compare identical contracts with and without that event.
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir "$D/denied" "$D/clean"
-template="$SCRIPT_DIR/../../../plugins/opencode-workflow-guard/contract/contract.template.json"
+template="$(wf_contract_template)"
 rules="$(wf_rules_file)"
 if cp "$template" "$D/denied/contract.json" && cp "$template" "$D/clean/contract.json"; then
   printf '%s\n' '{"op":"pre_tool_action","status":"deny"}' > "$D/denied/workflow-audit.jsonl"

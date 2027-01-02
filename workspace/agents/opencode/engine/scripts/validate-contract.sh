@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/validate-contract.sh — engine entrypoint; the implementation lives in the
-# workflow-guard plugin (plugins/opencode-workflow-guard/scripts/validate-contract.sh).
+# implementation: workflow-guard plugin (resolved through lib/plugin-assets.sh).
 if [[ -z "${_WFPLUGIN_Sourced:-}" ]]; then
     _WF_SHIM_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/lib" && pwd)"
     # shellcheck disable=SC1091

@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
 C="$(wf_plugin_asset scripts/workflow-controller.sh)"
-G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
+G="$(wf_plugin_asset guard.js)"
 M="$ENGINE/scripts/lib/guard-matcher.sh"
 L="$(wf_plugin_asset scripts/learning-record.sh)"
 RULES_SRC="$(wf_rules_file)"
@@ -29,7 +29,7 @@ ckne() { [[ "$2" != "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAI
 export CONTRACT_FILE="$D/contract.json"
 export RULES_FILE="$D/rules.json"
 export AUDIT_FILE="$D/audit.jsonl"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
+cp "$(wf_contract_template)" "$D/contract.json"
 jq '.session.task_id = "t29-guard" | .governance.memory_bootstrap.at = "2026-12-30T00:00:00Z"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 cp "$RULES_SRC" "$D/rules.json"
 printf 'state log\n' > "$D/state.md"
@@ -227,7 +227,7 @@ ck "B6 traversal dots" "$(ctl pre_shell --command "echo x > $D/session/../scores
 # B7 direct tool edits of policy files denied.
 ck "B7 edit rules.json" "$(ctl pre_tool_action --tool edit --target "$D/rules/rules.json")" deny
 ck "B7 edit guard.js" \
-  "$(ctl pre_tool_action --tool lean-ctx_ctx_patch --target "$ENGINE/plugins/opencode-workflow-guard/guard.js")" deny
+  "$(ctl pre_tool_action --tool lean-ctx_ctx_patch --target "$(wf_plugin_asset guard.js)")" deny
 ck "B7 edit controller" \
   "$(ctl pre_tool_action --tool write --target "$(wf_plugin_asset scripts/workflow-controller.sh)")" deny
 

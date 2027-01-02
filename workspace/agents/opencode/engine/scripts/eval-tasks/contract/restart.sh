@@ -24,7 +24,7 @@ ok "restart script executable" "$(test -x "$RS" && echo yes || echo no)" "yes"
 A="$D/a"; mkdir -p "$A"
 CA="$A/contract.json"
 jq '.state="EXECUTE" | .revision=5 | .session.task_id="t45a" | .session_bootstrap.ses_id="t45a" | .score.combined=80 | .score.verdict="PASS"' \
-  "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CA"
+  "$(wf_contract_template)" > "$CA"
 cp "$CA" "$CA.prev"
 printf '{"torn' > "$CA"
 out=$(CONTRACT_FILE="$CA" bash "$RS" --reason torn --agent orchestrator); rc=$?
@@ -62,7 +62,7 @@ ok "C untouched" "$(sha256sum "$CC" | cut -d' ' -f1)" "$SHA_C"
 Dx="$D/d"; mkdir -p "$Dx"
 CD="$Dx/contract.json"
 jq '.state="BLOCKED" | .session.task_id="t45d" | .session_bootstrap.ses_id="t45d"' \
-  "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CD"
+  "$(wf_contract_template)" > "$CD"
 printf '{"state":"EXECUTE","revision":1,"session":{"task_id":"old"},"session_bootstrap":{"ses_id":"t45d","parent_id":null}}' > "$CD.prev"
 SHA_D=$(sha256sum "$CD" | cut -d' ' -f1)
 CONTRACT_FILE="$CD" bash "$RS" --reason blocked > "$Dx/out" 2>&1; rc=$?
@@ -84,7 +84,7 @@ ok "E healthy no-op rc" "$rc" "0"
 F="$D/f"; mkdir -p "$F"
 CF="$F/contract.json"
 jq '.state="EXECUTE" | .session.task_id="t45f" | .session_bootstrap.ses_id="t45f"' \
-  "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CF"
+  "$(wf_contract_template)" > "$CF"
 SHA_F=$(sha256sum "$CF" | cut -d' ' -f1)
 out=$(CONTRACT_FILE="$CF" bash "$RS" --reason healthy); rc=$?
 ok "F healthy rc" "$rc" "0"
@@ -96,9 +96,9 @@ if python3 -c 'import jsonschema' >/dev/null 2>&1; then
   # --- G: parseable but schema-invalid live envelope -> restore ---
   G="$D/g"; mkdir -p "$G"
   CG="$G/contract.json"
-  jq '.state="PLAN" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g"' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CG.prev"
+  jq '.state="PLAN" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g"' "$(wf_contract_template)" > "$CG.prev"
   jq '.state="PLAN" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g" | .score.combined=150' \
-    "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CG"
+    "$(wf_contract_template)" > "$CG"
   ok "G fixture parses" "$(jq -e . "$CG" >/dev/null 2>&1 && echo yes || echo no)" "yes"
   denial=$(CONTRACT_FILE="$CG" bash "$(wf_plugin_asset scripts/workflow-controller.sh)" pre_tool_action --tool ctx_read 2>&1)
   ok "G controller reports schema failure" "$( [[ "$denial" == *"contract failed schema validation at $CG"* ]] && echo yes || echo no )" "yes"
@@ -122,9 +122,9 @@ if python3 -c 'import jsonschema' >/dev/null 2>&1; then
   H="$D/h"; mkdir -p "$H"
   CH="$H/contract.json"
   jq '.state="PLAN" | .session.task_id="t45h" | .session_bootstrap.ses_id="t45h"' \
-    "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CH.prev"
+    "$(wf_contract_template)" > "$CH.prev"
   jq 'del(.score) | .state="PLAN" | .session.task_id="t45h" | .session_bootstrap.ses_id="t45h"' \
-    "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CH"
+    "$(wf_contract_template)" > "$CH"
   out=$(CONTRACT_FILE="$CH" bash "$RS" --check); rc=$?
   ok "H check rc" "$rc" "0"
   ok "H check selects restore" "$(printf '%s' "$out" | jq -r '.action' 2>/dev/null)" "would_restored"

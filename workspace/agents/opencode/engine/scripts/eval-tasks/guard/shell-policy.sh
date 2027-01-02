@@ -5,10 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
 C="$(wf_plugin_asset scripts/workflow-controller.sh)"
-G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
+G="$(wf_plugin_asset guard.js)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
+cp "$(wf_contract_template)" "$D/contract.json"
 cp "$(wf_rules_file)" "$D/rules.json"
 jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   '.session_bootstrap = {at: $at, ses_id: "ses_t12"}

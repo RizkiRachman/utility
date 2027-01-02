@@ -11,7 +11,7 @@ C="$(wf_plugin_asset scripts/workflow-controller.sh)"
 M="$(wf_plugin_asset lib/guard-matcher.sh)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
+cp "$(wf_contract_template)" "$D/contract.json"
 cp "$(wf_rules_file)" "$D/rules.json"
 export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$D/rules.json"
 unset WORKFLOW_SESSION_ROOT OPENCODE_SESSION_ID OPENCODE_PARENT_SESSION_ID

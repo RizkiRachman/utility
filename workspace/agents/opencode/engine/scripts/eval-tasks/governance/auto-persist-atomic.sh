@@ -15,7 +15,7 @@ cp "$ENGINE/scripts/auto-persist.sh" "$D/engine/scripts/auto-persist.sh"
 cp "$ENGINE/scripts/lib/common.sh" "$D/engine/scripts/lib/common.sh"
 cp "$ENGINE/scripts/lib/knowledge.sh" "$D/engine/scripts/lib/knowledge.sh"
 cp "$ENGINE/scripts/lib/contract-lock.sh" "$D/engine/scripts/lib/contract-lock.sh"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$TARGET"
+cp "$(wf_contract_template)" "$TARGET"
 cp "$TARGET" "$D/original.json"
 cat > "$D/engine/scripts/snapshot-contract.sh" <<'EOF'
 #!/usr/bin/env bash

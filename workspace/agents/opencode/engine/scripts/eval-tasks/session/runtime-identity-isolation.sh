@@ -7,8 +7,9 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
-IDX="$ENGINE/plugins/opencode-workflow-guard/index.js"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+G="$(wf_plugin_asset guard.js)"
+IDX="$(wf_plugin_asset index.js)"
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
 has() { grep -qF -- "$2" "$1" && echo yes || echo no; }

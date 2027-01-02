@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
 CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
-GUARD="$ENGINE/plugins/opencode-workflow-guard/guard.js"
+GUARD="$(wf_plugin_asset guard.js)"
 pass=0; fail=0
 # Ambient WORKFLOW_SESSION_ROOT leaks foreign envelopes into recovery scans.
 unset WORKFLOW_SESSION_ROOT

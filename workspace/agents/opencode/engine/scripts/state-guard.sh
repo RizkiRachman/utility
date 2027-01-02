@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/state-guard.sh — engine entrypoint; the implementation lives in the
-# workflow-guard plugin (plugins/opencode-workflow-guard/scripts/state-guard.sh).
+# implementation: workflow-guard plugin (resolved through lib/plugin-assets.sh).
 if [[ -z "${_WFPLUGIN_Sourced:-}" ]]; then
     _WF_SHIM_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/lib" && pwd)"
     # shellcheck disable=SC1091

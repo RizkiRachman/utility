@@ -3,7 +3,8 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-GUARD="$ENGINE/plugins/opencode-workflow-guard/guard.js"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+GUARD="$(wf_plugin_asset guard.js)"
 D="$(mktemp -d)"
 trap 'rm -rf "$D"' EXIT
 

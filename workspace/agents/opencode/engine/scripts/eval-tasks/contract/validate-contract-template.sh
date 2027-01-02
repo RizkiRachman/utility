@@ -3,4 +3,5 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_DIR="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
-exec bash "${ENGINE_DIR}/scripts/validate-contract.sh" --file "${ENGINE_DIR}/plugins/opencode-workflow-guard/contract/contract.template.json" --score
+source "$ENGINE_DIR/scripts/lib/plugin-assets.sh"
+exec bash "${ENGINE_DIR}/scripts/validate-contract.sh" --file "$(wf_contract_template)" --score

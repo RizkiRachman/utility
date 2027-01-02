@@ -19,7 +19,7 @@ count() { grep -o -- "$2" "$1" 2>/dev/null | wc -l | tr -d ' '; }
 
 EP="$ROOT/entrypoint.sh"
 COMPOSE="$ROOT/docker-compose.example.yaml"
-GUARD="$ENGINE/plugins/opencode-workflow-guard/guard.js"
+GUARD="$(wf_plugin_asset guard.js)"
 ISO="$(wf_plugin_asset scripts/session-isolation-guard.sh)"
 CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
 

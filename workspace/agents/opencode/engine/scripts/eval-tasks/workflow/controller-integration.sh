@@ -8,7 +8,7 @@ source "$ENGINE/scripts/lib/plugin-assets.sh"
 C="$(wf_plugin_asset scripts/workflow-controller.sh)"; T="$(wf_plugin_asset scripts/transition.sh)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
+cp "$(wf_contract_template)" "$D/contract.json"
 printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
 jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg dir "$D" \
   '.session_bootstrap = {at: $at, ses_id: "ses_t5", parent_id: null, dir: $dir, files_copied: [], engine_version: "0.8.2"}
@@ -169,15 +169,15 @@ jq -e . "$D/contract.json" >/dev/null 2>&1 && pass=$((pass+1)) || { fail=$((fail
 
 # Plugin routing is checked statically and the fallback is exercised with
 # the controller unavailable.
-grep -q 'isDelegateTool(tool)' "$ENGINE/plugins/opencode-workflow-guard/guard.js" && \
-  grep -q 'pre_delegation' "$ENGINE/plugins/opencode-workflow-guard/guard.js" && \
+grep -q 'isDelegateTool(tool)' "$(wf_plugin_asset guard.js)" && \
+  grep -q 'pre_delegation' "$(wf_plugin_asset guard.js)" && \
   pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL plugin delegation routing"; }
-grep -q 'isShellTool(tool)' "$ENGINE/plugins/opencode-workflow-guard/guard.js" && \
-  grep -q 'contract.json' "$ENGINE/plugins/opencode-workflow-guard/guard.js" && \
-  grep -Fq 'scores.jsonl' "$ENGINE/plugins/opencode-workflow-guard/guard.js" && \
+grep -q 'isShellTool(tool)' "$(wf_plugin_asset guard.js)" && \
+  grep -q 'contract.json' "$(wf_plugin_asset guard.js)" && \
+  grep -Fq 'scores.jsonl' "$(wf_plugin_asset guard.js)" && \
   pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL plugin protected-artifact guard"; }
 if command -v node >/dev/null 2>&1; then
-  if node --input-type=module - "$ENGINE/plugins/opencode-workflow-guard/guard.js" "$D" <<'NODE'
+  if node --input-type=module - "$(wf_plugin_asset guard.js)" "$D" <<'NODE'
 import { pathToFileURL } from "node:url";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 process.env.WORKFLOW_CONTROLLER = "/missing/workflow-controller.sh";
@@ -223,7 +223,7 @@ NODE
 else
   fail=$((fail+1)); echo "FAIL Node.js unavailable for plugin fallback test"
 fi
-grep -q 'execute.after' "$ENGINE/plugins/opencode-workflow-guard/index.js" && \
+grep -q 'execute.after' "$(wf_plugin_asset index.js)" && \
   pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL plugin post-action hook"; }
 
 echo "controller-integration: controller integration: $pass passed, $fail failed"

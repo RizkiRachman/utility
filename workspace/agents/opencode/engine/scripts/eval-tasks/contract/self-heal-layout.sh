@@ -103,10 +103,10 @@ ok "canonical contract intact" "$(jq -r '.state | length > 0' "$CANON/sessions/$
 
 # 10. An existing flat visible envelope (contract + state) is reused as-is.
 R3="$D/visible3"; mkdir -p "$R3/$SID_A"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$R3/$SID_A/contract.json"
+cp "$(wf_contract_template)" "$R3/$SID_A/contract.json"
 printf 'prior-state\n' > "$R3/$SID_A/state.md"
 run_heal "$R3" "$SID_A" --self-heal >/dev/null 2>&1
-ok "existing contract kept" "$(jq -r '.revision' "$R3/$SID_A/contract.json")" "$(jq -r '.revision' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json")"
+ok "existing contract kept" "$(jq -r '.revision' "$R3/$SID_A/contract.json")" "$(jq -r '.revision' "$(wf_contract_template)")"
 ok "existing state kept" "$(cat "$R3/$SID_A/state.md")" "prior-state"
 ok "pointer written for flat layout" "$([[ -s "$R3/parents/parent_${SID_A}.json" ]] && echo yes || echo no)" "yes"
 

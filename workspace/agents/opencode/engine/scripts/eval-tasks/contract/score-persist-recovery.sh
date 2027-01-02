@@ -12,7 +12,7 @@ source "$ENGINE/scripts/lib/plugin-assets.sh"
 AS="$(wf_plugin_asset scripts/auto-score.sh)"
 RS="$(wf_plugin_asset scripts/contract-restart.sh)"
 RULES="$(wf_rules_file)"
-TEMPLATE="$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json"
+TEMPLATE="$(wf_contract_template)"
 pass=0; fail=0
 
 # Ambient session/root variables leak foreign envelopes into recovery scans

@@ -2,6 +2,8 @@
 # plugin-registration.sh — guard registration is checked, not assumed.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/../../lib/plugin-assets.sh"
 S="$SCRIPT_DIR/../../check-plugin-registration.sh"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/plugin"
@@ -55,7 +57,7 @@ out=$(bash "$S" "$D/ts-no-pkg.json" "$D/ts-no-pkg" 2>/dev/null); ts_rc=$?
 
 # Guard shape probe: names are normalized by token, so any MCP host prefix
 # works; setup() must register both hooks and leave a session-bound heartbeat.
-GUARD="$SCRIPT_DIR/../../../plugins/opencode-workflow-guard"
+GUARD="$(wf_plugin_dir)"
 if command -v node >/dev/null 2>&1; then
   out=$(node --input-type=module - "$GUARD" "$D" <<'NODE'
 import { pathToFileURL } from "node:url";
@@ -97,7 +99,7 @@ NODE
   # End-to-end: an MCP-prefixed tool name must reach the controller and be
   # denied on protected artifacts. Bare-name sets used to miss this entirely.
   mkdir -p "$D/session"
-  cp "$SCRIPT_DIR/../../../plugins/opencode-workflow-guard/contract/contract.template.json" "$D/session/contract.json"
+  cp "$(wf_contract_template)" "$D/session/contract.json"
   out=$(WORKFLOW_CONTROLLER="$SCRIPT_DIR/../../workflow-controller.sh" node --input-type=module - "$GUARD" "$D" <<'NODE'
 import { pathToFileURL } from "node:url";
 const [dir, tmp] = process.argv.slice(2);

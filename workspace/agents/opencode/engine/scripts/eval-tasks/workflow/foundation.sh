@@ -11,7 +11,7 @@ T="$(wf_plugin_asset scripts/transition.sh)"
 M="$(wf_plugin_asset lib/guard-matcher.sh)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
+cp "$(wf_contract_template)" "$D/contract.json"
 printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
 python3 - "$D/contract.json" <<'PY'
 import json
@@ -46,7 +46,7 @@ bad() { fail=$((fail+1)); echo "FAIL $1"; }
 expect_eq() { [[ "$2" == "$3" ]] && ok || bad "$1 (expected $3, got $2)"; }
 
 # 1. Template carries the revision field.
-expect_eq "template revision" "1" "$(jq -r '.revision // empty' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json")"
+expect_eq "template revision" "1" "$(jq -r '.revision // empty' "$(wf_contract_template)")"
 
 # 2. Rollout block in rules.json: shadow default plus the three modes.
 jq -e '.rollout.default_mode == "shadow" and (.rollout.modes | sort == ["enforce", "shadow", "warn"])' \
@@ -122,7 +122,7 @@ printf '%s' "$out" | grep -q "revision: mismatch" && ok || bad "recover did not 
 
 # 12. A session without a pre-existing journal still transitions (best effort).
 D2="$D/fresh"; mkdir -p "$D2"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D2/contract.json"
+cp "$(wf_contract_template)" "$D2/contract.json"
 if CONTRACT_FILE="$D2/contract.json" AUDIT_FILE="$D2/audit.jsonl" \
   bash "$T" --to PLAN --agent orchestrator --evidence "file:$D/state.md" >/dev/null 2>&1; then
   ok

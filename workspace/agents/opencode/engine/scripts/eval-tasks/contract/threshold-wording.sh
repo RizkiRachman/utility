@@ -8,11 +8,12 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 pass=0; fail=0
 ok() { pass=$((pass+1)); }
 bad() { fail=$((fail+1)); echo "FAIL $1: $2"; }
 
-SCHEMA="$ENGINE/plugins/opencode-workflow-guard/contract/contract.schema.json"
+SCHEMA="$(wf_contract_schema)"
 OPS="$ENGINE/doc/workflow/05-operations.md"
 [[ -f "$SCHEMA" ]] || { echo "FAIL schema missing: $SCHEMA"; exit 1; }
 [[ -f "$OPS" ]] || { echo "FAIL operations doc missing: $OPS"; exit 1; }

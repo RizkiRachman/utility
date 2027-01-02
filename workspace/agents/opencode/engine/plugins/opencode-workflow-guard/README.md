@@ -98,7 +98,8 @@ opencode-workflow-guard/
 ├── state.template.json         shape of session/state.json
 ├── contract/                   seed templates, JSON Schema, state log template
 ├── rules/                      policy manifest, schema, reason codes, parent pointer schema
-├── lib/                        shared shell libraries (common, paths, contract-lock, guard-matcher, ...)
+├── scripts/                    guard-owned entrypoints (workflow-controller, transition, scoring, isolation, envelopes)
+├── lib/                        shared shell libraries (common, paths, plugin-root, contract-lock, guard-matcher, ...)
 ├── src/enum/                   DecisionCode, WorkflowStateName
 ├── src/dto/                    CheckRequest, GuardDecision, TransitionRequest, ScoreRequest
 ├── src/model/                  Score, WorkflowState
@@ -143,8 +144,11 @@ Engine scripts resolve the plugin assets through `api.sh` (wrapped by `engine/sc
 | `wf_rules_dir` | path to the plugin `rules/` directory |
 | `wf_rules_assets` | every file under `rules/`, for layout init |
 | `wf_plugin_lib` | path to a plugin `lib/` file (`common`, `paths`, `guard-matcher`, ...) |
+| `wf_plugin_asset` | path to any plugin file by relative path (`scripts/auto-score.sh`, `guard.js`, ...) |
+| `wf_plugin_dir` | path to the plugin directory |
+| `wf_plugin_home` | same as `wf_plugin_dir`, as seen from inside the plugin |
 
-The plugin resolves each asset from its own directory, so it works nested under `engine/plugins/` and standalone. The shared shell libraries live in `lib/`; `engine/scripts/lib/<name>.sh` is a forwarding shim that hands the engine root to the plugin implementation.
+The plugin resolves each asset from its own directory, so it works nested under `engine/plugins/` and standalone. The shared shell libraries live in `lib/`; `engine/scripts/lib/<name>.sh` is a forwarding shim that hands the engine root to the plugin implementation. Guard-owned entrypoints live in `scripts/`; the matching `engine/scripts/<name>.sh` files are thin shims that locate `scripts/<name>.sh` through `wf_plugin_asset` and exec it.
 
 ## Test
 

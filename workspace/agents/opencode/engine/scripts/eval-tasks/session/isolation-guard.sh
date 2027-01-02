@@ -119,7 +119,7 @@ ok "rules templates count" "$(jq '.enforcement.session_isolation.templates | len
 
 # 9. Controller receipt gates: deny past INIT without receipt, allow with it.
 SD="$D/gated"; mkdir -p "$SD"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$SD/contract.json"
+cp "$(wf_contract_template)" "$SD/contract.json"
 cp "$(wf_rules_file)" "$SD/rules.json"
 export CONTRACT_FILE="$SD/contract.json" AUDIT_FILE="$SD/audit.jsonl" RULES_FILE="$SD/rules.json"
 jq --arg d "$SD" '.state = "EXECUTE"' "$SD/contract.json" > "$SD/c.new" && mv "$SD/c.new" "$SD/contract.json"
@@ -165,9 +165,9 @@ ok "mismatch receipt byte-identical" "$H2" "$H1"
 
 # 12. Full pre-existing templates: receipt stamps with files_copied == [].
 FULL="$D/ses_full"; mkdir -p "$FULL"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$FULL/contract.json"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.schema.json" "$FULL/contract.schema.json"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/state.template.md" "$FULL/state.md"
+cp "$(wf_contract_template)" "$FULL/contract.json"
+cp "$(wf_contract_schema)" "$FULL/contract.schema.json"
+cp "$(wf_contract_state_template)" "$FULL/state.md"
 cp "$(wf_rules_file)" "$FULL/rules.json"
 OPENCODE_SESSION_ID=ses_full WORKFLOW_SESSION_ROOT="$ROOT" WORKFLOW_SESSION_DIR="$FULL" bash "$G" >/dev/null 2>&1
 ok "full pre-existing exit" "$?" 0

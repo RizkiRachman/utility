@@ -94,7 +94,7 @@ ok "d reason code" "$(printf '%s' "$err" | grep -o 'WF_CONTRACT_MISSING' | head 
 # scoped to the per-session chains (1 and 2), so legacy eval fixtures stay
 # green even when an outer session identity leaks into the environment.
 SD="$D/legacy"; mkdir -p "$SD"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$SD/contract.json"
+cp "$(wf_contract_template)" "$SD/contract.json"
 jq '.state = "EXECUTE" | .session_bootstrap = {at: "2026-01-01T00:00:00Z", ses_id: "legacy-ses", parent_id: null, dir: $d, files_copied: [], engine_version: "0"} | .governance.memory_bootstrap.at = "2026-01-01T00:00:00Z"' \
   --arg d "$SD" "$SD/contract.json" > "$SD/c.new" && mv "$SD/c.new" "$SD/contract.json"
 CONTRACT_FILE="$SD/contract.json" AUDIT_FILE="$SD/audit.jsonl" OPENCODE_SESSION_ID='../evil' \
@@ -131,7 +131,7 @@ OPENCODE_PROJECT_ROOT="$AL" OPENCODE_SESSION_ID=ses_aligned \
 ok "f guard scaffolded" "$?" 0
 ALC="$AL/session/ses_aligned/contract.json"
 ok "f envelope at default root" "$([[ -f "$ALC" ]] && echo yes || echo no)" "yes"
-HJS="$ENGINE/plugins/opencode-workflow-guard/guard.js"
+HJS="$(wf_plugin_asset guard.js)"
 if command -v node >/dev/null 2>&1; then
   hook_contract=$(OPENCODE_PROJECT_ROOT="$AL" OPENCODE_SESSION_ID=ses_aligned \
     env -u WORKFLOW_SESSION_ROOT -u WORKFLOW_SESSION_DIR -u CONTRACT_FILE \

@@ -10,7 +10,7 @@ source "$ENGINE/scripts/lib/plugin-assets.sh"
 S="$(wf_plugin_asset scripts/record-evidence.sh)"
 CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
 RULES_FILE="$(wf_rules_file)"
-TEMPLATE="$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json"
+TEMPLATE="$(wf_contract_template)"
 unset WORKFLOW_SESSION_ROOT OPENCODE_PROJECT_ROOT
 D="$(mktemp -d)"
 trap 'rm -rf "$D"' EXIT

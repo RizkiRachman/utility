@@ -26,8 +26,8 @@ AUDIT="$(dirname "$CONTRACT")/workflow-audit.jsonl"
 mkdir -p "$(dirname "$CONTRACT")" "$(dirname "$DECOY")"
 
 jq '.state = "PLAN" | .revision = 7 | .score.combined = 80 | .score.verdict = "PASS"' \
-  "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CONTRACT.prev"
-jq '.state = "PLAN" | .session.task_id = "healthy-decoy"' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$DECOY"
+  "$(wf_contract_template)" > "$CONTRACT.prev"
+jq '.state = "PLAN" | .session.task_id = "healthy-decoy"' "$(wf_contract_template)" > "$DECOY"
 printf '{ torn' > "$CONTRACT"
 
 out=$(CONTRACT_FILE="$CONTRACT" AUDIT_FILE="$AUDIT" \

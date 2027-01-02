@@ -9,7 +9,7 @@ T="$(wf_plugin_asset scripts/transition.sh)"
 RULES="$(wf_rules_file)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 C="$D/contract.json"
-cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$C"
+cp "$(wf_contract_template)" "$C"
 jq '.session_bootstrap.ses_id = "t10-blocked-sla"' "$C" > "$C.new" && mv "$C.new" "$C"
 printf '# S\n\n## Current Focus\n\nT\n\n## Known Blockers\n\nN\n' > "$D/state.md"
 export CONTRACT_FILE="$C" RULES_FILE="$RULES"

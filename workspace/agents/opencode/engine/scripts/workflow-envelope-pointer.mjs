@@ -1,21 +1,22 @@
 #!/usr/bin/env node
 // scripts/workflow-envelope-pointer.mjs — engine entrypoint; the implementation lives in the
-// workflow-guard plugin (plugins/opencode-workflow-guard/scripts/workflow-envelope-pointer.mjs).
-import { existsSync } from "node:fs";
+// workflow-guard plugin (resolved through lib/plugin-assets.sh).
 import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const candidates = [
-  process.env.WF_PLUGIN_DIR,
-  resolve(here, "..", "plugins", "opencode-workflow-guard"),
-  resolve(here, ".."),
-  "/opt/engine/plugins/opencode-workflow-guard",
-];
-const plugin = candidates.find(
-  (c) => c && existsSync(join(c, "api.sh")) && existsSync(join(c, "contract", "contract.schema.json"))
-);
+const assets = resolve(here, "lib", "plugin-assets.sh");
+let plugin = process.env.WF_PLUGIN_DIR || "";
+if (!plugin) {
+  try {
+    plugin = execFileSync(
+      "bash",
+      ["-c", 'source "$1" && wf_plugin_dir', "_", assets],
+      { encoding: "utf8" }
+    ).trim();
+  } catch {}
+}
 if (!plugin) {
   process.stderr.write("workflow-guard plugin not found\n");
   process.exit(1);
