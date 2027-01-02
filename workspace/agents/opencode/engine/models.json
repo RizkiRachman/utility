@@ -15,7 +15,7 @@
     "kanari/deepseek-v4.1-flash-1214"
   ],
   "mirrors": [
-    "workspace/agents/opencode/engine/rules/rules.json",
+    "workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/rules.json",
     "workspace/agents/opencode/config/opencode.json",
     "workspace/agents/opencode/engine/agent.md",
     "workspace/agents/opencode/engine/opencode.json.template",

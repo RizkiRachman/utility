@@ -1,6 +1,32 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import { adoptParentMetadata, adoptSessionIdentity, ensureEnvelope, guardTool, resolveSessionLayout, scopeShellCwd, toolCompleted, sessionStatusReport } from "./guard.js";
+
+// Engine selection (A/B). WORKFLOW_ENGINE=wf routes the before-tool decision to
+// the bash engine (wf check); anything else, and any failure inside it, runs
+// the legacy guard. Default stays legacy until the cutover.
+const wfEnginePath = () => join(dirname(fileURLToPath(import.meta.url)), "wf");
+const wfEngineTarget = (args) =>
+  String(args?.command ?? args?.filePath ?? args?.file ?? args?.path ?? "").slice(0, 2000);
+const guardToolByEngine = async (directory, tool, args = {}) => {
+  if (process.env.WORKFLOW_ENGINE !== "wf") return guardTool(directory, tool, args);
+  let decision = null;
+  try {
+    const run = spawnSync("bash", [wfEnginePath(), "check", "--tool", String(tool), "--target", wfEngineTarget(args)], {
+      encoding: "utf8",
+      env: { ...process.env, WF_STATE_DIR: process.env.WF_STATE_DIR || join(directory || process.cwd(), "session") },
+    });
+    decision = JSON.parse(String(run.stdout || ""));
+  } catch {
+    // A broken or missing engine never weakens the guard: fall back to legacy.
+    return guardTool(directory, tool, args);
+  }
+  if (decision && decision.allow === false) {
+    throw new Error(`WorkflowPolicy: ${decision.code} - ${decision.message}${decision.fix ? ` (${decision.fix})` : ""}`);
+  }
+};
 
 const isIdentityBootstrapTool = (tool) =>
   /(?:^|[./])get_session_id$/.test(typeof tool === "string" ? tool : "");
@@ -64,7 +90,7 @@ const v2 = {
         } catch { /* host cannot resolve parent: keep the flat layout */ }
       }
       ensureEnvelope(directory);
-      await guardTool(directory, event.tool, event.args ?? event.input ?? {});
+      await guardToolByEngine(directory, event.tool, event.args ?? event.input ?? {});
       scopeShellCwd(directory, event.tool, event);
     });
     await ctx.tool.hook("execute.after", async (event) => {
@@ -148,7 +174,7 @@ const server = async ({ directory } = {}) => ({
     requireSessionIdentity(adopted, input.tool);
     if (!adopted.ok) return;
     ensureEnvelope(directory || process.cwd());
-    await guardTool(directory || process.cwd(), input.tool, output?.args ?? {});
+    await guardToolByEngine(directory || process.cwd(), input.tool, output?.args ?? {});
     scopeShellCwd(directory || process.cwd(), input.tool, output);
   },
   "tool.execute.after": async (input, output) => {

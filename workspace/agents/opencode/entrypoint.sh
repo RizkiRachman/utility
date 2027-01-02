@@ -9,7 +9,9 @@ mkdir -p /tmp/opencode/uploads 2>/dev/null || true
 # -----------------------------------------------------------------------------
 # Session layout
 #
-# The user already mounts the workspace/sandbox at /home/node/workspace.
+# The user may mount the workspace/sandbox at /home/node/workspace. When no
+# env var and no volume are defined, the workspace falls back to the OpenCode
+# data directory so the per-session folder still has a durable home.
 # Identify the session folder there: reuse it if present, create it if not.
 # Export only WORKFLOW_SESSION_ROOT so the per-session guard can place child
 # envelopes under an existing parent. WORKFLOW_SESSION_DIR is never exported:
@@ -19,7 +21,14 @@ mkdir -p /tmp/opencode/uploads 2>/dev/null || true
 # continue under it; otherwise create the parent folder first. A child folder
 # exists only when its parent folder exists.
 # -----------------------------------------------------------------------------
-WORKSPACE="${OPENCODE_WORKSPACE:-/home/node/workspace}"
+WORKSPACE="${OPENCODE_WORKSPACE:-}"
+if [ -z "$WORKSPACE" ]; then
+  if grep -q ' /home/node/workspace ' /proc/mounts 2>/dev/null; then
+    WORKSPACE=/home/node/workspace
+  else
+    WORKSPACE="${XDG_DATA_HOME:-${HOME:-/home/node}/.local/share}/opencode/workspace"
+  fi
+fi
 export OPENCODE_WORKSPACE="$WORKSPACE"
 export WORKFLOW_SANDBOX_ROOT="$WORKSPACE"
 SESSION_DIR="${OPENCODE_SESSION_DIR:-$WORKSPACE/session}"

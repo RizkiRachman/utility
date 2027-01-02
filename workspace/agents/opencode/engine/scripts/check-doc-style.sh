@@ -65,7 +65,11 @@ PLACEHOLDER_PATTERN='TODO|lorem|coming soon'
 
 # Default targets: shipped user-facing docs. Bare README.md resolves against
 # the repo root; engine docs resolve against PROJECT_ROOT (engine/).
-DEFAULT_TARGETS=("$REPO_ROOT/README.md" "$PROJECT_ROOT/README.md" "$PROJECT_ROOT/contract/README.md" "$PROJECT_ROOT/agent.md"
+# shellcheck disable=SC1091
+. "$PROJECT_ROOT/scripts/lib/plugin-assets.sh"
+WF_PLUGIN_CONTRACT_README="$(wf_plugin_asset contract/README.md 2>/dev/null || true)"
+WF_PLUGIN_STATE_TEMPLATE="$(wf_contract_state_template 2>/dev/null || true)"
+DEFAULT_TARGETS=("$REPO_ROOT/README.md" "$PROJECT_ROOT/README.md" ${WF_PLUGIN_CONTRACT_README:+"$WF_PLUGIN_CONTRACT_README"} "$PROJECT_ROOT/agent.md"
     "$PROJECT_ROOT/doc/health-check.md"
     "$PROJECT_ROOT/doc/project.md"
     "$PROJECT_ROOT/doc/service-rules-thresholds.md"
@@ -76,7 +80,7 @@ DEFAULT_TARGETS=("$REPO_ROOT/README.md" "$PROJECT_ROOT/README.md" "$PROJECT_ROOT
     "$PROJECT_ROOT/doc/workflow/05-operations.md"
     "$PROJECT_ROOT/doc/workflow/README.md"
     "$PROJECT_ROOT/usage/opencode.md"
-    "$PROJECT_ROOT/contract/state.template.md"
+    ${WF_PLUGIN_STATE_TEMPLATE:+"$WF_PLUGIN_STATE_TEMPLATE"}
     "$REPO_ROOT/session/state.example.md")
 
 # Color output (disable if not a terminal)
@@ -107,7 +111,7 @@ OPTIONS
 
 ARGS
     FILE...      Files to check. With no files, the default set is checked:
-                 <repo>/README.md, engine/README.md, engine/contract/README.md,
+                 <repo>/README.md, engine/README.md, the workflow-guard plugin contract README,
                  engine/agent.md, plus the engine docs listed in DEFAULT_TARGETS
 
 CHECKS

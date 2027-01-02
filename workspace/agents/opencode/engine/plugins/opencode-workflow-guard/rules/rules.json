@@ -1,0 +1,1109 @@
+{
+  "$comment": "Model IDs are canonically defined in engine/models.json; this file mirrors them. Enforced by scripts/check-model-config-drift.sh.",
+  "version": "0.8.2",
+  "description": "State machine transitions, scoring thresholds, and validation gates for the Workflow State Engine.",
+  "state_machine": {
+    "version": "0.8.0",
+    "transitions": [
+      {
+        "from": "INIT",
+        "to": "PLAN",
+        "require_score": null
+      },
+      {
+        "from": "PLAN",
+        "to": "EXECUTE",
+        "require_score": 70,
+        "canonical": true,
+        "description": "R1: scoring is a gate predicate on the edge, not a checkpoint state; phase_evidence requires ledger:PASS"
+      },
+      {
+        "from": "EXECUTE",
+        "to": "REVIEW",
+        "require_score": 70,
+        "canonical": true,
+        "description": "R1: scoring is a gate predicate on the edge; phase_evidence requires ledger:PASS"
+      },
+      {
+        "from": "REVIEW",
+        "to": "COMPLETE",
+        "require_score": 70,
+        "canonical": true,
+        "description": "R1: scoring is a gate predicate on the edge; phase_evidence requires ledger:PASS"
+      },
+      {
+        "from": "*",
+        "to": "BLOCKED",
+        "score_lt": 50,
+        "or_retry_exhausted": true,
+        "except_states": [
+          "COMPLETE"
+        ]
+      },
+      {
+        "from": "BLOCKED",
+        "to": "INIT",
+        "require_score": null,
+        "requires": "user_override",
+        "description": "Manual host-authorized recovery via scripts/unblock-session.sh"
+      },
+      {
+        "from": "COMPLETE",
+        "to": "INIT",
+        "require_score": null,
+        "requires": "user_override",
+        "description": "Audited continuation via scripts/continue-session.sh: archive completed task, reset task scope, preserve session identity"
+      },
+      {
+        "from": "BLOCKED",
+        "to": "PLAN",
+        "requires": "user_override",
+        "description": "Manual host-authorized recovery via scripts/unblock-session.sh"
+      },
+      {
+        "from": "BLOCKED",
+        "to": "EXECUTE",
+        "requires": "user_override",
+        "description": "Manual host-authorized recovery via scripts/unblock-session.sh"
+      },
+      {
+        "from": "BLOCKED",
+        "to": "REVIEW",
+        "requires": "user_override",
+        "description": "Manual host-authorized recovery via scripts/unblock-session.sh"
+      }
+    ],
+    "states": [
+      "INIT",
+      "PLAN",
+      "EXECUTE",
+      "REVIEW",
+      "COMPLETE",
+      "BLOCKED"
+    ],
+    "blocked_ttl_hours": 24,
+    "blocked_ttl_expiry": "archive the session to .session/ and open a fresh INIT session; an expired BLOCKED session is never silently unblocked",
+    "terminal_states": [
+      "COMPLETE"
+    ]
+  },
+  "scoring": {
+    "version": "0.8.0",
+    "thresholds": {
+      "pass": 70,
+      "retry_min": 50,
+      "retry_max_attempts": 3,
+      "escalation": 50
+    },
+    "judge_waiver": {
+      "tier1_only": {
+        "enabled": false,
+        "requires_human_override": true,
+        "max_combined_score": 75,
+        "coverage_pct": 0,
+        "description": "First-class waiver for runs with no independent Tier-2 judge. Default off; enable only with an explicit human override at governance.judge_waiver.tier1_only.human_override. Waived PASS is capped at max_combined_score and must be reported with coverage_pct=0."
+      }
+    },
+    "tier1_rules": {
+      "schema_valid": {
+        "deduction": 15,
+        "description": "JSON schema validity check"
+      },
+      "permissions_violated": {
+        "deduction": 40,
+        "description": "Governance permission boundary crossed"
+      },
+      "blast_radius_high": {
+        "deduction": 40,
+        "description": "ctx_impact returned HIGH/CRITICAL"
+      },
+      "writing_order_wrong": {
+        "deduction": 15,
+        "description": "Writing order violated (port->service->mapper->adapter)"
+      },
+      "over_engineering": {
+        "deduction": 15,
+        "description": "YAGNI violation detected (SIMPLICITY_001)"
+      },
+      "required_fields_missing": {
+        "deduction": 15,
+        "description": "Envelope completeness check"
+      }
+    },
+    "tier2_judge": {
+      "requirements_fulfillment": {
+        "weight": 40,
+        "description": "Matches acceptance criteria"
+      },
+      "governance_compliance": {
+        "weight": 30,
+        "description": "Follows governance rules in agent.md §6 and rules.json"
+      },
+      "completeness": {
+        "weight": 20,
+        "description": "All tasks done, tests written"
+      },
+      "edge_cases": {
+        "weight": 10,
+        "description": "Nulls, errors, boundaries covered"
+      }
+    },
+    "confidence_scoring": {
+      "enabled": true,
+      "description": "Score confidence at each decision point (1-5 scale)",
+      "levels": {
+        "1": "Guess - no evidence",
+        "2": "Pause and request evidence - partial evidence is not enough to proceed",
+        "3": "Confident - supported by data",
+        "4": "Strong - multiple corroborating sources",
+        "5": "Certain - verifiable, deterministic"
+      },
+      "min_confidence_to_proceed": 3,
+      "escalate_below": 2,
+      "level_2_action": "pause_and_request_evidence",
+      "record_in": "decisions.confidence_scores[]"
+    },
+    "validation_gates": {
+      "max_test_failures": {
+        "value": 3,
+        "action": "DEDUCT",
+        "deduction": 20,
+        "desc": "F-10: recoverable test failures cost score and allow retry instead of forcing BLOCKED"
+      },
+      "max_score_drop": {
+        "value": 30,
+        "action": "BLOCKED"
+      },
+      "max_compile_errors": {
+        "value": 1,
+        "action": "DEDUCT",
+        "deduction": 20,
+        "desc": "F-10: recoverable compile errors cost score and allow retry; forced BLOCKED is reserved for governance, schema and permission violations"
+      },
+      "blast_radius_unacknowledged": {
+        "val": "HIGH",
+        "action": "BLOCKED",
+        "desc": "ctx_impact HIGH/CRITICAL forces BLOCKED state"
+      },
+      "schema_failure": {
+        "action": "BLOCKED"
+      },
+      "permissions_violation": {
+        "value": true,
+        "action": "BLOCKED",
+        "desc": "governance.permissions_violated=true forces BLOCKED regardless of score (N2)"
+      }
+    },
+    "timeout_ms": 30000,
+    "formula": {
+      "tier1_calculation": "Start at 100. Subtract deduction for each failed rule (schema_valid=-15, permissions_violated=-40, blast_radius_high=-40, writing_order_wrong=-15, over_engineering=-15, required_fields_missing=-15). Floor at 0.",
+      "tier2_calculation": "Sum of weighted judge dimensions: requirements_fulfillment(0-40) + governance_compliance(0-30) + completeness(0-20) + edge_cases(0-10) = 0-100.",
+      "combined_formula": "(tier1_subtotal + tier2_judge.score) / 2. Rounded to nearest integer.",
+      "pass_threshold": 70,
+      "tier1_floor": 70,
+      "retry_range": "50-69 (max 3 attempts)",
+      "tier1_floor_rule": "F-06: a tier-1 subtotal below tier1_floor cannot be averaged into a PASS; the combined score is capped at the tier-1 subtotal and the verdict capped at RETRY.",
+      "escalation": "Below 50 or retry >= 3 → BLOCKED",
+      "example": "Tier1=70, Tier2=80 → combined=(70+80)/2=75 → PASS"
+    }
+  },
+  "service_type_rules": {
+    "Core": {
+      "score_threshold": 75,
+      "retry_max_attempts": 3
+    },
+    "UI": {
+      "score_threshold": 70,
+      "retry_max_attempts": 5
+    },
+    "Support": {
+      "score_threshold": 65,
+      "retry_max_attempts": 8
+    },
+    "Infrastructure": {
+      "score_threshold": 80,
+      "retry_max_attempts": 2
+    }
+  },
+  "rules_registry": {
+    "IMPACT_001": {
+      "deduction": 40,
+      "description": "ctx_impact required before any edit"
+    },
+    "LEARN_001": {
+      "deduction": 15,
+      "description": "learner must update all memory systems"
+    }
+  },
+  "agent_watchdog": {
+    "version": "0.8.0",
+    "description": "Timeout and deadlock detection for agent delegations",
+    "delegation_timeout_ms": 120000,
+    "parallel_deadlock_detection": {
+      "enabled": true,
+      "description": "Detect when parallel agents are waiting on each other's output",
+      "max_wait_cycles": 5,
+      "resolution": "fallback_to_serial"
+    },
+    "health_check": {
+      "enabled": true,
+      "interval_phases": 3,
+      "script": "scripts/drift-detect.sh",
+      "repair_script": "scripts/self-repair.sh --dry-run"
+    }
+  },
+  "rollout": {
+    "default_mode": "shadow",
+    "modes": [
+      "shadow",
+      "warn",
+      "enforce"
+    ]
+  },
+  "enforcement": {
+    "scoped_structural_override": {
+      "enabled": false,
+      "hard_floor_always_wins": true,
+      "description": "Host-minted, one-target confirmation lane for structural policy files."
+    },
+    "flow_compliance": {
+      "version": "0.8.3",
+      "enabled": true,
+      "require_full_flow": true,
+      "write_allowed_states": [
+        "EXECUTE"
+      ],
+      "delivery_gate": "pre_shell",
+      "preflights": [
+        "pre_shell",
+        "pre_tool_action",
+        "pre_delegation",
+        "pre_transition",
+        "pre_maintenance"
+      ],
+      "required_receipts": [
+        "session_bootstrap",
+        "memory_bootstrap"
+      ],
+      "policy_integrity": true,
+      "require_guard_heartbeat": false,
+      "terminal_states": [
+        "COMPLETE"
+      ],
+      "description": "Every task follows the full state machine. Host file writes and recognized shell mutations are allowed in EXECUTE only (0.8.3 interim_unblock retired with R1+R7); classified MCP mutations follow their explicit state allowlist; every mutating or delivery path passes state, receipt, and terminal-state preflights."
+    },
+    "continuation_states": [
+      "COMPLETE"
+    ],
+    "continuation_edge": "COMPLETE->INIT",
+    "denial_payload": {
+      "enabled": true,
+      "description": "R4: every controller denial prints a second stderr line 'WF_DENIAL: {code, missing, fix_command, recoverable}' after the unchanged 'WorkflowPolicy[OP][CODE]: msg' first line."
+    },
+    "exit_requires": {
+      "PLAN": [
+        "ledger:PASS"
+      ],
+      "EXECUTE": [
+        "ledger:PASS"
+      ],
+      "REVIEW": [
+        "ledger:PASS",
+        "judge_backed"
+      ],
+      "description": "R2: evidence a phase must prove before leaving it. Checked in one pass by scripts/phase-exit.sh; a contract may declare its own governance.exit_requires.<PHASE>."
+    },
+    "phase_evidence": {
+      "PLAN->EXECUTE": "ledger",
+      "EXECUTE->REVIEW": "ledger",
+      "REVIEW->COMPLETE": "ledger",
+      "BLOCKED->INIT": "manual",
+      "BLOCKED->PLAN": "manual",
+      "BLOCKED->EXECUTE": "manual",
+      "BLOCKED->REVIEW": "manual",
+      "COMPLETE->INIT": "manual",
+      "default": "file,phase,ledger,manual"
+    },
+    "session_isolation": {
+      "mandatory": true,
+      "run_before": [
+        "contract_validation",
+        "memory_bootstrap",
+        "any_delegation"
+      ],
+      "templates": [
+        "contract.json",
+        "contract.schema.json",
+        "state.md",
+        "rules.json"
+      ],
+      "root": "workspace",
+      "resume_policy": "verify_then_copy_never_overwrite",
+      "desc": "G0: every session bootstraps through scripts/session-isolation-guard.sh, which resolves the OpenCode session identity, scaffolds an isolated per-session envelope (verify-then-copy, never overwrite) under a lock, and stamps the session_bootstrap receipt. Nested sessions first scaffold their parent contract and register the child id in session.children. If the runtime id is missing, the agent must call get_session_id; if still unavailable, it stops without guessing or bypassing the gate. The guard runs before contract validation, memory bootstrap, and any delegation; the controller denies past-INIT envelopes that lack the receipt and per-session envelopes whose receipt session id does not match the sanitized runtime OPENCODE_SESSION_ID. Rollout mode is audit metadata and never disables a denial."
+    },
+    "envelope_recovery": {
+      "enabled": false,
+      "script": "scripts/envelope-auto-repair.sh",
+      "max_attempts": 3,
+      "attempt_window_minutes": 60,
+      "allow_template_fallback": true,
+      "desc": "R5-R7 bounded envelope auto-repair (D8/D10/D11). enabled=false keeps the exact pre-existing deny behavior (AC-6.1); enabled=true hooks the controller and guard deny sites, bounds attempts per window in the protected repair ledger, refuses any state rewind from any source, and fails closed with registered codes. The template is a last-resort source only when allow_template_fallback is true and nothing carries past-INIT evidence."
+    },
+    "shell_policy": {
+      "enabled": true,
+      "protected_patterns": [
+        ".session-owner",
+        "contract.json*",
+        ".env",
+        "!.env.example",
+        ".env*",
+        "opencode.json",
+        ".session/",
+        "session/",
+        "sandbox/session/",
+        "workflow-audit.jsonl",
+        "tool-audit.jsonl",
+        "scores.jsonl",
+        "loop-state.json",
+        ".leankg/",
+        ".codesearch.db/",
+        ".ck/",
+        ".mv2",
+        "docs/adr/",
+        "memos/",
+        "rules/",
+        "plugins/opencode-workflow-guard/",
+        "workflow-controller.sh",
+        "transition.sh",
+        "unblock-session.sh",
+        "record-evidence.sh",
+        "loop-guard.sh",
+        "checkpoint.sh",
+        "knowledge-gate.sh",
+        "learning-record.sh",
+        "state-guard.sh",
+        "contract-enforcer.sh",
+        "check-plugin-registration.sh",
+        "auto-score.sh",
+        "guard-matcher.sh",
+        "contract.mirror.json",
+        "envelope-repair.jsonl",
+        "user-confirmations.jsonl"
+      ],
+      "desc_note": "A leading ! negates an entry (first decisive match wins): !.env.example keeps example env files readable while .env* protects secret variants.",
+      "writers": [
+        "mv",
+        "cp",
+        "tee",
+        "rm",
+        "chmod",
+        "chown",
+        "ln",
+        "dd",
+        "truncate",
+        "install",
+        "rsync",
+        "touch",
+        "shred"
+      ],
+      "writer_flags": [
+        "-i",
+        "-sf",
+        "of=",
+        "-o",
+        "-O",
+        "-U",
+        "--update-all"
+      ],
+      "opaque_patterns": [
+        "bash -c",
+        "sh -c",
+        "zsh -c",
+        "ksh -c",
+        "dash -c",
+        "eval",
+        "python -c",
+        "python3 -c",
+        "node -e",
+        "node --eval",
+        "perl -e",
+        "ruby -e"
+      ],
+      "write_operators": [
+        ">",
+        ">>",
+        ">|",
+        "&>"
+      ],
+      "desc": "F-03 structural matching: segments split on ; && || | honouring quotes; redirect targets of > >> >| &> checked, N>&M and /dev/null ignored; writers plus command-scoped flags (-i sed/perl/awk, -sf ln, of= dd, -o/-O curl/wget); protected paths matched by canonical component, never substring; opaque forms keep the substring fallback. jq is a reader and was removed from the writer set."
+    },
+    "retrieval_and_kg_policy": {
+      "enabled": true,
+      "protected_paths": [
+        ".leankg/",
+        ".codesearch.db/",
+        ".ck/",
+        ".mv2",
+        "docs/adr/",
+        "memos/"
+      ],
+      "mutating_tool_tokens": [
+        "manage_adr",
+        "upsert",
+        "delete",
+        "remove",
+        "remember",
+        "forget",
+        "save",
+        "index",
+        "ingest",
+        "create",
+        "update",
+        "apply",
+        "commit",
+        "push",
+        "sync",
+        "reset",
+        "set",
+        "register",
+        "import",
+        "restore",
+        "rename",
+        "move"
+      ],
+      "tool_overrides": {
+        "index_status": "read",
+        "index_repository": "mutate",
+        "remember": "mutate",
+        "forget": "mutate",
+        "recall": "read",
+        "search": "read",
+        "list": "read",
+        "check_index_coverage": "read",
+        "get_session_id": "read"
+      },
+      "read_suffixes": [
+        "status",
+        "list",
+        "get",
+        "info",
+        "stats",
+        "health",
+        "search",
+        "query",
+        "trace",
+        "read",
+        "glob",
+        "tree"
+      ],
+      "mutating_allowed_states": [
+        "PLAN",
+        "EXECUTE",
+        "REVIEW"
+      ],
+      "routing": {
+        "exact_text": "rg via ctx_shell CLI",
+        "ast_pattern": "ast-grep via ctx_shell CLI, never an MCP server",
+        "code_graph": {
+          "tool": "codebase-memory-mcp",
+          "advisory_only": true,
+          "verify_with": "lean-ctx ctx_read"
+        },
+        "live_index": "lean-ctx",
+        "external_docs": "context7",
+        "mandatory_pre_edit_gate": "ctx_impact"
+      }
+    },
+    "require_guard_heartbeat": false,
+    "guard_heartbeat": {
+      "ttl_minutes": 30,
+      "require_session_id": true,
+      "desc": "Liveness signal written by the guard plugin at arm time (op=guard_armed carrying ts, pid and session_id). Verified by the controller only while require_guard_heartbeat is true; shadow by default (F-04)."
+    },
+    "maintenance_lane": {
+      "allowed_tools": [
+        "index_repository"
+      ],
+      "max_per_session": 2,
+      "allowed_states": [
+        "INIT",
+        "COMPLETE",
+        "BLOCKED"
+      ],
+      "desc": "F-08 sanctioned lane: benign maintenance (re-index) in states where mutating tools are otherwise denied. Audited and rate-limited through controller pre_maintenance."
+    },
+    "policy_manifest": {
+      "file": "session/policy-manifest.json",
+      "files": [
+        "scripts/workflow-controller.sh",
+        "scripts/transition.sh",
+        "scripts/state-guard.sh",
+        "scripts/loop-guard.sh",
+        "scripts/checkpoint.sh",
+        "scripts/knowledge-gate.sh",
+        "scripts/contract-enforcer.sh",
+        "scripts/check-plugin-registration.sh",
+        "scripts/auto-score.sh",
+        "scripts/judge-coverage.sh",
+        "scripts/learning-record.sh",
+        "scripts/lib/guard-matcher.sh",
+        "scripts/continue-session.sh",
+        "scripts/unblock-session.sh",
+        "scripts/record-evidence.sh",
+        "scripts/session-isolation-guard.sh",
+        "scripts/sandbox-guard.sh",
+        "plugins/opencode-workflow-guard/guard.js",
+        "plugins/opencode-workflow-guard/index.js",
+        "plugins/opencode-workflow-guard/wf"
+      ],
+      "desc": "F-01 integrity manifest over engine scripts. Hashes are computed at runtime by the controller on first use and verified at every transition; no hand-authored digests. rules.json is covered separately by governance.rules_sha256 audit metadata plus the shell/tool gates on the rules/ root."
+    },
+    "retry_total_attempt_cap": 6,
+    "version": "0.8.0",
+    "desc": "Runtime contract validation and agent→state MCP enforcement",
+    "runtime_validation": {
+      "enabled": true,
+      "script": "scripts/contract-enforcer.sh",
+      "modes": [
+        "validate",
+        "enforce",
+        "mcp"
+      ],
+      "hardening_levels": {
+        "soft": {
+          "threshold": 50,
+          "timeout_enforcement": "warn"
+        },
+        "medium": {
+          "threshold": 70,
+          "timeout_enforcement": "block"
+        },
+        "hard": {
+          "threshold": 85,
+          "timeout_enforcement": "block"
+        }
+      },
+      "default_hardening": "medium"
+    },
+    "agent_state_mcp": {
+      "enabled": true,
+      "desc": "MCP-level agent→state mapping enforcement",
+      "state_agent_map": {
+        "INIT": "product-manager",
+        "PLAN": "system-analyst",
+        "EXECUTE": "developer",
+        "REVIEW": "quality-analyst",
+        "COMPLETE": "learner",
+        "BLOCKED": "scrum-master"
+      },
+      "violation_action": "BLOCKED"
+    },
+    "cross_model_review": {
+      "version": "0.9.0",
+      "enabled": true,
+      "desc": "Per-phase model separation and independent (cross-model) review enforcement.",
+      "model_tiers": {
+        "light": [
+          "kanari/qwen4-35b-a3b"
+        ],
+        "executor": [
+          "sumopod/glm-5.3-flash"
+        ],
+        "default": [
+          "sumopod/glm-5.3-flash"
+        ],
+        "fallback": [
+          "sumopod/glm-5.3-flash"
+        ],
+        "reviewer": [
+          "kanari/deepseek-v4.1-flash-1214"
+        ],
+        "judge": [
+          "kanari/deepseek-v4.1-flash-1214"
+        ]
+      },
+      "phase_assignment": {
+        "INIT": {
+          "owner": "product-manager",
+          "tier": "reviewer"
+        },
+        "PLAN": {
+          "owner": "system-analyst",
+          "tier": "executor"
+        },
+        "EXECUTE": {
+          "owner": "developer",
+          "tier": "executor"
+        },
+        "REVIEW": {
+          "owner": "quality-analyst",
+          "tier": "reviewer",
+          "reviewers": [
+            "security-engineer"
+          ]
+        },
+        "COMPLETE": {
+          "owner": "learner",
+          "tier": "executor"
+        },
+        "BLOCKED": {
+          "owner": "scrum-master",
+          "tier": "reviewer"
+        },
+        "judge": {
+          "owner": "orchestrator",
+          "tier": "judge",
+          "model": "kanari/deepseek-v4.1-flash-1214",
+          "desc": "Tier-2 LLM-as-judge scoring subtask; pinned to a third model (resolved live from the model registry, never guessed) so the judge differs from both the executor and the reviewer. A run without a judge response is labeled tier1_only."
+        }
+      },
+      "rule": "A reviewer MUST run on a different model tier than the agent that produced the artifact under review.",
+      "disagreement_policy": {
+        "description": "When two independent reviewers return conflicting verdicts (e.g. PASS vs BLOCK) on the same change.",
+        "action": "BLOCKED",
+        "arbiter": "council",
+        "arbiter_mode": "multi_model_consensus"
+      },
+      "security_trigger": {
+        "description": "Changes touching these surfaces auto-require security-engineer review.",
+        "paths": [
+          "**/auth/**",
+          "**/security/**",
+          "**/*Secret*",
+          "**/*Credential*",
+          "**/application*.yml",
+          "**/application*.properties",
+          "**/*.env*"
+        ],
+        "keywords": [
+          "password",
+          "secret",
+          "token",
+          "apikey",
+          "api_key",
+          "private_key",
+          "jwt",
+          "oauth",
+          "crypto"
+        ]
+      },
+      "degraded_mode": {
+        "version": "0.8.1",
+        "enabled": true,
+        "desc": "Separation is model-level: glm-5.3-flash executor vs deepseek-v4.1-flash reviewer. If a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY. Never PASS under degraded mode.",
+        "trigger": "reviewer model collapses onto the executor model family (GLM) after fallback",
+        "cap_verdict": "RETRY",
+        "require_reviewer_model": "kanari/deepseek-v4.1-flash-1214",
+        "degraded_reviewer_model": "sumopod/glm-5.3-flash"
+      }
+    },
+    "runtime_timeout": {
+      "enabled": true,
+      "script": "scripts/contract-enforcer.sh --mode enforce --timeout",
+      "checks": {
+        "scoring_timeout_ms": 30000,
+        "delegation_timeout_ms": 120000,
+        "mcp_health_timeout_ms": 10000
+      },
+      "enforcement": "block_on_violation"
+    },
+    "sandbox": {
+      "version": "1.1.0",
+      "desc": "The mounted OPENCODE_WORKSPACE is already the sandbox root. Create one session-owned folder directly beneath it; child sessions nest below their parent. Contents are gitignored.",
+      "root": "OPENCODE_WORKSPACE",
+      "naming": "<session-id>",
+      "slug_rule": "active OPENCODE_SESSION_ID, ^[A-Za-z0-9_-]{1,128}$; never derive ids from titles",
+      "collision_suffix": "not used; OpenCode session ids are unique",
+      "write_scope": "own session folder only; other sessions read-only",
+      "delete_scope": "own session folder only; another session's folder requires user approval",
+      "preflight": {
+        "desc": "before any scratch write, detect whether the cwd is already inside a sandbox: walk up for a directory named sandbox carrying its marker README or gitignore",
+        "on_ambiguous": "treat as already inside a sandbox; create nothing",
+        "nested_creation": "forbidden: a second sandbox level under a sandbox is corruption",
+        "runtime_guard": "scripts/sandbox-guard.sh"
+      },
+      "session_folder_first": "session-isolation-guard checks or creates <sandbox-root>/<session-id> before any scratch write",
+      "cross_session_isolation": "agents run in parallel; the folders of other sessions are invisible: no read, no listing, no write, no cleanup outside the own folder",
+      "tracked": [
+        "README.md",
+        ".gitignore",
+        ".gitkeep"
+      ],
+      "committed": false,
+      "gitignore_pattern": "sandbox",
+      "quota_mb": 200,
+      "ttl_days": 7,
+      "ports": {
+        "bind": "127.0.0.1",
+        "min": 4100,
+        "max": 4999
+      },
+      "forbidden": [
+        "secrets",
+        "tokens",
+        "credentials",
+        "certificates",
+        "customer data"
+      ],
+      "promote_before_complete": true,
+      "violation_action": "warn_then_BLOCKED_on_repeat"
+    },
+    "subagent_limits": {
+      "max_depth": 1,
+      "max_delegations_per_session": 40,
+      "desc": "N16 revised: the platform refuses nested subagents below depth 1 (an orchestrator running as a subagent already sits at depth 1); delegation plans must include a self-execution fallback."
+    },
+    "loop_guard": {
+      "version": "0.8.1",
+      "max_loop_iterations": 12,
+      "same_hash_policy": "force-changed-approach",
+      "state_file": "session/loop-state.json",
+      "enforced_by": "controller: scripts/loop-guard.sh (orchestrator, pre-delegation + post-verdict)"
+    },
+    "checkpoint": {
+      "version": "0.8.1",
+      "warn_ratio_from": "token_budget.warning_threshold",
+      "hard_ratio_from": "token_budget.hard_limit",
+      "max_delegations_between_checkpoints": 20,
+      "script": "scripts/checkpoint.sh",
+      "on_warn": "save-session-protocol",
+      "on_critical": "context-reset-required",
+      "schedule": "before every delegation"
+    }
+  },
+  "resilience": {
+    "version": "0.8.0",
+    "desc": "MCP retry backoff and circuit breaker for agent reliability",
+    "mcp_retry": {
+      "enabled": true,
+      "script": "scripts/mcp-retry.sh",
+      "backoff_modes": {
+        "exponential": {
+          "base_ms": 1000,
+          "max_ms": 60000,
+          "jitter": true
+        },
+        "linear": {
+          "step_ms": 5000,
+          "max_ms": 60000
+        },
+        "fibonacci": {
+          "sequence": [
+            1,
+            1,
+            2,
+            3,
+            5,
+            8,
+            13,
+            21,
+            34
+          ],
+          "unit_ms": 1000
+        }
+      },
+      "default_mode": "exponential",
+      "max_attempts": 5,
+      "retry_on_errors": [
+        "timeout",
+        "rate_limit",
+        "connection_refused",
+        "api_error"
+      ]
+    },
+    "circuit_breaker": {
+      "enabled": true,
+      "failure_threshold": 5,
+      "success_threshold": 3,
+      "open_timeout_ms": 60000,
+      "half_open_requests": 1,
+      "monitored_services": [
+        "lean-ctx-mcp",
+        "lean-ctx"
+      ]
+    },
+    "health_endpoint": {
+      "enabled": true,
+      "script": "scripts/mcp-health.sh",
+      "services": {
+        "lean-ctx": {
+          "cmd": "lean-ctx context",
+          "timeout_ms": 5000
+        },
+        "sumopod": {
+          "url": "https://ai.sumopod.com/v1/models",
+          "timeout_ms": 10000
+        }
+      },
+      "interval_ms": 300000,
+      "on_failure": "log_and_proceed"
+    }
+  },
+  "metrics": {
+    "version": "0.8.0",
+    "desc": "Trend analysis and regression tracking across sessions",
+    "trend_analysis": {
+      "enabled": true,
+      "script": "scripts/trend-analyzer.sh",
+      "metrics_tracked": [
+        "score",
+        "elapsed_ms",
+        "phases_completed",
+        "retry_count"
+      ],
+      "lookback_sessions": 10,
+      "regression_threshold": 15,
+      "regression_window_s": 3600,
+      "output_modes": [
+        "summary",
+        "detailed",
+        "sparkline"
+      ]
+    },
+    "regression_tracking": {
+      "enabled": true,
+      "detection_methods": {
+        "score_drop": {
+          "threshold": 15,
+          "lookback": 3
+        },
+        "elapsed_spike": {
+          "threshold_multiplier": 2,
+          "lookback": 5
+        },
+        "failure_rate": {
+          "threshold": 0.3,
+          "lookback": 10
+        }
+      },
+      "on_regression": "alert_and_recommend",
+      "store_in": "session/state.md"
+    },
+    "cross_session_quality": {
+      "enabled": true,
+      "script": "scripts/metrics-aggregator.sh",
+      "quality_dimensions": {
+        "score_stability": {
+          "target": 80,
+          "tolerance": 10
+        },
+        "completion_rate": {
+          "target": 0.9,
+          "tolerance": 0.1
+        },
+        "block_rate": {
+          "target": 0.1,
+          "tolerance": 0.05
+        },
+        "avg_duration": {
+          "target_ms": 60000,
+          "tolerance_ms": 30000
+        }
+      },
+      "aggregation_modes": [
+        "summary",
+        "by_state",
+        "timeline",
+        "quality"
+      ],
+      "store_in": "session/quality-metrics.json"
+    }
+  },
+  "feedback": {
+    "version": "0.8.0",
+    "desc": "Feedback loops and post-mortem analysis",
+    "post_mortem": {
+      "enabled": true,
+      "script": "scripts/post-mortem.sh",
+      "trigger_state": "BLOCKED",
+      "modes": [
+        "quick",
+        "deep",
+        "report"
+      ],
+      "fields": {
+        "blocked_at": "ISO timestamp",
+        "state": "BLOCKED",
+        "score": "int",
+        "violations": "list of rule violations",
+        "root_cause": "analysis",
+        "resolution": "action taken",
+        "lessons": "list of lessons learned"
+      },
+      "store_in": "session/post-mortems/"
+    },
+    "feedback_loop": {
+      "enabled": true,
+      "triggers": {
+        "on_complete": {
+          "analyze": [
+            "score",
+            "quality_metrics"
+          ]
+        },
+        "on_block": {
+          "analyze": [
+            "failures",
+            "violations"
+          ]
+        }
+      },
+      "auto_adjustments": {
+        "threshold_raise": {
+          "condition": "avg_score > 90",
+          "adjustment": "+5"
+        }
+      },
+      "store_in": "session/feedback-history.json"
+    }
+  },
+  "scheduled": {
+    "version": "0.8.0",
+    "desc": "Scheduled/recurring run mechanisms",
+    "scheduled_runs": {
+      "enabled": true,
+      "script": "scripts/scheduled-runner.sh",
+      "default_schedules": {
+        "health_check": {
+          "interval": "5min",
+          "task": "health"
+        },
+        "trend_analysis": {
+          "interval": "daily",
+          "task": "trend"
+        },
+        "metrics_agg": {
+          "interval": "weekly",
+          "task": "metrics"
+        }
+      },
+      "fail_mode": "continue_with_log",
+      "pid_management": true
+    }
+  },
+  "decisions": {
+    "confidence_journal": {
+      "enabled": true,
+      "description": "Auto-persist every decision with confidence score to decision journal",
+      "store_in": "contract.decisions.adr_log[]",
+      "fields": {
+        "id": "ADR-NNN",
+        "timestamp": "ISO 8601",
+        "title": "Decision title",
+        "context": "Why this decision was needed",
+        "decision": "What was decided",
+        "alternatives": "Rejected alternatives",
+        "confidence": "1-5",
+        "confidence_rationale": "Why this confidence level"
+      }
+    },
+    "revert_threshold": {
+      "description": "Score below which a previous decision should be revisited",
+      "threshold": 30,
+      "action": "Flag for review"
+    }
+  },
+  "agent_states": {
+    "orchestrator": [
+      "*"
+    ],
+    "design-orchestrator": [
+      "*"
+    ],
+    "product-manager": [
+      "INIT",
+      "PLAN"
+    ],
+    "scrum-master": [
+      "*",
+      "BLOCKED"
+    ],
+    "system-analyst": [
+      "INIT",
+      "PLAN"
+    ],
+    "software-architect": [
+      "INIT",
+      "PLAN",
+      "REVIEW"
+    ],
+    "developer": [
+      "EXECUTE"
+    ],
+    "devops-engineer": [
+      "EXECUTE",
+      "REVIEW"
+    ],
+    "quality-analyst": [
+      "REVIEW"
+    ],
+    "security-engineer": [
+      "REVIEW"
+    ],
+    "explorer": [
+      "*"
+    ],
+    "fixer": [
+      "EXECUTE"
+    ],
+    "librarian": [
+      "*"
+    ],
+    "council": [
+      "*"
+    ],
+    "observer": [
+      "*"
+    ],
+    "learner": [
+      "COMPLETE"
+    ],
+    "available_agents": [
+      "council",
+      "design-orchestrator",
+      "explorer",
+      "fixer",
+      "librarian",
+      "observer",
+      "developer",
+      "devops-engineer",
+      "learner",
+      "product-manager",
+      "quality-analyst",
+      "scrum-master",
+      "security-engineer",
+      "software-architect",
+      "system-analyst",
+      "orchestrator"
+    ],
+    "build": [
+      "INIT"
+    ]
+  },
+  "memory_policy": {
+    "version": "0.8.1",
+    "write_gate": {
+      "required": [
+        "category",
+        "key",
+        "source_task",
+        "tag",
+        "rationale"
+      ],
+      "tags": [
+        "verified",
+        "observed-once",
+        "dead_end"
+      ],
+      "script": "scripts/knowledge-gate.sh"
+    },
+    "dedup": "recall-before-write; update-instead-of-insert",
+    "compaction": {
+      "max_entries_per_category": 50,
+      "overflow": "compact-oldest-first"
+    },
+    "contamination": {
+      "dead_end_excluded_from_guidance": true
+    }
+  }
+}

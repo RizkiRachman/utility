@@ -36,7 +36,7 @@ OpenCode is configured at **`opencode.json`** in the project root. Key configura
 |---------|-------|-------|
 | Default agent | `orchestrator` | Primary orchestrator |
 | Model | executor `sumopod/glm-5.3-flash` · reviewer `sumopod/glm-5.3-flash` | Per-agent model assignment (cross-model review) |
-| Agents | 15 custom agents (orchestrator + 14 subagents) | Defined in `opencode.json` |
+| Agents | Instruction files under `engine/agents/` plus the built-in `build`, `general`, `plan`, `explore` entries | Defined in `opencode.json` and `engine/agents/` |
 | Format | JSON (not JSONC) | `opencode.json`, no comments |
 
 ### Architecture
@@ -44,7 +44,8 @@ OpenCode is configured at **`opencode.json`** in the project root. Key configura
 ```
 opencode.json            ← Project config (agents, MCP servers, permissions)
 /opt/engine/agent.md     ← instructions[0]  -  loaded every session
-~/.config/opencode/{agents,skills,rules,contract,usage,doc} → /opt/engine/*  ← engine symlinks
+~/.config/opencode/{agents,commands,usage,doc} → /opt/engine/*  ← engine symlinks (skills/ is copied)
+/opt/engine/plugins/opencode-workflow-guard/{contract,rules}  ← plugin-owned assets (resolve with wf_* accessors)
 ```
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -384,7 +385,7 @@ Skills are reusable instruction files loaded on-demand via the `skill` tool.
 | Global | `~/.config/opencode/skills/<name>/SKILL.md` |
 | Claude compat | `.claude/skills/<name>/SKILL.md` or `~/.claude/skills/<name>/SKILL.md` |
 
-This project ships its skills at `/opt/engine/skills/` (symlinked into `~/.config/opencode/skills`).
+This project ships its skills at `/opt/engine/skills/` (copied into `~/.config/opencode/skills` at container build; the editor copy is refreshed from the image).
 
 ### 7.2 SKILL.md Format
 

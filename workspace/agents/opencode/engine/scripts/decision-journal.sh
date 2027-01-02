@@ -628,7 +628,7 @@ cmd_feedback() {
     # via scripts/lib store_in_path(); store_in is engine-relative, resolved
     # against PROJECT_DIR here.
     local history
-    history="$(store_in_path "feedback.feedback_loop.store_in" "session/feedback-history.json" "$PROJECT_DIR/rules/rules.json")"
+    history="$(store_in_path "feedback.feedback_loop.store_in" "session/feedback-history.json" "$(wf_rules_file)")"
     if [[ -n "$history" && ! "$history" = /* ]]; then
         history="$PROJECT_DIR/$history"
     fi

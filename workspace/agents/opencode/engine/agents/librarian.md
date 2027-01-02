@@ -39,13 +39,13 @@ You are a **documentation and library research specialist**. You find authoritat
 
 ## Orchestration Envelope  -  Session Protocol
 
-The shared JSON envelope in `contract/contract.template.json` carries state between agents (see shared protocol section 2).
+The shared JSON envelope seeded from `wf_contract_template` carries state between agents (see shared protocol section 2).
 
 ### At Session Start (before any work)
 1. **READ**  -  Load the envelope: ``ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"` (see shared protocol section 1).`
    - If found: extract `requirements.*`, `constraints`  -  these tell you what to research and what boundaries to respect
    - If NOT found (running standalone): Create a fresh envelope:
-     - Read `contract/contract.template.json` as base
+     - Resolve the seed path with `wf_contract_template` and read it as base
      - Populate `session.task_id` (short slug like `"business-analyst-standalone-<date>"`), `session.created_at` (ISO timestamp)
      - Write: `lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> value <base JSON with populated fields>`
 

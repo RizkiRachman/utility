@@ -110,8 +110,9 @@ The pipeline shows the hierarchy: `agent.md` is loaded by every agent at session
 ├── agents/                 → Agent definitions loaded by opencode.json
 ├── skills/                 → Loaded on-demand via skill({name: "skill-name"})
 ├── usage/                  → Loaded on-demand when agent encounters an unfamiliar tool
-├── contract/               → Contract templates (contract.template.json, contract.schema.json, state.md)
-├── rules/                  → rules.json - state machine transitions + scoring thresholds
+├── plugins/opencode-workflow-guard/
+│   ├── contract/           → Contract templates (contract.template.json, contract.schema.json, state template)
+│   └── rules/              → rules.json - state machine transitions + scoring thresholds
 └── doc/                    → Planning/reporting documents (never loaded automatically)
 ```
 
@@ -133,14 +134,14 @@ The pipeline shows the hierarchy: `agent.md` is loaded by every agent at session
 | Concept | Definition | Configured In | Loaded By |
 |---|---|---|---|
 | Envelope | Shared session state | `session/contract.json` | lean-ctx knowledge recall |
-| State machine | Legal transitions | `rules/rules.json` | orchestrator (enforced in prompt) |
-| Scoring | PASS/RETRY/BLOCKED | `rules/rules.json` | orchestrator (scoring pipeline) |
+| State machine | Legal transitions | `wf_rules_file` | orchestrator (enforced in prompt) |
+| Scoring | PASS/RETRY/BLOCKED | `wf_rules_file` | orchestrator (scoring pipeline) |
 | Agents | Role definitions | `opencode.json` + `agents/*.md` | OpenCode at startup |
 | Skills | Extensible behaviors | `skills/*/SKILL.md` | On-demand via skill() tool |
 | Tools | MCP capabilities | `opencode.json` mcp section | OpenCode MCP client |
 | Usage guides | How-to references | `usage/*.md` | On-demand via lean-ctx read |
 | Governance | Rules, constraints, safety | `agent.md §6 + rules.json` | All agents at session start |
-| Contract schema | Envelope structure | `contract/contract.schema.json` | validate-contract.sh at every transition |
+| Contract schema | Envelope structure | `wf_contract_schema` | validate-contract.sh at every transition |
 | Session archive | Per-session snapshots | `session/` | scripts/snapshot-contract.sh |
 | Audit-observability | State tracking, score analytics | `skills/audit-observability/SKILL.md` | On-demand via skill() |
 

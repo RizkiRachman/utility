@@ -55,8 +55,6 @@ mkdir -p .opencode
 
 ln -sfn ../agents   .opencode/agents
 ln -sfn ../skills   .opencode/skills
-ln -sfn ../rules    .opencode/rules
-ln -sfn ../contract .opencode/orchestration
 ln -sfn ../usage    .opencode/usage
 ln -sfn ../agent.md .opencode/AGENTS.md
 
@@ -68,8 +66,6 @@ VALIDATION_FAILED=0
 declare -A SYMLINKS=(
   [".opencode/agents"]="../agents"
   [".opencode/skills"]="../skills"
-  [".opencode/rules"]="../rules"
-  [".opencode/orchestration"]="../contract"
   [".opencode/usage"]="../usage"
   [".opencode/AGENTS.md"]="../agent.md"
 )
@@ -92,8 +88,6 @@ if [ "$VALIDATION_FAILED" -eq 1 ]; then
   echo "Expected layout:"
   echo "  .opencode/agents        -> ../agents"
   echo "  .opencode/skills        -> ../skills"
-  echo "  .opencode/rules         -> ../rules"
-  echo "  .opencode/orchestration -> ../contract"
   echo "  .opencode/usage         -> ../usage"
   echo "  .opencode/AGENTS.md     -> ../agent.md"
   exit 1

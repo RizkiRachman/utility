@@ -14,7 +14,7 @@
 - **Framework**: None -- doc-driven orchestration toolkit
 - **Architecture**: Contract-driven state machine (agents/ -> skills/ -> contract/)
 - **Storage**: `session/contract.json` (per-session shared envelope) + `ctx_knowledge` (cross-session persistence)
-- **API Spec**: `/opt/engine/contract/contract.schema.json` (canonical envelope schema)
+- **API Spec**: `wf_contract_schema` (canonical envelope schema)
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -23,7 +23,7 @@
 | Concept | Description |
 |---------|-------------|
 | **Shared JSON Envelope** | `session/contract.json` -- per-session single source of truth for state, decisions, scoring, and outputs across all agents |
-| **State Machine** | 8 states: `INIT -> PLAN -> EXECUTE -> REVIEW -> COMPLETE` (+ `BLOCKED` escalation) |
+| **State Machine** | 5 forward-flow states: `INIT -> PLAN -> EXECUTE -> REVIEW -> COMPLETE` (+ `BLOCKED` escalation) |
 | **Scoring Pipeline** | Three-tier: Rule-based checks (Tier 1) -> LLM-as-Judge (Tier 2) -> Combined Verdict of PASS / RETRY / BLOCKED (Tier 3) |
 | **Scoring Thresholds** | PASS at or above the configured pass threshold, RETRY between escalation and pass thresholds (max 3 attempts), BLOCKED below the escalation threshold; effective values resolve per service type via `scripts/lib/score-threshold.sh` |
 | **17 Agent Types (scrum team)** | Orchestrator/lead (orchestrator), product (product-manager), process (scrum-master), planners (system-analyst, software-architect), implementers (developer, devops-engineer, fixer, design-orchestrator), reviewers (quality-analyst, security-engineer, learner), support (explorer, librarian, council, observer), bootstrap entrypoint (build) |
@@ -59,7 +59,7 @@ The toolkit is organized as a **3-layer framework** of agents, skills, and contr
 
 - **`contract/` (contract templates)** -- `contract.template.json` is the template for per-session envelopes. Live state lives at `session/contract.json`, which persists state transitions, decisions, scoring results, token budgets, and audit logs. `contract.schema.json` is the canonical API schema. Cross-session memory lives in `ctx_knowledge` for durable pattern learning.
 
-- **`sandbox/` (session playground)** -- Project-root scratch space, one folder per live session at `sandbox/<session-slug>/`. Probes, clones, and rendered tests go here instead of repo paths or `/tmp`; contents are gitignored and never committed, and only `README.md`, `.gitignore`, and `.gitkeep` are tracked. Promote durable work before COMPLETE. Policy: project-root `sandbox/README.md`; machine-readable: `/opt/engine/rules/rules.json` -> `enforcement.sandbox`.
+- **`sandbox/` (session playground)** -- Project-root scratch space, one folder per live session at `sandbox/<session-slug>/`. Probes, clones, and rendered tests go here instead of repo paths or `/tmp`; contents are gitignored and never committed, and only `README.md`, `.gitignore`, and `.gitkeep` are tracked. Promote durable work before COMPLETE. Policy: project-root `sandbox/README.md`; machine-readable: `wf_rules_file` -> `enforcement.sandbox`.
 
 - **Before-Commit Protocol** -- Every session runs: impact verify (`ctx_impact`) -> change detect (`ctx_delta`) -> knowledge persist (`ctx_knowledge remember`) -> `session/state.md` update -> session save (all 5 systems). `session/` and `.session/` are LOCAL-ONLY runtime state - never commit or push them.
 
@@ -77,7 +77,7 @@ The toolkit is organized as a **3-layer framework** of agents, skills, and contr
 | [`/opt/engine/doc/workflow.md`](workflow.md) | Canonical state machine, scoring pipeline, gates, and validation rules |
 | [`/opt/engine/doc/skill-conventions.md`](skill-conventions.md) | Skill authoring conventions |
 | `session/contract.json` | Per-session orchestration envelope (live state) |
-| [`/opt/engine/contract/contract.schema.json`](/opt/engine/contract/contract.schema.json) | Envelope JSON Schema |
-| [`/opt/engine/rules/rules.json`](/opt/engine/rules/rules.json) | State machine transitions and scoring rules |
+| `wf_contract_schema` | Envelope JSON Schema |
+| `wf_rules_file` | State machine transitions and scoring rules |
 | [`/opt/engine/scripts/check-conventions.sh`](/opt/engine/scripts/check-conventions.sh) | Convention validation |
 | [`/opt/engine/scripts/validate-toolkit.sh`](/opt/engine/scripts/validate-toolkit.sh) | Full toolkit validation |

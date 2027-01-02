@@ -4,10 +4,10 @@
 
 Contract-driven state machine orchestration engine for AI agent workflows: 17 agents, 47 skills, gated scoring on every delegation.
 
-Inventory is pinned: 47 skills are the `SKILL.md` manifests under `engine/skills/` (vendored plugin skills under `engine/plugins/` are third-party content, not counted); 17 agents are the instruction files in `engine/agents/`; 5 MCP servers are the `.mcp.servers` keys in `config/opencode.json`. `T20-doc-hygiene.sh` keeps README, tree, and config in agreement.
+Inventory is pinned: 47 skills are the `SKILL.md` manifests under `engine/skills/` (vendored plugin skills under `engine/plugins/` are third-party content, not counted); 17 agents are the instruction files in `engine/agents/`; 5 MCP servers are the `.mcp.servers` keys in `config/opencode.json`. `docs/doc-hygiene.sh` keeps README, tree, and config in agreement.
 
 <p>
-  <img alt="states: 8 + BLOCKED" src="https://img.shields.io/badge/states-8%20%2B%20BLOCKED-0969DA">
+  <img alt="states: 5 + BLOCKED" src="https://img.shields.io/badge/states-5%20%2B%20BLOCKED-0969DA">
   <img alt="agents: 17" src="https://img.shields.io/badge/agents-17-8250DF">
   <img alt="skills: 47" src="https://img.shields.io/badge/skills-47-1F883D">
   <img alt="gate: configured threshold" src="https://img.shields.io/badge/gate-configured%20threshold-BF8700">
@@ -15,7 +15,7 @@ Inventory is pinned: 47 skills are the `SKILL.md` manifests under `engine/skills
 
 Agent work is easy to run and hard to trust: outputs drift, decisions vanish, and a confident answer ships unchecked. The engine routes every request through a contract state machine with hard gates, keeps reasoning persistent in one task-namespaced session envelope plus a knowledge store, and stays efficient through a lean baked surface with explicit token budgets.
 
-One container ships OpenCode, lean-ctx, five registered MCP servers (codebase-memory-mcp, context7, fetch, lean-ctx, workflow-guard), the vendored Firecrawl and cbmcp plugins, 47 skills, and deny-first workflow enforcement. There is no first-boot assembly step and no runtime package fetch, so the first boot is fully operational. The codebase-memory-mcp server is a baked binary that indexes repositories into a local SQLite code graph for structural search, call tracing, and blast-radius analysis; agents get usage rules from [`config/cbmcp-usage.md`](config/cbmcp-usage.md). The canonical instruction file is [`agent.md`](agent.md), loaded as `instructions[0]` by every agent.
+One container ships OpenCode, lean-ctx, five registered MCP servers (codebase-memory-mcp, context7, fetch, lean-ctx, workflow-guard), the vendored Firecrawl and cbmcp plugins, the workflow-guard plugin, 47 skills, and deny-first workflow enforcement. The workflow-guard plugin owns the contract templates, schema, state machine rules, and a small bash guard engine (`wf`) that answers `check`, `transition`, `score`, and `status`; engine scripts reach those assets through plugin accessors (`wf_contract_template`, `wf_rules_file`, `wf_rules_dir`, `wf_reason_codes`), never by hardcoded plugin paths. There is no first-boot assembly step and no runtime package fetch, so the first boot is fully operational. The codebase-memory-mcp server is a baked binary that indexes repositories into a local SQLite code graph for structural search, call tracing, and blast-radius analysis; agents get usage rules from [`config/cbmcp-usage.md`](config/cbmcp-usage.md). The canonical instruction file is [`agent.md`](agent.md), loaded as `instructions[0]` by every agent.
 
 Storage and workflow are separate concerns. Git stores source, but the workflow assumes no VCS: services arrive with their own patterns, users prepare their own repositories, and they instruct the agent in plain terms. `sandbox/` is the user playground, and any forge works, or none. The state machine, scoring thresholds and script inventory below are the operating contract.
 
@@ -68,9 +68,9 @@ This is a reusable orchestration toolkit for AI coding agents. The state machine
 | [`/opt/engine/doc/project.md`](/opt/engine/doc/project.md) | Project vision, scope, constraints |
 | [`/opt/engine/doc/service-rules-thresholds.md`](/opt/engine/doc/service-rules-thresholds.md) | Service rules and thresholds |
 | [`/opt/engine/doc/skill-conventions.md`](/opt/engine/doc/skill-conventions.md) | Skill packaging conventions |
-| [`/opt/engine/contract/README.md`](/opt/engine/contract/README.md) | Envelope schema reference |
+| [`/opt/engine/plugins/opencode-workflow-guard/contract/README.md`](/opt/engine/plugins/opencode-workflow-guard/contract/README.md) | Envelope schema reference |
 | [`/opt/engine/usage/lean-ctx.md`](/opt/engine/usage/lean-ctx.md), [`/opt/engine/usage/context7.md`](/opt/engine/usage/context7.md), [`/opt/engine/usage/opencode.md`](/opt/engine/usage/opencode.md) | Tool usage guides |
-| [`/opt/engine/rules/rules.json`](/opt/engine/rules/rules.json) | State machine transitions, scoring thresholds, cross-model review |
+| [`/opt/engine/plugins/opencode-workflow-guard/rules/rules.json`](/opt/engine/plugins/opencode-workflow-guard/rules/rules.json) | State machine transitions, scoring thresholds, cross-model review |
 
 ### Built With
 
@@ -90,7 +90,7 @@ bash engine/scripts/health-check.sh             # full suite, 6 dimensions
 bash engine/scripts/check-cross-references.sh   # link/ID integrity
 bash engine/scripts/check-doc-style.sh          # doc style gate
 bash engine/scripts/validate-toolkit.sh         # toolkit integrity
-bash engine/scripts/validate-contract.sh --file engine/contract/contract.template.json --score
+bash engine/scripts/validate-contract.sh --file engine/plugins/opencode-workflow-guard/contract/contract.template.json --score
 ```
 
 Inside a running container the same scripts live at `/opt/engine/scripts/`. Session state is seeded with:
@@ -103,7 +103,7 @@ lean-ctx ctx_shell /opt/engine/scripts/snapshot-contract.sh   # seed/refresh ses
 
 ## Getting Started
 
-The engine ships **inside the container image**: the Dockerfile copies `engine/` to `/opt/engine/` and symlinks it into OpenCode's config directory (`~/.config/opencode/{agent.md,agents,skills,commands,rules,contract,usage,doc}` → `/opt/engine/*`).
+The engine ships **inside the container image**: the Dockerfile copies `engine/` to `/opt/engine/` and exposes it in OpenCode's config directory (`~/.config/opencode/{agent.md,agents,commands,usage,doc}` are symlinks to `/opt/engine/*`; `~/.config/opencode/skills/` is a copy so runtime skill refreshes cannot mutate shipped docs). The contract and rules assets live with the workflow-guard plugin, which resolves them from its own directory.
 
 ### Prerequisites
 
@@ -179,7 +179,7 @@ stateDiagram-v2
     BLOCKED --> [*]
 ```
 
-Any state can escalate to `BLOCKED` when a combined score lands below the configured escalation threshold or retries are exhausted (max configured attempts). `BLOCKED` exits to user intervention, then retries with guidance. Effective thresholds resolve per service type via `scripts/lib/score-threshold.sh`: contract-declared service rule, else `rules.json` `scoring.thresholds`, else the 70/50 fallbacks.
+Any state can escalate to `BLOCKED` when a combined score lands below the configured escalation threshold or retries are exhausted (max configured attempts). `BLOCKED` exits to user intervention, then retries with guidance. Effective thresholds resolve per service type via `plugins/opencode-workflow-guard/lib/score-threshold.sh`: contract-declared service rule, else `rules.json` `scoring.thresholds`, else the 70/50 fallbacks.
 
 | Transition | Gate | Condition |
 |-----------|------|-----------|
@@ -201,7 +201,7 @@ Three-tier scoring runs after every delegation:
 | 2 | LLM-as-judge | Requirements 0-40, governance 0-30, completeness 0-20, edge cases 0-10 |
 | 3 | **Combined verdict** | **score ≥ pass threshold: PASS** · below pass: RETRY (max configured attempts) · below escalation threshold: BLOCKED |
 
-Scores are computed **before** the scored phase advances: the phase's ledger row must be PASS and meet the configured threshold for the `PLAN`, `EXECUTE`, and `REVIEW` transitions. `scripts/lib/score-threshold.sh` is the single resolver for the effective values.
+Scores are computed **before** the scored phase advances: the phase's ledger row must be PASS and meet the configured threshold for the `PLAN`, `EXECUTE`, and `REVIEW` transitions. `plugins/opencode-workflow-guard/lib/score-threshold.sh` is the single resolver for the effective values.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -234,7 +234,7 @@ Scores are computed **before** the scored phase advances: the phase's ledger row
 
 ## Scripts
 
-Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by purpose:
+Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by purpose. Guard-owned scripts are implemented in the workflow-guard plugin (`plugins/opencode-workflow-guard/scripts/`); the `engine/scripts/<name>.sh` files are thin shims that locate the plugin through `scripts/lib/plugin-assets.sh` and exec the implementation, so the table below stays the stable public entrypoints:
 
 | Group | Script | Purpose |
 |---|---|---|
@@ -276,8 +276,8 @@ Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by p
 | Workflow guard | `/opt/engine/scripts/record-evidence.sh` | Sanctioned setter for completion-evidence fields (atomic, lock-held, audit-chained) |
 | Workflow guard | `/opt/engine/scripts/unblock-session.sh` | Host-authorized, audited recovery from `BLOCKED`; requires `WORKFLOW_OPERATOR_OVERRIDE=1` |
 | Workflow guard | `/opt/engine/scripts/workflow-controller.sh` | Central WorkflowPolicy boundary: protected artifacts, state gates, lanes, break-glass, hash-chained audit |
-| Workflow guard | `/opt/engine/scripts/lib/guard-matcher.sh` | Canonical shell and path matcher; mirrored by `plugins/opencode-workflow-guard/guard.js` |
-| Workflow guard | `/opt/engine/scripts/eval-tasks/T29-guard-hardening.sh` | Guard regression gate: bash/JS parity corpus, controller, scoring, lane and resilience checks |
+| Workflow guard | `/opt/engine/plugins/opencode-workflow-guard/lib/guard-matcher.sh` | Canonical shell and path matcher; mirrored by `plugins/opencode-workflow-guard/guard.js` |
+| Workflow guard | `/opt/engine/scripts/eval-tasks/guard/hardening-corpus.sh` | Guard regression gate: bash/JS parity corpus, controller, scoring, lane and resilience checks |
 | Boot and runtime | `/opt/engine/scripts/boot/engine-check.sh` | Boot-time engine validation |
 | Boot and runtime | `/opt/engine/scripts/boot/mcp-check.sh` | Boot-time MCP readiness probe |
 | Boot and runtime | `/opt/engine/scripts/mcp-health.sh` | MCP health probes |
@@ -287,14 +287,14 @@ Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by p
 | Boot and runtime | `/opt/engine/scripts/uncertainty-router.sh` | Uncertainty routing |
 | Boot and runtime | `/opt/engine/scripts/prototype-mode.sh` | Prototype mode |
 | Boot and runtime | `/opt/engine/scripts/scheduled-runner.sh` | Scheduled tasks (drift-detect daily) |
-| Boot and runtime | `setup.sh` | Bootstrap: config symlinks, MCP + plugin checks |
+| Boot and runtime | `setup.sh` | Bootstrap: config symlinks, MCP + plugin checks (no rules symlink: the plugin owns its assets) |
 | Drift and coordination | `/opt/engine/scripts/drift-detect.sh` | Knowledge vs file drift detection |
 | Drift and coordination | `/opt/engine/scripts/detect-parallel-conflicts.sh` | Parallel shard conflict detection |
 | Drift and coordination | `/opt/engine/scripts/verify-knowledge.sh` | Knowledge persistence verification |
 | Support | `/opt/engine/scripts/gen-skills-manifest.sh` | Bakes the skills manifest at image build (name, description, path per skill) |
 | Support | `/opt/engine/scripts/state-machine.ts` | TypeScript reference implementation of the state machine |
 | Support | `/opt/engine/scripts/normalize-doc-paths.py` | Normalizes deployed doc paths |
-| Support | `scripts/lib/` | Shared shell libraries (`paths.sh`, `common.sh`, `score-threshold.sh`: single-source threshold resolver) |
+| Support | `scripts/lib/` | Engine entrypoints: `plugin-assets.sh` locator plus forwarding shims; implementations live in the workflow-guard plugin `lib/` |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -309,11 +309,10 @@ engine/
 ├── skills/                ← 47 engine-owned skill directories (SKILL.md + optional package.json); plugin-bundled CLI skills register at runtime and are not counted
 ├── skills.json            ← build artifact: shipped-skills manifest, generated by /opt/engine/scripts/gen-skills-manifest.sh
 ├── commands/              ← Slash commands (impeccable)
-├── contract/              ← Contract templates & schema (contract.template.json, contract.schema.json, meta-contract.template.json, state.template.md)
-├── rules/                 ← rules.json + rules.schema.json (state machine, scoring, cross-model review)
 ├── usage/                 ← Tool usage guides (lean-ctx, context7, opencode)
 ├── doc/                   ← Workflow, project, and health-check docs
-├── plugins/               ← vendored first-party plugin (@firecrawl/opencode, offline)
+├── plugins/               ← vendored first-party plugins (firecrawl, cbmcp, workflow-guard)
+│   └── opencode-workflow-guard/  ← guard engine (`wf` + `src/` + `action/`), `api.sh` accessors, `scripts/` guard entrypoints, `contract/` templates + schema, `rules/` state machine
 ├── scripts/               ← automation & validation scripts (see table above)
 ├── templates/             ← judge-prompt.md
 ├── .githooks/             ← pre-commit hook (bash -n sweep + cross-references + doc style)
@@ -342,7 +341,7 @@ Every task follows this sequence:
 | **Verify** | Quality gates | Validated JSON, conventions check |
 | **Ship** | Orchestrator (+ @learner) | Post-flight protocol, lessons captured |
 
-The definition of done for each phase is enforced by the gates in the table above and by the scoring thresholds in `/opt/engine/rules/rules.json`; the full rules are documented in [`/opt/engine/doc/workflow.md`](/opt/engine/doc/workflow.md). Retrieval is advisory across these phases: agents may consult the codebase-memory-mcp graph for domain context, project conventions, and pre-implementation discovery, verifying hits against the source before relying on them; it is deliberately not a scoring gate.
+The definition of done for each phase is enforced by the gates in the table above and by the scoring thresholds in `/opt/engine/plugins/opencode-workflow-guard/rules/rules.json`; the full rules are documented in [`/opt/engine/doc/workflow.md`](/opt/engine/doc/workflow.md). Retrieval is advisory across these phases: agents may consult the codebase-memory-mcp graph for domain context, project conventions, and pre-implementation discovery, verifying hits against the source before relying on them; it is deliberately not a scoring gate.
 
 ```mermaid
 flowchart TD
@@ -392,7 +391,7 @@ lean-ctx ctx_knowledge remember key <key> value <value>
 
 The engine itself is stateless. Live runtime state lives in the **project-root** `session/` directory. Compose mounts the project at `/home/node/workspace`, so that folder *is* the container's global session:
 
-- `session/contract.json`: live orchestration envelope, seeded from [`/opt/engine/contract/contract.template.json`](/opt/engine/contract/contract.template.json)
+- `session/contract.json`: live orchestration envelope, seeded from [`/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json`](/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json)
 - `session/state.md`: append-only state log; `state.example.md` is the tracked example
 - `session/archive/`: timestamped snapshots
 
@@ -420,7 +419,8 @@ The mounted `OPENCODE_WORKSPACE` is already the sandbox root. After `get_session
 
 ## Roadmap
 
-- [x] Core state machine (8 forward-flow states + BLOCKED)
+- [x] Core state machine (5 forward-flow states + BLOCKED)
+- [x] Standalone workflow-guard plugin: bash guard engine (`wf` + `src/` + `action/`), plugin-owned contract and rules assets, accessor facade (`api.sh`) for the engine
 - [x] Three-tier scoring pipeline
 - [x] 17 specialized agent instructions (scrum team)
 - [x] Skill packaging (47 engine-owned SKILL.md directories; `package.json` where a skill needs deps; plugin-bundled CLI skills register at runtime and are not counted)
@@ -434,7 +434,7 @@ The mounted `OPENCODE_WORKSPACE` is already the sandbox root. After `get_session
 - [x] Architecture convention checking (scripts/check-conventions.sh: agent paths, JSON schema, forbidden patterns, state.md sync)
 - [x] Toolkit integrity validation (scripts/validate-toolkit.sh: symlinks, contract integrity, agent consistency, cross-references)
 - [x] Session archival (scripts/archive-sessions.sh: days-based cleanup with dry-run/restore)
-- [x] JSON Schema enforcement (contract/contract.schema.json: Draft 2020-12, $defs, numeric constraints, valid states)
+- [x] JSON Schema enforcement (plugins/opencode-workflow-guard/contract/contract.schema.json: Draft 2020-12, $defs, numeric constraints, valid states)
 - [x] CI validation workflow (repository-root .github/workflows/validate.yml: JSON validity, `bash -n` sweep, cross-references, doc style gate, contract scoring, non-blocking conventions)
 - [x] Multi-model council consensus for high-stakes decisions
 - [x] Parallel shard execution with conflict reconciliation
@@ -447,7 +447,7 @@ The mounted `OPENCODE_WORKSPACE` is already the sandbox root. After `get_session
 - [x] Knowledge persistence verification (scripts/verify-knowledge.sh)
 - [x] Cross-session learning feedback loop (agents/orchestrator.md, /opt/engine/agents/learner.md)
 - [x] Code graph MCP server (codebase-memory-mcp baked binary; stdio; SQLite graph; usage guide at config/cbmcp-usage.md)
-- [x] Atomic file-lock release and RACE_TOLERANCE_PCT contention tolerance (scripts/lib/common.sh, eval T5/T23)
+- [x] Atomic file-lock release and RACE_TOLERANCE_PCT contention tolerance (plugins/opencode-workflow-guard/lib/common.sh, eval controller-integration/portable-locking)
 - [x] Session-scoped sandbox (project-root `sandbox/`, one folder per session, gitignored contents, `enforcement.sandbox` policy)
 - [ ] Skill registry publishing
 
@@ -462,7 +462,7 @@ Compose publishes host `127.0.0.1:4096` → container 4096, so the UI never expo
 They target the V1 plugin API, and V2 rejects their `file://<file>` entries (`configured plugin path must be a directory`); they never loaded. They are dropped until ported to the `@opencode/plugin` V2 API; `/opt/engine/scripts/check-plugins.sh` now enforces the no-`file`-to-`file` rule at setup, toolkit validation, and engine boot.
 
 **How do I add a skill?**
-Create a directory under `engine/skills/` containing a `SKILL.md` with frontmatter (`name`, `description`) and rebuild the image; `skills/` is symlinked into the OpenCode config directory and the skill is picked up automatically. Add a `package.json` only if the skill needs dependency metadata (28 of the current 47 have one). Conventions: [`/opt/engine/doc/skill-conventions.md`](/opt/engine/doc/skill-conventions.md).
+Create a directory under `engine/skills/` containing a `SKILL.md` with frontmatter (`name`, `description`) and rebuild the image; the image copies `skills/` into the OpenCode config directory and the skill is picked up automatically. Add a `package.json` only if the skill needs dependency metadata (28 of the current 47 have one). Conventions: [`/opt/engine/doc/skill-conventions.md`](/opt/engine/doc/skill-conventions.md).
 
 **Where do project pattern standards live?**
 In the target project, not here. A `context/` directory at the project root with `*.md` files is discovered and loaded via `/skill context-standards` before edits, and review verifies the files were applied. The engine itself ships no style defaults.
@@ -474,7 +474,7 @@ As an advisory discovery layer over indexed repositories, wired via the baked co
 Different tools. `fetch` is a keyless, single-page HTTP GET with no index; Firecrawl adds an indexed primary-source search (`firecrawl_developer_search`, also keyless) plus keyed scrape/crawl/map/alexandria through the vendored plugin and `firecrawl-cli`. `fetch` stays as the zero-dependency fallback for one-off pages.
 
 **Why does `session/` live inside the project?**
-Compose mounts the project at `/home/node/workspace`, making project-root `session/` the container's global session directory. `session/contract.json` is seeded from [`/opt/engine/contract/contract.template.json`](/opt/engine/contract/contract.template.json). See [Where State Lives](#where-state-lives).
+Compose mounts the project at `/home/node/workspace`, making project-root `session/` the container's global session directory. `session/contract.json` is seeded from [`/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json`](/opt/engine/plugins/opencode-workflow-guard/contract/contract.template.json). See [Where State Lives](#where-state-lives).
 
 **Where do I put scratch files?**
 `sandbox/<session-slug>/` at the project root, never `/tmp` and never a repo path. The folder is tracked so the convention is visible, its contents are gitignored, and the rules live in the project-root `sandbox/README.md`. See [Sandbox (Playground)](#sandbox-playground).
@@ -489,7 +489,7 @@ The Dockerfile installs apt/pip/npm/git packages from the store mounted as the `
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | Container crash-loops at boot | `OPENCODE_API_KEY` missing while `OPENCODE_AUTH_REQUIRED=true`; entrypoint exits 1 | Export a real key before `up`; or set `OPENCODE_AUTH_REQUIRED=false` for keyless testing |
-| `MCP FAIL <name>` (executable `<bin>` not found) at boot | The server's `command` in `config/opencode.json` points at a binary not installed in the image | Fix the command or add the package to the Dockerfile. All four built-in servers (lean-ctx, context7, fetch, codebase-memory-mcp) exit 1 by default (`MCP_CHECK_BUILTIN_STRICT=true`); non-built-in servers only warn unless `MCP_CHECK_STRICT=true` |
+| `MCP FAIL <name>` (executable `<bin>` not found) at boot | The server's `command` in `config/opencode.json` points at a binary not installed in the image | Fix the command or add the package to the Dockerfile. The four built-in servers (lean-ctx, context7, fetch, codebase-memory-mcp) exit 1 by default (`MCP_CHECK_BUILTIN_STRICT=true`); non-built-in servers, including workflow-guard, only warn unless `MCP_CHECK_STRICT=true` |
 | `get_session_id` or `workflow_session_status` missing from tools | The workflow plugin or fallback MCP server was registered after the session started | Run `/reload` in the TUI (or restart the service/session) |
 | `skills manifest count N != M skill dirs` at boot | `engine/skills.json` was baked from a different skill set than the one shipped in `/opt/engine/skills` | Regenerate it with `/opt/engine/scripts/gen-skills-manifest.sh` and rebuild; the image build runs the generator automatically |
 | Preinstall service finishes instantly, skips everything | Store already populated; repeat runs skip anything present | Expected behavior, not a bug |

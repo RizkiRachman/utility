@@ -2,7 +2,7 @@
 
 # Workflow Guard: Findings and Improvement Plan
 
-> Basis: `rules.json` v0.8.0, `plugins/opencode-workflow-guard/guard.js` (as described in the reference docs), `scripts/workflow-controller.sh`, plus the State Machine, Enforcement Policy and Guard reference documents.
+> Basis: `rules.json` v0.8.2, `plugins/opencode-workflow-guard/guard.js` (as described in the reference docs), `scripts/workflow-controller.sh`, plus the State Machine, Enforcement Policy and Guard reference documents.
 >
 > Goals: make the workflow **consistent, effective, efficient, persistent, predictable**.
 >
@@ -89,7 +89,7 @@ Each finding lists evidence, impact, and the recommended change.
 
 #### F-01 Policy files are not protected
 
-- **Evidence:** The protected list covers `contract.json`, `.env`, `opencode.json`, `.session/`, audit and score files, index directories, `docs/adr/` and `memos/`. It does not list `rules/rules.json`, `scripts/*`, or `plugins/opencode-workflow-guard/`. **(verify)**
+- **Evidence:** The protected list covers `contract.json`, `.env`, `opencode.json`, `.session/`, audit and score files, index directories, `docs/adr/` and `memos/`. It does not list the rules asset (`wf_rules_file`), `scripts/*`, or `plugins/opencode-workflow-guard/`. **(verify)**
 - **Impact:** An agent that can edit `rules.json` can lower thresholds, remove protected paths or relax gates. It can also edit the guard plugin itself.
 - **Recommendation:**
   - Add `rules/`, `scripts/` (controller, transition, loop-guard, checkpoint, knowledge-gate, contract-enforcer) and the guard plugin directory as protected roots.
@@ -273,22 +273,22 @@ Generate a report from the logs: top denials and which look like false positives
 
 ## Disposition: 2026-11 hardening pass
 
-Status of each finding and idea after the F-01 to F-12 implementation pass. Evidence keys: `T29` is `scripts/eval-tasks/T29-guard-hardening.sh`, `T27` retrieval and KG policy, `T12` shell policy, `T15` enforcement gates, `T5` controller integration.
+Status of each finding and idea after the F-01 to F-12 implementation pass. Evidence keys: `hardening-corpus` is `scripts/eval-tasks/guard/hardening-corpus.sh`, `retrieval-policy` retrieval and KG policy, `shell-policy` shell policy, `enforcement-gates` enforcement gates, `controller-integration` controller integration.
 
 ### Findings
 
 | # | Status | What shipped |
 |---|---|---|
-| F-01 | Fixed | `rules/`, the named policy scripts and `plugins/opencode-workflow-guard/` are protected roots; direct tool edits deny via `pre_tool_action`; policy changes require `pre_policy_edit` (break-glass). Runtime manifest hashes engine scripts on first use and verifies at every transition; hashes are computed, never hand-authored. `governance.rules_sha256` is audit metadata: stamped at `INIT` to `PLAN`, re-stamped with a `policy_rules_changed` audit entry when rules legitimately change mid-session (T15 sanctioned threshold tuning stays legal). |
+| F-01 | Fixed | `rules/`, the named policy scripts and `plugins/opencode-workflow-guard/` are protected roots; direct tool edits deny via `pre_tool_action`; policy changes require `pre_policy_edit` (break-glass). Runtime manifest hashes engine scripts on first use and verifies at every transition; hashes are computed, never hand-authored. `governance.rules_sha256` is audit metadata: stamped at `INIT` to `PLAN`, re-stamped with a `policy_rules_changed` audit entry when rules legitimately change mid-session (enforcement-gates sanctioned threshold tuning stays legal). |
 | F-02 | Fixed | `session/` and `.session/` are both protected; component matching after `realpath` canonicalization. |
-| F-03 | Fixed | `scripts/lib/guard-matcher.sh` canonical matcher: quote-aware segment split, redirect extraction incl. `N>&M` and `>|`, command-scoped writer flags, per-component path matching, opaque substring probe with globs stripped, `!` negation entries (`!.env.example` before `.env*`). `guard.js` mirrors it; T29 section A pins 57-case parity. |
+| F-03 | Fixed | `plugins/opencode-workflow-guard/lib/guard-matcher.sh` canonical matcher: quote-aware segment split, redirect extraction incl. `N>&M` and `>|`, command-scoped writer flags, per-component path matching, opaque substring probe with globs stripped, `!` negation entries (`!.env.example` before `.env*`). `guard.js` mirrors it; hardening-corpus section A pins 57-case parity. |
 | F-04 | Partial | `check-plugin-registration.sh` reports a `heartbeat_shape` marker. Heartbeat verification is implemented (fresh `ts`, numeric `pid`, optional `session_id` equals task id) but stays shadow: `require_guard_heartbeat=false`. Proving a live process loaded the hook remains out of reach; documented as a known limit. |
-| F-05 | Fixed | `learning-record.sh` is a sanctioned lane writing its own record file in `session/`; `COMPLETE` allows it while bare shell redirects into the same file stay denied. T29 section D. |
-| F-06 | Fixed | `auto-score.sh` caps combined at the tier 1 subtotal below `tier1_floor` (70) and writes `tier1` into ledger rows; the controller's `ledger_phase_pass` rejects a scored edge whose row has `tier1` under the floor. Rows without `tier1` keep the legacy combined-only check. T29 section C. |
-| F-07 | Fixed | Layered classification: `tool_overrides` (e.g. `check_index_coverage: read`), then `read_suffixes` on the final name token (e.g. `index_status`), then mutating tokens in the tool name or action-like argument tokens, else unclassified. Matching uses boundary regexes, so host-prefixed names classify. `guard.js` forwards `args.action` / `args.operation` / `args.mode` as arg tokens. T27 and T29. |
-| F-08 | Fixed | `pre_maintenance` lane: `index_repository` allowed in `INIT`, `COMPLETE`, `BLOCKED`, capped at 2 allowed calls per session counted from audit rows; out-of-lane mutating calls re-route into the lane. T29 section B. |
+| F-05 | Fixed | `learning-record.sh` is a sanctioned lane writing its own record file in `session/`; `COMPLETE` allows it while bare shell redirects into the same file stay denied. hardening-corpus section D. |
+| F-06 | Fixed | `auto-score.sh` caps combined at the tier 1 subtotal below `tier1_floor` (70) and writes `tier1` into ledger rows; the controller's `ledger_phase_pass` rejects a scored edge whose row has `tier1` under the floor. Rows without `tier1` keep the legacy combined-only check. hardening-corpus section C. |
+| F-07 | Fixed | Layered classification: `tool_overrides` (e.g. `check_index_coverage: read`), then `read_suffixes` on the final name token (e.g. `index_status`), then mutating tokens in the tool name or action-like argument tokens, else unclassified. Matching uses boundary regexes, so host-prefixed names classify. `guard.js` forwards `args.action` / `args.operation` / `args.mode` as arg tokens. retrieval-policy and hardening-corpus. |
+| F-08 | Fixed | `pre_maintenance` lane: `index_repository` allowed in `INIT`, `COMPLETE`, `BLOCKED`, capped at 2 allowed calls per session counted from audit rows; out-of-lane mutating calls re-route into the lane. hardening-corpus section B. |
 | F-09 | Fixed | Tier 2 judge pinned to `opencode/gemini-3.8-flash` in `models.json`, distinct from reviewers (`sumopod/glm-5.3-flash`) and executor (`sumopod/glm-5.3-flash`). |
-| F-10 | Partial | `COMPLETE` is terminal (`except_states` on the `*` to `BLOCKED` edge plus `terminal_states`); `blocked_ttl_hours` explicit; delegation cap 40 per session; `tier1_floor` closes the averaging band. Confidence bands and remaining collisions left as-is. T29 section C. |
+| F-10 | Partial | `COMPLETE` is terminal (`except_states` on the `*` to `BLOCKED` edge plus `terminal_states`); `blocked_ttl_hours` explicit; delegation cap 40 per session; `tier1_floor` closes the averaging band. Confidence bands and remaining collisions left as-is. hardening-corpus section C. |
 | F-11 | Fixed | `workflow-audit.jsonl` rows are hash-chained (`prev_hash`, `hash` over the body); `audit_chain_ok` accepts legacy unchained rows only before the first chained row. |
 | F-12 | Deferred | One controller process per call stays. The spurious-denial half is addressed: the plugin distinguishes controller absent (fallback gates) from errored (fail closed for non-read, best-effort `post_*` audit). Latency work deferred until measured as a problem. |
 
@@ -303,13 +303,13 @@ Status of each finding and idea after the F-01 to F-12 implementation pass. Evid
 | I-05 | Adopted | `WF_*` reason codes on every deny, with a registry in the matcher (`wf_reason_code`) and the plugin raising them through `PolicyError`. |
 | I-06 | Deferred | Judge calibration needs a production score corpus; none exists locally. |
 | I-07 | Partial | The maintenance lane is the first risk-tiered lane; general lane machinery deferred. |
-| I-08 | Deferred | Policy versioning and replay testing: the T29 parity corpus is a start; full replay deferred. |
+| I-08 | Deferred | Policy versioning and replay testing: the hardening-corpus parity corpus is a start; full replay deferred. |
 | I-09 | Deferred | Contract writes are already atomic (tmp file plus rename); deeper crash journaling deferred. |
 | I-10 | Deferred | Standard handoff format: orchestration envelope already carries outputs; format unification deferred. |
 | I-11 | Deferred | Memory hygiene beyond the existing `dead_end` exclusion not observed to be needed yet. |
 | I-12 | Deferred | Untrusted external content hardening is a content-pipeline change, not a guard change. |
 | I-13 | Deferred | `.env*` path protection ships; content-level secret scanning on writes deferred. |
-| I-14 | Adopted | `pre_policy_edit`: `WORKFLOW_OPERATOR_BREAKGLASS=1` plus non-empty `--reason`, optional 15-minute `WORKFLOW_OPERATOR_BREAKGLASS_TS` freshness, `WF-BREAKGLASS` audit marker. T29 section B. |
+| I-14 | Adopted | `pre_policy_edit`: `WORKFLOW_OPERATOR_BREAKGLASS=1` plus non-empty `--reason`, optional 15-minute `WORKFLOW_OPERATOR_BREAKGLASS_TS` freshness, `WF-BREAKGLASS` audit marker. hardening-corpus section B. |
 | I-15 | Deferred | Periodic audit report needs accumulated production logs. |
 
 ### Residual risks, accepted and documented
@@ -317,7 +317,7 @@ Status of each finding and idea after the F-01 to F-12 implementation pass. Evid
 - Process substitution `>(...)` reaches a writer without matching the redirect grammar; the redirect-target extraction does not see it. Accepted for complexity budget; revisit if observed in audit data.
 - Opaque command bodies (`bash -c`, `eval`, `python3 -c`) are matched by a stripped-glob substring probe, not by parsing; indirect indirection can evade it.
 - Registration proves configuration, not a live hook. The heartbeat is the intended bridge and ships shadow.
-- `governance.rules_sha256` deliberately does not deny on change: sanctioned mid-session reconfiguration (T15) must stay legal. Tamper detection for `rules.json` rests on the shell and tool gates on the `rules/` root plus the audit trail.
+- `governance.rules_sha256` deliberately does not deny on change: sanctioned mid-session reconfiguration (enforcement-gates) must stay legal. Tamper detection for `rules.json` rests on the shell and tool gates on the `rules/` root plus the audit trail.
 
 ---
 

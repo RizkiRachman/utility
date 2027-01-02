@@ -1,9 +1,21 @@
-# Six-state migration — hard-floor patch
+# Six-state migration: hard-floor patch
+
+<p>
+  <img alt="scope: workflow guard" src="https://img.shields.io/badge/scope-workflow%20guard-0969DA">
+  <img alt="states: 6" src="https://img.shields.io/badge/states-6-2d3142">
+  <img alt="status: historical spec" src="https://img.shields.io/badge/status-historical%20spec-f08a59">
+</p>
+
+## Table of Contents
+
+1. [Apply on the host (unguarded shell, repo root)](#apply-on-the-host-unguarded-shell-repo-root)
+2. [What the spec changes](#what-the-spec-changes)
+3. [Rollback](#rollback)
 
 The six-state machine (R1) and the three review gaps land as one patch spec
 because every file they touch is on the workflow guard's hard floor
 (`WF_HARD_FLOOR_PATTERNS`, never overridable from a guarded session):
-`engine/rules/rules.json`, `engine/scripts/workflow-controller.sh`,
+`engine/plugins/opencode-workflow-guard/rules/rules.json`, `engine/scripts/workflow-controller.sh`,
 `engine/scripts/auto-score.sh`, `engine/scripts/state-guard.sh`,
 `engine/scripts/contract-enforcer.sh`, `engine/scripts/loop-guard.sh`,
 `session/state.example.md`.
@@ -25,9 +37,9 @@ Then verify:
 
 ```bash
 cd workspace/agents/opencode
-jq -e . engine/rules/rules.json >/dev/null
-jq -r '.state_machine.states | join(",")' engine/rules/rules.json   # INIT,PLAN,EXECUTE,REVIEW,COMPLETE,BLOCKED
-jq -r '.state_machine.transitions | length' engine/rules/rules.json # 10
+jq -e . engine/plugins/opencode-workflow-guard/rules/rules.json >/dev/null
+jq -r '.state_machine.states | join(",")' engine/plugins/opencode-workflow-guard/rules/rules.json   # INIT,PLAN,EXECUTE,REVIEW,COMPLETE,BLOCKED
+jq -r '.state_machine.transitions | length' engine/plugins/opencode-workflow-guard/rules/rules.json # 10
 bash -n engine/scripts/workflow-controller.sh engine/scripts/auto-score.sh \
   engine/scripts/state-guard.sh engine/scripts/contract-enforcer.sh engine/scripts/loop-guard.sh
 bash engine/scripts/check-cross-references.sh
@@ -81,7 +93,7 @@ removed on exit. A missing path still fails with a clear message.
 
 ### Test fixture
 
-`eval-tasks/T15-enforcement-gates.sh` no longer tunes the legacy
+`eval-tasks/workflow/enforcement-gates.sh` no longer tunes the legacy
 `PLAN_SCORED → EXECUTE` edge; it tunes `PLAN → EXECUTE` only, which is what the
 six-state machine carries.
 

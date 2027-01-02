@@ -2,11 +2,17 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, appendFileSync, realpathSync, statSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { homedir } from "node:os";
+
+// The plugin resolves its own assets first, so it works standalone as well as
+// nested under engine/plugins/. Engine-relative paths are only a fallback.
+const PLUGIN_DIR = dirname(fileURLToPath(import.meta.url));
 
 // workflow-guard plugin.
 //
 // Matching semantics mirror scripts/lib/guard-matcher.sh (the canonical bash
-// implementation). T29-guard-hardening.sh pins bash/JS parity on a shared
+// implementation). guard/hardening-corpus.sh pins bash/JS parity on a shared
 // corpus; when you change one side, change both and extend the corpus.
 
 // Match on name tokens, never exact names: MCP hosts prefix tools with a
@@ -32,7 +38,8 @@ const DEFAULT_MUTATING = ["manage_adr", "upsert", "delete", "remove", "remember"
 const MUTATING_INTERPRETERS = new Set(["python", "python2", "python3", "node", "nodejs", "ruby", "perl"]);
 const DEFAULT_LANE = ["index_repository"];
 const CONTROLLER = process.env.WORKFLOW_CONTROLLER || "/opt/engine/scripts/workflow-controller.sh";
-const RULES = process.env.RULES_FILE || "/opt/engine/rules/rules.json";
+const RULES = process.env.RULES_FILE
+  || (existsSync(join(PLUGIN_DIR, "rules", "rules.json")) ? join(PLUGIN_DIR, "rules", "rules.json") : "");
 
 // Envelope auto-bootstrap (G0). The first tool event creates the per-tab
 // envelope from engine templates using the runtime id adopted by the hook.
@@ -43,6 +50,12 @@ const CONTRACT_RESTART_SCRIPT = process.env.CONTRACT_RESTART_SCRIPT
 const CONTRACT_RECOVER_SCRIPT = process.env.CONTRACT_RECOVER_SCRIPT
   || join(dirname(CONTROLLER), "contract-recover.sh");
 const ENGINE_ROOT = dirname(dirname(BOOTSTRAP_SCRIPT));
+
+/** Resolve an asset from the plugin dir first, then the engine tree. */
+function pluginAsset(rel, engineRel) {
+  const local = join(PLUGIN_DIR, rel);
+  return existsSync(local) ? local : join(ENGINE_ROOT, engineRel);
+}
 const ENSURED = new Set();
 const fileHash = (p) => {
   try { return createHash("sha256").update(readFileSync(p)).digest("hex"); }
@@ -260,7 +273,7 @@ export function classifyTool(tool, argTokens = [], policy = POLICY) {
   }
   return "unclassified";
 }
-// Back-compat alias (T27/T5 probe the mutation predicate by name).
+// Back-compat alias (guard/retrieval-policy.sh and workflow/controller-integration.sh probe the mutation predicate by name).
 const isMutatingMcpTool = (tool, argTokens) => classifyTool(tool, argTokens) === "mutate";
 export function shellMutates(cmd, policy = POLICY) {
   const command = String(cmd || "");
@@ -286,9 +299,9 @@ const argTokensOf = (args) => [args.action, args.operation, args.mode]
 // step: a CONTRACT_FILE carried in the host process env is a sanctioned
 // tooling override for DIRECT controller invocations only. The hook always
 // derives the envelope from its workspace directory and controllerEnv
-// overwrites whatever CONTRACT_FILE the host process carried (T29 sections
+// overwrites whatever CONTRACT_FILE the host process carried (guard/hardening-corpus.sh sections
 // E/F pin exactly that override). Keep both sides in sync
-// (T34-controller-session-dir.sh pins the controller side):
+// (session/controller-session-dir.sh pins the controller side):
 //   1. WORKFLOW_SESSION_DIR -> that dir's contract.json (explicit session dir)
 //   2. sanitized OPENCODE_SESSION_ID under WORKFLOW_SESSION_ROOT
 //      (<root>/<parent>/<ses_id> when OPENCODE_PARENT_SESSION_ID is set and
@@ -585,8 +598,10 @@ function sandboxLayout(base) {
   const configuredRoot = process.env.OPENCODE_WORKSPACE
     || process.env.OPENCODE_SANDBOX_ROOT
     || process.env.WORKFLOW_SANDBOX_ROOT
-    || (process.env.WORKFLOW_SESSION_ROOT ? dirname(process.env.WORKFLOW_SESSION_ROOT) : "");
-  if (!configuredRoot) return null;
+    || (process.env.WORKFLOW_SESSION_ROOT ? dirname(process.env.WORKFLOW_SESSION_ROOT) : "")
+    // Default when no env var is set and no volume is mounted: the OpenCode
+    // data directory, which always exists and is writable.
+    || join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "opencode", "workspace");
   const root = resolve(configuredRoot);
   const parentId = process.env.OPENCODE_PARENT_SESSION_ID || "";
   const own = parentId && sesIdOk(parentId)
@@ -930,8 +945,8 @@ function auditDeniedSessionAccess(layout, tool, args) {
 export function refreshEngineArtifacts(layout) {
   const dir = dirname(layout.contract);
   const pairs = [
-    [join(ENGINE_ROOT, "rules", "rules.json"), join(dir, "rules.json")],
-    [join(ENGINE_ROOT, "contract", "contract.schema.json"), join(dir, "contract.schema.json")],
+    [join(PLUGIN_DIR, "rules", "rules.json"), join(dir, "rules.json")],
+    [pluginAsset(join("contract", "contract.schema.json"), join("contract", "contract.schema.json")), join(dir, "contract.schema.json")],
   ];
   const refreshed = [];
   for (const [src, dst] of pairs) {

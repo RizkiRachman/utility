@@ -145,7 +145,7 @@ Same pattern as [`certs/`](../certs/): ignore everything, negate the skeleton. N
 | Layer | File | What it enforces |
 |---|---|---|
 | Global instructions | `agents/opencode/engine/agent.md` section 6 | Every agent reads it at session start |
-| Machine-readable rules | `agents/opencode/engine/rules/rules.json` `enforcement.sandbox` | Path, naming, scope, quota, ports |
+| Machine-readable rules | `agents/opencode/engine/plugins/opencode-workflow-guard/rules/rules.json` `enforcement.sandbox` | Path, naming, scope, quota, ports |
 | Agent permissions | `agents/opencode/engine/agents/*.md` | Writer agents carry the local clause |
 | Review gate | `quality-analyst` (REVIEW state) | Treats a write outside the session folder as a process finding |
 | Runtime guard | `agents/opencode/engine/scripts/sandbox-guard.sh` | Pre-flight detection, session-folder resolution, nested-sandbox refusal, isolation checks |

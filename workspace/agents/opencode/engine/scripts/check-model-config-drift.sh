@@ -7,6 +7,9 @@ set -uo pipefail
 
 ENGINE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CANON="$ENGINE_ROOT/models.json"
+# shellcheck disable=SC1091
+source "$ENGINE_ROOT/scripts/lib/plugin-assets.sh"
+RULES_ASSET="$(wf_rules_file)"
 FAIL=0
 
 fail() { echo "[DRIFT] $1"; FAIL=$((FAIL + 1)); }
@@ -14,10 +17,11 @@ pass() { echo "[OK]    $1"; }
 
 [ -f "$CANON" ] || { echo "[DRIFT] canonical node missing: $CANON"; exit 1; }
 
-python3 - "$CANON" "$ENGINE_ROOT" <<'PY' || FAIL=$((FAIL + 1))
+python3 - "$CANON" "$ENGINE_ROOT" "$RULES_ASSET" <<'PY' || FAIL=$((FAIL + 1))
 import json, os, re, sys
 
 canon_path, engine_root = sys.argv[1], sys.argv[2]
+rules_asset = sys.argv[3] if len(sys.argv) > 3 else ""
 with open(canon_path, encoding="utf-8") as f:
     cfg = json.load(f)
 
@@ -85,7 +89,7 @@ for path in cfg["mirrors"]:
     if seen:
         print(f"[OK]    {path}: {len(seen)} canonical id(s)")
 
-rules = read("workspace/agents/opencode/engine/rules/rules.json")
+rules = open(rules_asset, encoding="utf-8", errors="replace").read() if rules_asset and os.path.isfile(rules_asset) else None
 if rules:
     r = json.loads(rules)
     cmr = r.get("cross_model_review") or r["enforcement"]["cross_model_review"]

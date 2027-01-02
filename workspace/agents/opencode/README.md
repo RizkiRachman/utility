@@ -115,7 +115,7 @@ Config files: `config/opencode.json` (V2-native schema: `agents`, `permissions` 
 | Primary + executor (build, orchestrator, system-analyst, developer, fixer, all default agents) | sumopod/glm-5.3-flash | Live provider; set SUMOPOD_API_KEY; 1M ctx |
 | Light tier + reviewers (explorer, librarian, explore subagent, quality-analyst, security-engineer, software-architect, tier-2 judge) | sumopod/glm-5.3-flash | Fast short-loop lookups; reviewers run a different model than the executor, so no agent audits its own model's output |
 
-Reviewers never share the executor's model (glm-5.3-flash). If glm-5.3-flash is unavailable and a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY (engine/rules/rules.json, enforcement.cross_model_review.degraded_mode). Model availability verified against the live sumopod and opencode gateway registries.
+Reviewers never share the executor's model (glm-5.3-flash). If glm-5.3-flash is unavailable and a reviewer falls back onto the executor model, set governance.cross_model_degraded=true and cap the combined verdict at RETRY (engine/plugins/opencode-workflow-guard/rules/rules.json, enforcement.cross_model_review.degraded_mode). Model availability verified against the live sumopod and opencode gateway registries.
 
 ## Security Notes
 
@@ -253,8 +253,10 @@ opencode/
     ├── agents/                  # 17 agent instruction files
     ├── skills/                  # 47 skill directories
     ├── commands/                # 1 slash command (impeccable)
-    ├── rules/                   # rules.json + rules.schema.json
-    ├── contract/                # Contract templates + JSON Schema
+    ├── plugins/
+    │   ├── opencode-workflow-guard/  # Guard plugin: wf engine, src/, action/, scripts/, api.sh, contract/, rules/
+    │   ├── opencode-firecrawl/       # Vendored Firecrawl plugin
+    │   └── opencode-cbmcp/           # Code-graph plugin
     ├── scripts/                 # Automation & validation scripts (incl. boot/)
     ├── usage/                   # 3 tool guides (lean-ctx, context7, opencode)
     ├── doc/                     # Workflow + health-check docs
@@ -356,7 +358,8 @@ opencode serve attaches to:
 
 The engine at `engine/` manages agent coordination through contract gates and formal roles:
 
-- **State machine lifecycle**: Tasks move through sequential states: `INIT` -> `PLAN` -> `PLAN` -> `EXECUTE` -> `EXECUTE` -> `REVIEW` -> `REVIEW` -> `COMPLETE`. If blockers occur, the state switches to `BLOCKED`.
+- **State machine lifecycle**: Tasks move through sequential states: `INIT` -> `PLAN` -> `EXECUTE` -> `REVIEW` -> `COMPLETE`. Any state can escalate to `BLOCKED`. Writes are legal only in `EXECUTE`; leaving a state needs a PASS verdict at or above the threshold.
+- **Guard engine**: the workflow-guard plugin hosts a bash engine (`wf`) with one class per file under `src/` and per-state checks under `action/`. Engine scripts resolve the plugin's contract, schema, and rules through accessors (`wf_contract_template`, `wf_contract_schema`, `wf_rules_file`, `wf_rules_dir`) rather than hardcoded plugin paths.
 - **Scoring pipeline**: Transitions require a composite score of 70 or higher:
   $$\text{Score} = \frac{\text{Tier 1 Rules Subtotal} + \text{Tier 2 Judge Score}}{2}$$
   - *Tier 1 (Rules)*: Starts at 100 points with deterministic deductions (-40 for permission violations, -40 for unacknowledged high blast radius, -15 for schema errors, -15 for writing order violations, -15 for missing required fields).
@@ -364,7 +367,7 @@ The engine at `engine/` manages agent coordination through contract gates and fo
   - *Verdicts*: Score >= 70 passes; 50 to 69 triggers retry with feedback (up to 3 attempts); below 50 blocks.
 - **Code graph MCP**: the baked `codebase-memory-mcp` server indexes repositories into a SQLite graph for structural search, call tracing, and blast-radius analysis; best-effort and local-first.
 - **Atomic lock release**: contract and loop-state mutations serialize through file locks; release moves the lockdir out of the namespace with one rename, so no waiter can observe a half-released lock.
-- **Contention tolerance**: concurrent eval sections (T5, T23) allow `RACE_TOLERANCE_PCT` percent (default 10) of lost lock events before failing, so per-machine scheduling differences do not flake CI.
+- **Contention tolerance**: concurrent eval sections (controller-integration, portable-locking) allow `RACE_TOLERANCE_PCT` percent (default 10) of lost lock events before failing, so per-machine scheduling differences do not flake CI.
 - **17 Agent Personas** ([`engine/agents/`](engine/agents)):
   - *Entry and Coordination*: `build` (restricted bootstrap triage), `orchestrator` (primary coordinator and task planner), `design-orchestrator` (UI and UX design lead).
   - *Analysis and Planning*: `product-manager` (requirements and acceptance criteria), `system-analyst` (specifications and impact analysis), `software-architect` (architecture design and trade-offs).
@@ -400,7 +403,7 @@ On every push, GitHub Actions validates the tree (JSON, shell syntax, cross-refe
 | `engine/scripts/check-plugins.sh` | Rejects `file://`-to-file plugin paths (V2 rule) | `setup.sh`, `validate-toolkit.sh`, engine boot checks |
 | `engine/scripts/validate-contract.sh --score` | 3-tier contract scoring (PASS >= 70) | CI, engine boot checks |
 | `engine/scripts/check-conventions.sh` | Rule 1 FAILs stale contract paths; INFOs the V2 chain | `validate-toolkit.sh`, CI (non-blocking) |
-| `engine/rules/rules.schema.json` | `store_in` target schema + required top-level keys for rules | `validate-toolkit.sh` |
+| `engine/plugins/opencode-workflow-guard/rules/rules.schema.json` | `store_in` target schema + required top-level keys for rules | `validate-toolkit.sh` |
 | `engine/.githooks/pre-commit` | `bash -n` sweep + cross-references + doc style | `git config core.hooksPath engine/.githooks` |
 | `.github/workflows/validate.yml` (repository root) | JSON validity, `bash -n`, cross-refs, doc style, contract score, conventions | Runs on every push and pull request |
 | humanizer gate (`/skill humanizer`) | Strips AI writing patterns (em dashes, rule-of-three, promotional tone) from shipped user-facing docs; internal state files (`session/state.md`, contract JSON, code comments) exempt | `agent.md` ship flow, `engine/skills/release-plan`, `engine/skills/shipping-and-launch` |
@@ -420,7 +423,7 @@ On every push, GitHub Actions validates the tree (JSON, shell syntax, cross-refe
 | An agent cannot run a binary (for example `opencode`) | lean-ctx's baked allowlist does not include it | Add the bare name to `shell_allowlist_extra` in `config/lean-ctx-config.toml` and rebuild, or run `lean-ctx allow <cmd>` inside the container |
 | `ctx_read` / `ctx_shell` fails with `path escapes project root` from the session cwd | The session envelope is not a project root, so the default `projects` jail does not open it; `LEAN_CTX_DATA_DIR` is volume-backed, so a config baked there is masked and the MCP server runs on defaults | Baked `allow_paths` opens `~/workspace/session`; the entrypoint seeds the baked config into the mounted data dir on boot. Rebuild from this repo. Immediate host-side fix: `lean-ctx doctor --fix`. A narrower per-envelope fix is `lean-ctx allow-path <envelope>` run by the user in their own terminal |
 | `workflow_session_status` missing from the tool list after an upgrade | The MCP server was added to config after the session started; tool schemas are fixed per session, so `/reload` does not add it to an already-running agent | Run `/reload` in the TUI (or restart the service/session). Without a restart, use the shell fallback: `node /opt/engine/scripts/workflow-session-status.mjs` via `ctx_shell` returns the same redacted report |
-| Boot warns `T20-doc-hygiene.sh` failed on `/opt/engine/skills/lean-ctx/SKILL.md` | lean-ctx refreshes its managed skill at editor startup; a symlinked editor skills dir writes the stale template into the engine doc tree | Rebuild from this repo: the image copies skills into `~/.config/opencode/skills` instead of symlinking, so runtime refreshes cannot mutate engine docs |
+| Boot warns `docs/doc-hygiene.sh` failed on `/opt/engine/skills/lean-ctx/SKILL.md` | lean-ctx refreshes its managed skill at editor startup; a symlinked editor skills dir writes the stale template into the engine doc tree | Rebuild from this repo: the image copies skills into `~/.config/opencode/skills` instead of symlinking, so runtime refreshes cannot mutate engine docs |
 | Forgot the key | OpenCode's pairing screen expects `OPENCODE_SERVER_PASSWORD` from the repository root `.env` | Run `grep OPENCODE_SERVER_PASSWORD .env` from the repository root; change it there and restart the `opencode` service |
 | Web UI unreachable, port already allocated | Host port 4096 is taken by another process | Change the host side of the `ports:` mapping in the compose file |
 | Config edits have no effect | `config/opencode.json` is mounted read-only | Restart the container after editing; the mount itself never changes |
@@ -439,7 +442,7 @@ On every push, GitHub Actions validates the tree (JSON, shell syntax, cross-refe
 Never committed or pushed:
 
 - `pre-installer/` (workspace root): offline package store (gitignored by design), with `pre-install/versions.lock` (tracked) as the version manifest.
-- `session/`: **project-local runtime state**. Compose mounts the workspace at `/home/node/workspace`, so this `session/` *is* the container's global session directory: `contract.json` (seeded from `engine/contract/contract.template.json` via `snapshot-contract.sh`), `state.md`, `state.example.md` (tracked), `archive/`. Gitignore policy: `session/*` ignored, `state.example.md` negated.
+- `session/`: **project-local runtime state**. Compose mounts the workspace at `/home/node/workspace`, so this `session/` *is* the container's global session directory: `contract.json` (seeded from `engine/plugins/opencode-workflow-guard/contract/contract.template.json` via `snapshot-contract.sh`), `state.md`, `state.example.md` (tracked), `archive/`. Gitignore policy: `session/*` ignored, `state.example.md` negated.
 - `sandbox/`: **session playground**. One folder per live session (`sandbox/<session-slug>/`) for probes, clones, and rendered tests. Tracked: `README.md`, `.gitignore`, `.gitkeep`; everything else is gitignored on the `certs/` pattern. Rules: [sandbox/README.md](../../../sandbox/README.md).
 
 The engine reference ([engine/README.md](engine/README.md)) covers internals.

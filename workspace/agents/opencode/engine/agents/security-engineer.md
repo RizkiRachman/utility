@@ -25,7 +25,7 @@ permission:
 ## ⛔ PRE-FLIGHT GATE  -  DO NOT SKIP
 1. **Load contract**: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"` (see shared protocol section 1).
    → Extract: `requirements.*`, `governance.*`, `outputs.code_changes[]`, `retry.issues[]`
-   → If empty → create from `contract/contract.template.json`
+   → If empty → create from the seed at `wf_contract_template`
    Gate: `/opt/engine/scripts/state-guard.sh --agent security-engineer --contract session/contract.json` || STOP
 2. **Validate state**: Must be one of: REVIEW
    → Expected states: `["REVIEW"]` (per rules.json agent_states)

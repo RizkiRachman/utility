@@ -2,7 +2,7 @@
 
 # Workflow Guard Reference
 
-> Source: `rules.json` v0.8.2, `scripts/lib/guard-matcher.sh`, `scripts/workflow-controller.sh`, `plugins/opencode-workflow-guard/guard.js`.
+> Source: `rules.json` v0.8.2, `plugins/opencode-workflow-guard/lib/guard-matcher.sh`, `scripts/workflow-controller.sh`, `plugins/opencode-workflow-guard/guard.js`. Rules and contract assets are plugin-owned and resolved through the accessors in `scripts/lib/plugin-assets.sh` (`wf_rules_file`, `wf_contract_template`, `wf_contract_schema`).
 
 The workflow guard is the hard enforcement layer between an agent tool call and the tool itself. It audits every shell command, delegation, tool action and state transition. `pre_*` operations can deny; `post_*` operations only append audit records. Every deny carries a machine-readable reason code (`WF_*`).
 
@@ -22,7 +22,7 @@ Every event lands in `session/workflow-audit.jsonl` as a hash-chained record: ea
 
 ## 2. Matcher: one decision point, two implementations
 
-Shell and path verdicts come from `scripts/lib/guard-matcher.sh`. `guard.js` mirrors the same functions in JavaScript (`shellVerdict`, `isProtectedPath`, `splitSegments`, `redirectTargets`, `writerCmd`, `isOpaque`). The parity corpus in `scripts/eval-tasks/T29-guard-hardening.sh` pins the two implementations to identical verdicts; a divergence fails the eval.
+Shell and path verdicts come from `plugins/opencode-workflow-guard/lib/guard-matcher.sh`. `guard.js` mirrors the same functions in JavaScript (`shellVerdict`, `isProtectedPath`, `splitSegments`, `redirectTargets`, `writerCmd`, `isOpaque`). The parity corpus in `scripts/eval-tasks/guard/hardening-corpus.sh` pins the two implementations to identical verdicts; a divergence fails the eval.
 
 Matching is segment- and component-based, not substring-based:
 
@@ -36,15 +36,15 @@ Verdict codes: `WF_ALLOW`, `WF_SHELL_WRITE` (writer verb on a protected path), `
 
 ## 2b. Envelope resolution parity and recovery pointers
 
-`resolveSessionLayout` in the guard plugin is the single resolver. The shell controller calls `scripts/workflow-envelope-resolve.mjs` when no runtime identity is present, so hook and controller agree without an explicit id (T41 pins parity). `CONTRACT_FILE` stays a controller-only step-0 override (T29).
+`resolveSessionLayout` in the guard plugin is the single resolver. The shell controller calls `scripts/workflow-envelope-resolve.mjs` when no runtime identity is present, so hook and controller agree without an explicit id (resolution-parity pins parity). `CONTRACT_FILE` stays a controller-only step-0 override (hardening-corpus).
 
 Agents recover a lost envelope with `scripts/workflow-envelope-pointer.mjs`: it prints a write-once lean-ctx pointer `workflow-envelope:<project>:<ses_id>` = `{dir, parent_id, contract_sha256_12, ts}`. Store it with `ctx_knowledge remember` after G0; on recovery recall the exact key, validate the directory and short hash, then pass the path explicitly. Resolvers never read lean-ctx; pointers never carry payload files.
 
 ## 2c. Contract write lock and torn-envelope recovery
 
-Every writer of the live envelope (`workflow-controller.sh`, `transition.sh`, `continue-session.sh`, `persist-contract.sh`, `auto-persist.sh`, `session-isolation-guard.sh`) sources `scripts/lib/contract-lock.sh` and wraps each read -> jq -> `mktemp` -> rename in `contract_lock_acquire` / `contract_lock_release` (flock on the resolved envelope dir's `.contract.lock`). A fixed temp name was previously shared by the controller and `transition.sh`; two processes truncating and renaming the same inode produced an unparseable envelope. Temp files are now unique and validated with `jq -e .` before rename. T42 pins the invariant under eight concurrent writers.
+Every writer of the live envelope (`workflow-controller.sh`, `transition.sh`, `continue-session.sh`, `persist-contract.sh`, `auto-persist.sh`, `session-isolation-guard.sh`) sources `scripts/lib/contract-lock.sh` and wraps each read -> jq -> `mktemp` -> rename in `contract_lock_acquire` / `contract_lock_release` (flock on the resolved envelope dir's `.contract.lock`). A fixed temp name was previously shared by the controller and `transition.sh`; two processes truncating and renaming the same inode produced an unparseable envelope. Temp files are now unique and validated with `jq -e .` before rename. write-lock pins the invariant under eight concurrent writers.
 
-An unparseable or schema-invalid envelope is otherwise a dead end: `pre_shell` and `pre_tool_action` deny every operation, including the command that could repair it. A narrow `pre_shell` exception admits the exact unchained `contract-restart.sh --agent <id> --reason contract_unparsed --contract <resolved-path>` command in UNKNOWN state. The target is pinned to the same resolved envelope used by preflight, so a different healthy `session/contract.json` cannot mask a broken per-session contract. The restart checks the live envelope's score/schema gate, restores a valid snapshot or falls back to the template under a restart cap, refuses to rewind BLOCKED, writes under the shared lock, and audits the recovery. `contract-recover.sh` remains available as the manual break-glass fallback. T43 and T45 pin target parity, recovery access, and rejection of alternate targets or chained commands.
+An unparseable or schema-invalid envelope is otherwise a dead end: `pre_shell` and `pre_tool_action` deny every operation, including the command that could repair it. A narrow `pre_shell` exception admits the exact unchained `contract-restart.sh --agent <id> --reason contract_unparsed --contract <resolved-path>` command in UNKNOWN state. The target is pinned to the same resolved envelope used by preflight, so a different healthy `session/contract.json` cannot mask a broken per-session contract. The restart checks the live envelope's score/schema gate, restores a valid snapshot or falls back to the template under a restart cap, refuses to rewind BLOCKED, writes under the shared lock, and audits the recovery. `contract-recover.sh` remains available as the manual break-glass fallback. recovery and restart pin target parity, recovery access, and rejection of alternate targets or chained commands.
 
 ## 3. Guard dispatch
 
@@ -171,9 +171,25 @@ This applies to the controller (`recovery_hint()`) and to the guard fallback
 (`recoveryHint()` in `guard.js`). The path is absolute and must match the
 controller's selected envelope exactly; the command is allowlisted by
 `pre_shell` only for that target, even while the envelope is unparseable.
-`T47-no-deadlock-denials.sh` checks the hint and gate; `T43-contract-recovery.sh`
+`contract/deadlock-denials.sh` checks the hint and gate; `contract/recovery.sh`
 checks path parity when the shell's working directory contains a different,
 healthy envelope.
 
 `BLOCKED` is different: it is a valid state requiring user intervention, not
 automatic recovery. Its denial says so explicitly and carries no recovery hint.
+
+## 14. Plugin-owned guard engine (`wf`)
+
+The workflow-guard plugin ships a small bash engine beside the JavaScript guard,
+so the guard can be tested and A/B-switched without touching the controller.
+`wf` answers `check`, `transition`, `score`, `status`, and `init`; each call
+prints one JSON line, and `check` / `transition` print a `GuardDecision`
+(`allow`, `code`, `message`, `fix`) and exit 1 on a deny. Deny codes are
+`WRONG_STATE`, `PROTECTED`, `NOT_READY`, `BAD_ARG`.
+
+Set `WORKFLOW_ENGINE=wf` to route the OpenCode before-tool hook to `wf check`;
+anything else keeps the legacy `guard.js` path. `WORKFLOW_MODE` (`enforce`,
+`shadow`, `off`) and `WORKFLOW_AUDIT` (`all`, `deny`, `off`) control the engine
+behavior and its log. The engine reads and writes `state.json` plus a single
+`audit.jsonl` in `WF_STATE_DIR` (default `./session`). See the plugin README for
+the command and configuration tables.

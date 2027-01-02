@@ -21,8 +21,8 @@ engine_boot_checks() {
   # engine update can restore an older snapshot after the build gate ran, so
   # the deployed docs must be revalidated at startup.
   failed_gates=""
-  for gate in /opt/engine/scripts/eval-tasks/T20-doc-hygiene.sh \
-              /opt/engine/scripts/eval-tasks/T3-doc-style.sh; do
+  for gate in /opt/engine/scripts/eval-tasks/docs/doc-hygiene.sh \
+              /opt/engine/scripts/eval-tasks/docs/doc-style.sh; do
     [ -f "$gate" ] || continue
     name=$(basename "$gate")
     echo "[entrypoint] engine boot: doc gate $name"
@@ -66,7 +66,10 @@ engine_boot_checks() {
   fi
 
   echo "[entrypoint] engine boot: validating contract template (timeout ${ENGINE_BOOT_TIMEOUT}s)..."
-  if timeout "$ENGINE_BOOT_TIMEOUT" bash /opt/engine/scripts/validate-contract.sh --file /opt/engine/contract/contract.template.json --score; then
+  wf_template="$(bash -c '. /opt/engine/scripts/lib/plugin-assets.sh && wf_contract_template' 2>/dev/null || true)"
+  if [ -z "$wf_template" ] || [ ! -f "$wf_template" ]; then
+    echo "[entrypoint]   SKIP  contract template (workflow-guard plugin not located)" >&2
+  elif timeout "$ENGINE_BOOT_TIMEOUT" bash /opt/engine/scripts/validate-contract.sh --file "$wf_template" --score; then
     echo "[entrypoint]   OK    contract template"
   else
     echo "[entrypoint]   FAIL  contract template" >&2

@@ -5,7 +5,7 @@ on:
   pull_request:
 
 # Serialize validate runs repo-wide: overlapping runs on the runner pool
-# widened a timing window in T5 (contract corrupt after concurrent writers,
+# widened a timing window in controller-integration (contract corrupt after concurrent writers,
 # 2 CI failures on 96ac5a9 during parallel PR traffic). Queuing runs keeps
 # each suite on a quiet machine; nothing is cancelled.
 concurrency:
@@ -30,10 +30,13 @@ jobs:
       - name: JSON validity
         run: |
           for f in \
-            workspace/agents/opencode/engine/contract/*.json \
-            workspace/agents/opencode/engine/rules/rules.json \
-            workspace/agents/opencode/engine/rules/rules.schema.json \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/contract/*.json \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/rules.json \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/rules.schema.json \
             workspace/agents/opencode/engine/opencode.json.template \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/parent_pointer.schema.json \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/state.template.json \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/action/*/manifest.json \
             workspace/agents/opencode/config/opencode.json
           do
             echo "Parsing $f"
@@ -50,8 +53,19 @@ jobs:
                     workspace/agents/opencode/apt-install.sh \
                     workspace/agents/opencode/test-apt-offline.sh \
                     workspace/agents/opencode/engine/scripts/check-docker-context.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/wf \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/src/*/*.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/lib/*.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/scripts/*.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/action/*/checks/*.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/action/common/*.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/test/*.sh \
                     workspace/certs/*.sh; do
             bash -n "$f"
+          done
+          for f in workspace/agents/opencode/engine/scripts/*.mjs \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/scripts/*.mjs; do
+            node --check "$f"
           done
           echo "All scripts pass bash -n"
 
@@ -68,7 +82,7 @@ jobs:
 
       - name: Contract validation
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/validate-contract.sh --file engine/contract/contract.template.json --score
+        run: bash engine/scripts/validate-contract.sh --file engine/plugins/opencode-workflow-guard/contract/contract.template.json --score
 
       # TRACKED-INVENTORY SANITY CHECK: this verifies the cert files committed
       # to the repo match certs-allowlist.txt. The ENFORCING copy of the same
@@ -103,47 +117,51 @@ jobs:
 
       - name: Score calibration (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T4-score-calibration.sh
+        run: bash engine/scripts/eval-tasks/governance/score-calibration.sh
 
       - name: Controller integration (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T5-controller-integration.sh
+        run: bash engine/scripts/eval-tasks/workflow/controller-integration.sh
 
       - name: Judge coverage (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T6-judge-coverage.sh
+        run: bash engine/scripts/eval-tasks/governance/judge-coverage.sh
 
       - name: Phase telemetry (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T7-telemetry.sh
+        run: bash engine/scripts/eval-tasks/governance/phase-telemetry.sh
 
       - name: Context provenance (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T8-context-provenance.sh
+        run: bash engine/scripts/eval-tasks/governance/context-provenance.sh
 
       - name: Judge agreement (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T9-judge-agreement.sh
+        run: bash engine/scripts/eval-tasks/governance/judge-agreement.sh
 
       - name: BLOCKED SLA (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T10-blocked-sla.sh
+        run: bash engine/scripts/eval-tasks/workflow/blocked-sla.sh
 
       - name: Parallel shard merge (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T11-merge-shards.sh
+        run: bash engine/scripts/eval-tasks/workflow/merge-shards.sh
 
       - name: Shell policy (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T12-shell-policy.sh
+        run: bash engine/scripts/eval-tasks/guard/shell-policy.sh
 
       - name: Prompt budget (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T13-prompt-budget.sh
+        run: bash engine/scripts/eval-tasks/docs/prompt-budget.sh
 
       - name: Plugin registration (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T14-plugin-registration.sh
+        run: bash engine/scripts/eval-tasks/platform/plugin-registration.sh
+
+      - name: Workflow guard engine tests (blocking)
+        working-directory: workspace/agents/opencode
+        run: bash engine/plugins/opencode-workflow-guard/test/run-tests.sh
 
       - name: Deployed config registration (blocking)
         working-directory: workspace/agents/opencode
@@ -151,31 +169,31 @@ jobs:
 
       - name: Enforcement gates (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T15-enforcement-gates.sh
+        run: bash engine/scripts/eval-tasks/workflow/enforcement-gates.sh
 
       - name: Shard recovery (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T16-shard-recovery.sh
+        run: bash engine/scripts/eval-tasks/workflow/shard-recovery.sh
 
       - name: Telemetry coverage (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T17-telemetry-coverage.sh
+        run: bash engine/scripts/eval-tasks/governance/telemetry-coverage.sh
 
       - name: Learning impact (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T18-learning-impact.sh
+        run: bash engine/scripts/eval-tasks/governance/learning-impact.sh
 
       - name: Failure loop (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T19-failure-loop.sh
+        run: bash engine/scripts/eval-tasks/workflow/failure-loop.sh
 
       - name: Doc hygiene (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T20-doc-hygiene.sh
+        run: bash engine/scripts/eval-tasks/docs/doc-hygiene.sh
 
       - name: Contract validator (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T1-validate-contract.sh
+        run: bash engine/scripts/eval-tasks/contract/validate-contract-template.sh
 
       - name: Governance and gate regressions (blocking, read-only)
         working-directory: workspace/agents/opencode
@@ -187,39 +205,39 @@ jobs:
 
       - name: Contract persistence (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T21-contract-persistence.sh
+        run: bash engine/scripts/eval-tasks/contract/persistence.sh
 
       - name: State guard CLI (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T22-state-guard-cli.sh
+        run: bash engine/scripts/eval-tasks/workflow/state-guard-cli.sh
 
       - name: Portable contract locking (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T23-portable-contract-locking.sh
+        run: bash engine/scripts/eval-tasks/contract/portable-locking.sh
 
       - name: Auto-persist atomic staging (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T24-auto-persist-atomic.sh
+        run: bash engine/scripts/eval-tasks/governance/auto-persist-atomic.sh
 
       - name: Auto-persist CLI (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T25-auto-persist-cli.sh
+        run: bash engine/scripts/eval-tasks/governance/auto-persist-cli.sh
 
       - name: Auto-persist audit concurrency (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T26-auto-persist-audit-concurrency.sh
+        run: bash engine/scripts/eval-tasks/governance/auto-persist-audit-concurrency.sh
 
       - name: Retrieval/KG policy (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T27-retrieval-kg-policy.sh
+        run: bash engine/scripts/eval-tasks/guard/retrieval-policy.sh
 
       - name: MCP boot degrade gate (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T29-mcp-boot-degrade.sh
+        run: bash engine/scripts/eval-tasks/platform/mcp-boot-degrade.sh
 
       - name: Session isolation guard (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T32-session-isolation.sh
+        run: bash engine/scripts/eval-tasks/session/isolation-guard.sh
 
       - name: lean-ctx allowlist structure (blocking)
         working-directory: workspace/agents/opencode
@@ -227,7 +245,7 @@ jobs:
           HOME: ${{ runner.temp }}/lean-ctx-empty-home
         run: |
           unset LEAN_CTX_CONFIG
-          bash engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh
+          bash engine/scripts/eval-tasks/platform/lean-ctx-allowlist.sh
       # The run above resolves config from <ENGINE>/../config with an empty
       # HOME, so its branch is deterministic. The two runs below exercise the
       # other resolution branches used by the shipped image.
@@ -237,7 +255,7 @@ jobs:
           LEAN_CTX_CONFIG: ${{ runner.temp }}/lean-ctx-baked/.config/lean-ctx/config.toml
         run: |
           install -D -m 644 config/lean-ctx-config.toml "$LEAN_CTX_CONFIG"
-          bash engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh
+          bash engine/scripts/eval-tasks/platform/lean-ctx-allowlist.sh
 
       - name: lean-ctx allowlist structure (baked path discovery) (blocking)
         working-directory: workspace/agents/opencode
@@ -246,44 +264,44 @@ jobs:
         run: |
           unset LEAN_CTX_CONFIG
           install -D -m 644 config/lean-ctx-config.toml "$HOME/.config/lean-ctx/config.toml"
-          bash engine/scripts/eval-tasks/T33-lean-ctx-allowlist.sh
+          bash engine/scripts/eval-tasks/platform/lean-ctx-allowlist.sh
 
       - name: Controller session-dir gates (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T34-controller-session-dir.sh
+        run: bash engine/scripts/eval-tasks/session/controller-session-dir.sh
 
       - name: Memory write path (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T35-memory-write-path.sh
+        run: bash engine/scripts/eval-tasks/guard/memory-write-path.sh
 
       - name: Session artifact policy (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T36-session-artifact-policy.sh
+        run: bash engine/scripts/eval-tasks/guard/session-artifact-policy.sh
 
       - name: Session identity tool (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T37-get-session-id-tool.sh
+        run: bash engine/scripts/eval-tasks/guard/session-identity-tool.sh
 
       - name: Session layout and strict-deny env (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T38-session-layout-env.sh
+        run: bash engine/scripts/eval-tasks/session/layout-env.sh
       - name: Sandbox session isolation (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T53-sandbox-session-isolation.sh
+        run: bash engine/scripts/eval-tasks/session/sandbox-isolation.sh
       - name: Runtime identity isolation (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T39-runtime-identity-isolation.sh
+        run: bash engine/scripts/eval-tasks/session/runtime-identity-isolation.sh
       - name: Envelope auto-bootstrap (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T40-envelope-autobootstrap.sh
+        run: bash engine/scripts/eval-tasks/session/envelope-autobootstrap.sh
 
       - name: Transition state sync (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T54-transition-state-sync.sh
+        run: bash engine/scripts/eval-tasks/workflow/transition-state-sync.sh
 
       - name: Recovery target alignment (blocking)
         working-directory: workspace/agents/opencode
-        run: bash engine/scripts/eval-tasks/T55-recovery-target-alignment.sh
+        run: bash engine/scripts/eval-tasks/contract/recovery-target-alignment.sh
 
   # Structural check on the PR body itself: every pull request must carry the
   # canonical sections from .github/PULL_REQUEST_TEMPLATE(.agent).md. The body

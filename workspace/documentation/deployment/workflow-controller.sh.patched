@@ -9,7 +9,7 @@ source "$SCRIPT_DIR/lib/paths.sh"
 source "$SCRIPT_DIR/lib/contract-lock.sh"
 # Session-envelope resolution chain (G0). Mirrors resolveSessionLayout in
 # plugins/opencode-workflow-guard/guard.js - keep both sides identical
-# (T34-controller-session-dir.sh pins the chain end to end):
+# (session/controller-session-dir.sh pins the chain end to end):
 #   0. explicit CONTRACT_FILE wins (eval harnesses, sanctioned overrides)
 #   1. WORKFLOW_SESSION_DIR -> <dir>/contract.json (explicit session dir
 #      wins over the derived per-session path)
@@ -72,7 +72,7 @@ if [[ -n "${OPENCODE_SESSION_ID:-}" ]] && wf_id_ok "$OPENCODE_SESSION_ID"; then
   RUNTIME_SES_ID="$OPENCODE_SESSION_ID"
 fi
 RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
-SCHEMA="${SCHEMA_FILE:-$ENGINE_ROOT/contract/contract.schema.json}"
+SCHEMA="${SCHEMA_FILE:-$ENGINE_ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json}"
 # Canonical matcher: one decision point shared with guard.js (T29 pins parity).
 source "$SCRIPT_DIR/lib/guard-matcher.sh"
 # One policy read at startup; bash-side split avoids jq on the hot path.

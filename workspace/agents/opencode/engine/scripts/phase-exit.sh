@@ -31,6 +31,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 # shellcheck source=lib/session-chain.sh
 source "$SCRIPT_DIR/lib/session-chain.sh"
 
@@ -51,7 +52,7 @@ case "$PHASE" in
   *) echo "phase-exit.sh: --phase must be PLAN, EXECUTE or REVIEW" >&2; exit 2 ;;
 esac
 
-RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
+RULES="${RULES_FILE:-$(wf_rules_file)}"
 [[ -n "$CONTRACT" ]] || CONTRACT="$(resolve_session_contract "$ENGINE_ROOT")"
 [[ -f "$CONTRACT" ]] || {
   printf 'WF_DENIAL: {"missing":"contract","fix_command":"bash %s/bootstrap-session.sh --json","recoverable":true}\n' "$SCRIPT_DIR" >&2

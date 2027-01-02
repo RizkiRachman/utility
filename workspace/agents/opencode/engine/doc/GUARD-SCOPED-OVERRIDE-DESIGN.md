@@ -20,7 +20,7 @@ Exactly three protected classes, and nothing else:
 | `structural_memos` | `memos/` | memo documents |
 
 Unknown policy names fail closed. The registry lives in
-`scripts/lib/guard-matcher.sh` (`wf_scoped_policy_name_ok`,
+`plugins/opencode-workflow-guard/lib/guard-matcher.sh` (`wf_scoped_policy_name_ok`,
 `wf_scoped_policy_pattern`).
 
 ## Hard floor

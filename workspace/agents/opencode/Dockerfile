@@ -375,7 +375,7 @@ RUN set -eux; \
     fi; \
     find /opt/engine -name '*.md' -not -path '/opt/engine/plugins/*' \
       -exec sed -E -i \
-        -e 's#\.opencode/(agents|skills|rules|usage|contract)/#/opt/engine/\1/#g' \
+        -e 's#\.opencode/(agents|skills|usage)/#/opt/engine/\1/#g' \
         {} +; \
     python3 /opt/engine/scripts/normalize-doc-paths.py /opt/engine /opt/engine; \
     python3 -c 'import jsonschema' || { echo 'FATAL: python3-jsonschema not importable (validator_unavailable); envelope auto-repair cannot validate candidates'; exit 1; }; \
@@ -393,10 +393,6 @@ RUN set -eux; \
     cp -a /opt/engine/skills /home/node/.config/opencode/skills; \
     ln -sfn /opt/engine/commands \
       /home/node/.config/opencode/commands; \
-    ln -sfn /opt/engine/rules \
-      /home/node/.config/opencode/rules; \
-    ln -sfn /opt/engine/contract \
-      /home/node/.config/opencode/contract; \
     ln -sfn /opt/engine/usage \
       /home/node/.config/opencode/usage; \
     ln -sfn /opt/engine/doc \
@@ -404,8 +400,8 @@ RUN set -eux; \
 
 # Fail the build if a stale or unclean doc ships in the engine tree. Both
 # gates report checkout-only assertions as N/A in the deployed layout.
-RUN bash /opt/engine/scripts/eval-tasks/T20-doc-hygiene.sh \
- && bash /opt/engine/scripts/eval-tasks/T3-doc-style.sh
+RUN bash /opt/engine/scripts/eval-tasks/docs/doc-hygiene.sh \
+ && bash /opt/engine/scripts/eval-tasks/docs/doc-style.sh
 
 # Drop back to the runtime user; nothing below needs root.
 USER node

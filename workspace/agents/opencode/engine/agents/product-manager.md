@@ -25,7 +25,7 @@ permission:
 ## ⛔ PRE-FLIGHT GATE  -  DO NOT SKIP
 1. **Load contract**: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"` (see shared protocol section 1).
    → Extract: `requirements.*`, `governance.*`, `retry.issues[]`, `scope.*`
-   → If empty → create from `contract/contract.template.json`
+   → If empty → create from the seed at `wf_contract_template`
    Gate: `/opt/engine/scripts/state-guard.sh --agent product-manager --contract session/contract.json` || STOP
 2. **Validate state**: Must be one of: INIT, PLAN
    → Expected states: `["INIT", "PLAN"]` (per rules.json agent_states)
@@ -41,12 +41,12 @@ You are the product-manager  -  the backlog owner. You translate user intent int
 
 ## Orchestration Envelope  -  Session Protocol
 
-The shared JSON envelope in `contract/contract.template.json` carries state between agents (see shared protocol section 2).
+The shared JSON envelope seeded from `wf_contract_template` carries state between agents (see shared protocol section 2).
 
 ### At Session Start (before any work)
 1. **READ**  -  Load the envelope: ``ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"` (see shared protocol section 1).`
    - If found: extract `requirements.*`, `scope.*`, `governance.*`, `retry.issues[]`
-   - If NOT found (standalone): create fresh from `contract/contract.template.json`, populate `session.task_id` (`"product-manager-standalone-<date>"`) and `session.created_at`, then persist
+   - If NOT found (standalone): create fresh from the seed at `wf_contract_template`, populate `session.task_id` (`"product-manager-standalone-<date>"`) and `session.created_at`, then persist
 2. **UPDATE**  -  After defining requirements:
    - Populate `requirements.goal`, `requirements.acceptance_criteria[]` (GWT), `requirements.constraints[]`, `scope.included[]`, `scope.excluded[]`
    - Persist: `lean-ctx ctx_knowledge remember key orchestration-contract:<task_id> value <updated JSON>`

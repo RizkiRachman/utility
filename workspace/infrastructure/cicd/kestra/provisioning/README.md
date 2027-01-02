@@ -8,15 +8,16 @@ Flows as code for the `platform` namespace. This folder is the source of truth:
 the kestra image build copies it in, and the server loads every flow at startup.
 No manual imports after a fresh install.
 
-<!-- TOC -->
-- [Flows](#flows)
-- [Quick start](#quick-start)
-- [Auto-provisioning](#auto-provisioning)
-- [Secrets wiring](#secrets-wiring)
-- [Vault payload contract](#vault-payload-contract)
-- [Local behavior notes](#local-behavior-notes)
-- [Troubleshooting](#troubleshooting)
-<!-- /TOC -->
+## Table of Contents
+
+1. [Flows](#flows)
+2. [Quick start](#quick-start)
+3. [Auto-provisioning](#auto-provisioning)
+4. [Git sync architecture](#git-sync-architecture)
+5. [Secrets wiring](#secrets-wiring)
+6. [Vault payload contract](#vault-payload-contract)
+7. [Local behavior notes](#local-behavior-notes)
+8. [Troubleshooting](#troubleshooting)
 
 ## Flows
 

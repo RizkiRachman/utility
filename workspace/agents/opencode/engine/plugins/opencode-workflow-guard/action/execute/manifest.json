@@ -1,0 +1,6 @@
+{
+  "state": "EXECUTE",
+  "allowWrite": true,
+  "exit": { "to": "REVIEW", "requireScore": true },
+  "checks": ["filesChanged.sh", "testsRun.sh"]
+}

@@ -2,8 +2,14 @@
 
 # Orchestration Contract & Workflow
 
-> **Contract template**: `/opt/engine/contract/contract.template.json`
-> **State machine rules**: `/opt/engine/rules/rules.json`
+<p>
+  <img alt="docs: 10 parts" src="https://img.shields.io/badge/docs-10%20parts-0969DA">
+  <img alt="states: 5 + BLOCKED" src="https://img.shields.io/badge/states-5%20%2B%20BLOCKED-2d3142">
+  <img alt="status: canonical reference" src="https://img.shields.io/badge/status-canonical%20reference-1F883D">
+</p>
+
+> **Contract template**: resolve with `wf_contract_template` (plugin accessor)
+> **State machine rules**: resolve with `wf_rules_file` (plugin accessor)
 
 The orchestration contract is the shared JSON envelope that tracks every task from start to finish. This directory splits the full workflow reference into 10 focused documents.
 

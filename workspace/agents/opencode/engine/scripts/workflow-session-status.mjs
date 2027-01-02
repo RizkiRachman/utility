@@ -1,28 +1,32 @@
 #!/usr/bin/env node
-// Redacted session-envelope status for agents whose tool surface does not
-// include workflow_session_status (a session started before the workflow-guard
-// MCP server was registered keeps its original tool schemas until a full
-// restart). Uses the guard's own report builder so the CLI, MCP tool and
-// plugin tool cannot drift. Prints counts, integrity hashes and flags only:
-// no file contents, paths or audit lines.
-import { sessionStatusReport } from "../plugins/opencode-workflow-guard/guard.js";
+// scripts/workflow-session-status.mjs — engine entrypoint; the implementation lives in the
+// workflow-guard plugin (resolved through lib/plugin-assets.sh).
+import { dirname, join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-const report = sessionStatusReport(process.env.WORKFLOW_SESSION_DIR || process.cwd());
-if (!report.contract_present) {
-  process.stderr.write(
-    "workflow-session-status: no active session contract found. Checked, in order: " +
-    "WORKFLOW_SESSION_DIR; OPENCODE_SESSION_ID resolved under WORKFLOW_SESSION_ROOT; " +
-    "cwd ancestry; the legacy <cwd>/session layout. " +
-    "Set WORKFLOW_SESSION_DIR to your session envelope directory and rerun, or run from inside it. " +
-    "Refusing to report an empty envelope as healthy.\n"
-  );
+const here = dirname(fileURLToPath(import.meta.url));
+const assets = resolve(here, "lib", "plugin-assets.sh");
+let plugin = process.env.WF_PLUGIN_DIR || "";
+if (!plugin) {
+  try {
+    plugin = execFileSync(
+      "bash",
+      ["-c", 'source "$1" && wf_plugin_dir', "_", assets],
+      { encoding: "utf8" }
+    ).trim();
+  } catch {}
+}
+if (!plugin) {
+  process.stderr.write("workflow-guard plugin not found\n");
   process.exit(1);
 }
-if (!report.contract_valid) {
-  process.stderr.write(
-    'workflow-session-status: contract.json is present but invalid JSON. ' +
-    'Refusing to report a corrupt envelope as healthy.\n'
-  );
-  process.exit(1);
+const impl = join(plugin, "scripts", "workflow-session-status.mjs");
+try {
+  execFileSync(process.execPath, [impl, ...process.argv.slice(2)], {
+    stdio: "inherit",
+    env: { ...process.env, _WF_SHIM_ENGINE_ROOT: process.env._WF_SHIM_ENGINE_ROOT || resolve(here, "..") },
+  });
+} catch (e) {
+  process.exit(e.status === null || e.status === undefined ? 1 : e.status);
 }
-process.stdout.write(JSON.stringify(report, null, 2) + "\n");

@@ -1,0 +1,6 @@
+{
+  "state": "PLAN",
+  "allowWrite": false,
+  "exit": { "to": "EXECUTE", "requireScore": true },
+  "checks": ["plan.sh"]
+}

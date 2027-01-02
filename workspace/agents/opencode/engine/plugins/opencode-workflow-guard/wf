@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# wf - workflow guard engine.
+#
+#   wf init       --task-id ID
+#   wf check      --tool NAME --target VALUE
+#   wf transition --to STATE --agent NAME [--override user] [--reason TEXT]
+#   wf score      --state STATE [--data JSON]
+#   wf status
+#
+# Environment:
+#   WF_STATE_DIR       directory holding state.json and audit.jsonl (default ./session)
+#   WORKFLOW_MODE      enforce (default) | shadow | off
+#   WORKFLOW_AUDIT     all (default) | deny | off
+set -uo pipefail
+
+WF_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WF_SRC="$WF_HOME/src"
+export WF_HOME WF_SRC
+
+# shellcheck disable=SC1091
+source "$WF_HOME/lib/guard-matcher.sh"
+source "$WF_SRC/enum/DecisionCode.sh"
+source "$WF_SRC/enum/WorkflowStateName.sh"
+source "$WF_SRC/util/JsonUtil.sh"
+source "$WF_SRC/util/PathUtil.sh"
+source "$WF_SRC/util/ShellUtil.sh"
+source "$WF_SRC/dto/CheckRequest.sh"
+source "$WF_SRC/dto/GuardDecision.sh"
+source "$WF_SRC/dto/TransitionRequest.sh"
+source "$WF_SRC/dto/ScoreRequest.sh"
+source "$WF_SRC/model/Score.sh"
+source "$WF_SRC/model/WorkflowState.sh"
+source "$WF_SRC/data/StateRepository.sh"
+source "$WF_SRC/data/RulesRepository.sh"
+source "$WF_SRC/data/ManifestRepository.sh"
+source "$WF_SRC/data/AuditRepository.sh"
+source "$WF_SRC/service/GuardService.sh"
+source "$WF_SRC/service/TransitionService.sh"
+source "$WF_SRC/service/ScoreService.sh"
+source "$WF_SRC/service/StatusService.sh"
+source "$WF_SRC/command/InitCommand.sh"
+source "$WF_SRC/command/CheckCommand.sh"
+source "$WF_SRC/command/TransitionCommand.sh"
+source "$WF_SRC/command/ScoreCommand.sh"
+source "$WF_SRC/command/StatusCommand.sh"
+
+wf_usage() {
+  cat <<'USAGE'
+wf - workflow guard engine
+
+  wf init       --task-id ID
+  wf check      --tool NAME --target VALUE
+  wf transition --to STATE --agent NAME [--override user] [--reason TEXT]
+  wf score      --state STATE [--data JSON]
+  wf status
+
+Environment:
+  WF_STATE_DIR     directory holding state.json and audit.jsonl (default ./session)
+  WORKFLOW_MODE    enforce (default) | shadow | off
+  WORKFLOW_AUDIT   all (default) | deny | off
+USAGE
+}
+
+case "${1:-}" in
+  init)       shift; InitCommand_execute "$@" ;;
+  check)      shift; CheckCommand_execute "$@" ;;
+  transition) shift; TransitionCommand_execute "$@" ;;
+  score)      shift; ScoreCommand_execute "$@" ;;
+  status)     shift; StatusCommand_execute "$@" ;;
+  -h|--help|"") wf_usage ;;
+  *) echo "wf: unknown command $1" >&2; wf_usage >&2; exit 2 ;;
+esac

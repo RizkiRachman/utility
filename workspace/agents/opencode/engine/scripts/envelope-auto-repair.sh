@@ -39,6 +39,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/contract-lock.sh"
 source "$SCRIPT_DIR/lib/knowledge.sh"
 ENGINE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 
 CONTRACT=""; AGENT=""; REASON=""
 while [[ $# -gt 0 ]]; do
@@ -55,8 +56,8 @@ done
 
 SESSION_DIR="$(dirname "$CONTRACT")"
 AUDIT="${AUDIT_FILE:-$SESSION_DIR/workflow-audit.jsonl}"
-RULES="${RULES_FILE:-$ENGINE_ROOT/rules/rules.json}"
-SCHEMA="${SCHEMA_FILE:-$ENGINE_ROOT/contract/contract.schema.json}"
+RULES="${RULES_FILE:-$(wf_rules_file)}"
+SCHEMA="${SCHEMA_FILE:-$(wf_contract_schema)}"
 MIRROR="$SESSION_DIR/contract.mirror.json"
 LEDGER="$SESSION_DIR/envelope-repair.jsonl"
 
@@ -329,7 +330,7 @@ main() {
     }
   fi
   if [[ -z "$chosen" ]] && allow_template; then
-    f="$ENGINE_ROOT/contract/contract.template.json"
+    f="$(wf_contract_template)"
     [[ -f "$f" ]] && cand_ok "$f" && { chosen="$f"; chosen_source="template"; }
   fi
 

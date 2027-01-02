@@ -1,23 +1,32 @@
 #!/usr/bin/env node
-// workflow-envelope-pointer.mjs - emit a lean-ctx recovery pointer for the
-// resolved envelope. Pointer only: no payload files, no writes. Resolvers
-// never call this; it is the agent-side cold fallback after G0.
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { dirname } from "node:path";
-import { resolveSessionLayout } from "../plugins/opencode-workflow-guard/guard.js";
+// scripts/workflow-envelope-pointer.mjs — engine entrypoint; the implementation lives in the
+// workflow-guard plugin (resolved through lib/plugin-assets.sh).
+import { dirname, join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-const base = process.argv[2] || process.cwd();
-const layout = resolveSessionLayout(base);
-const raw = readFileSync(layout.contract);
-const meta = JSON.parse(String(raw));
-const boot = meta.session_bootstrap || {};
-const sha = createHash("sha256").update(raw).digest("hex").slice(0, 12);
-const pointer = {
-  key: `workflow-envelope:${process.env.WORKFLOW_PROJECT || "workspace"}:${boot.ses_id || meta.session?.task_id || "unknown"}`,
-  dir: dirname(layout.contract),
-  parent_id: boot.parent_id ?? null,
-  contract_sha256_12: sha,
-  ts: new Date().toISOString(),
-};
-process.stdout.write(JSON.stringify(pointer) + "\n");
+const here = dirname(fileURLToPath(import.meta.url));
+const assets = resolve(here, "lib", "plugin-assets.sh");
+let plugin = process.env.WF_PLUGIN_DIR || "";
+if (!plugin) {
+  try {
+    plugin = execFileSync(
+      "bash",
+      ["-c", 'source "$1" && wf_plugin_dir', "_", assets],
+      { encoding: "utf8" }
+    ).trim();
+  } catch {}
+}
+if (!plugin) {
+  process.stderr.write("workflow-guard plugin not found\n");
+  process.exit(1);
+}
+const impl = join(plugin, "scripts", "workflow-envelope-pointer.mjs");
+try {
+  execFileSync(process.execPath, [impl, ...process.argv.slice(2)], {
+    stdio: "inherit",
+    env: { ...process.env, _WF_SHIM_ENGINE_ROOT: process.env._WF_SHIM_ENGINE_ROOT || resolve(here, "..") },
+  });
+} catch (e) {
+  process.exit(e.status === null || e.status === undefined ? 1 : e.status);
+}

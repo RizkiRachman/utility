@@ -25,7 +25,7 @@ permission:
 ## ⛔ PRE-FLIGHT GATE  -  DO NOT SKIP
 1. **Load contract**: `ctx_knowledge recall key="orchestration-contract:<task_id>" mode="exact"` (see shared protocol section 1).
    → Extract: `decisions.*`, `governance.*`, `retry.issues[]`, `scope.included[]`
-   → If empty → create from `contract/contract.template.json`
+   → If empty → create from the seed at `wf_contract_template`
    Gate: `/opt/engine/scripts/state-guard.sh --agent devops-engineer --contract session/contract.json` || STOP
 2. **Validate state**: Must be one of: EXECUTE, REVIEW
    → Expected states: `["EXECUTE", "REVIEW"]` (per rules.json agent_states)
@@ -102,7 +102,7 @@ You are the devops-engineer  -  the delivery specialist. You own how the change 
 
 | # | Step | Tool |
 |---|------|------|
-| 0 | Validate contract | `bash scripts/validate-contract.sh --file session/contract.json --rules rules/rules.json --score` |
+| 0 | Validate contract | `bash scripts/validate-contract.sh --file session/contract.json --score` |
 | 1 | Impact verify | `ctx_impact({target, direction: "upstream"})` |
 | 2 | Change detect | `ctx_delta()` |
 | 3 | Knowledge persist | `lean-ctx ctx_knowledge remember`  -  deploy gotchas, env quirks |

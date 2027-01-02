@@ -1,0 +1,16 @@
+{
+  "version": "1.0",
+  "taskId": "",
+  "state": "INIT",
+  "revision": 1,
+  "threshold": 70,
+  "scores": {
+    "INIT": { "combined": 0, "verdict": "PENDING", "attempt": 0, "at": null, "issues": [] },
+    "PLAN": { "combined": 0, "verdict": "PENDING", "attempt": 0, "at": null, "issues": [] },
+    "EXECUTE": { "combined": 0, "verdict": "PENDING", "attempt": 0, "at": null, "issues": [] },
+    "REVIEW": { "combined": 0, "verdict": "PENDING", "attempt": 0, "at": null, "issues": [] }
+  },
+  "requirements": { "goal": "", "criteria": [], "scopeIn": [], "scopeOut": [] },
+  "receipts": { "bootstrap": false, "memory": false },
+  "blocked": { "from": null, "reason": "" }
+}

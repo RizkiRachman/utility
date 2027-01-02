@@ -2,7 +2,7 @@
 
 # Part D - Scoring & Governance
 
-> Source of truth: rules/rules.json §scoring
+> Source of truth: `wf_rules_file` §scoring
 > See [doc/workflow/README.md](../workflow/README.md) for index.
 
 This part defines how every delegation is scored across 3 tiers, what validation gates can block transitions, and the governance rules that constrain all agent behavior.
@@ -38,7 +38,7 @@ Tier 3 - Combined Verdict
 ```
 
 
-See `rules/rules.json` §scoring for threshold values and rule configuration.
+See `wf_rules_file` §scoring for threshold values and rule configuration.
 
 **Timeout enforcement**: The `scoring.timeout_ms` field in the contract envelope is enforced at runtime. If `metrics.elapsed_ms` exceeds `scoring.timeout_ms` during any phase, the system triggers a BLOCKED transition with issue `scoring_timeout`. Enforced by `scripts/validate-contract.sh` (check_timeout_enforcement) and `scripts/contract-enforcer.sh` (runtime enforcement).
 
@@ -66,7 +66,7 @@ If any gate triggers, the workflow enters BLOCKED regardless of score.
 | Schema validation failure | Any failure | BLOCKED - -15 Tier 1 deduction |
 | Blast radius HIGH/CRITICAL | Unacknowledged | BLOCKED - -40 Tier 1 deduction |
 
-Source of truth: `rules/rules.json` §scoring.validation_gates. All threshold values are configured there; modify that file, not this document.
+Source of truth: `wf_rules_file` §scoring.validation_gates. All threshold values are configured there; modify that file, not this document.
 
 ## D3. Governance
 
@@ -84,7 +84,7 @@ Agents source their governance rules from agent.md §6 and rules.json at session
 
 ## Single source of truth for thresholds
 
-`scripts/lib/score-threshold.sh` resolves both gates before any verdict is
+`plugins/opencode-workflow-guard/lib/score-threshold.sh` resolves both gates before any verdict is
 stamped or validated. Precedence: `service_type_rules.<service_type>.score_threshold`
 wins when the envelope declares a service type; otherwise
 `scoring.thresholds.pass` is used; otherwise the hard fallback is 70. The
@@ -94,7 +94,7 @@ or out-of-range values are ignored so a damaged rules file cannot widen a gate.
 `validate-contract.sh` and `persist-contract.sh` both source this resolver, so
 a score that passes persistence also passes validation. `persist-contract.sh`
 honours `PERSIST_RULES_FILE` to resolve verdicts against an alternate rules
-file (used by `T48-score-threshold-single-source.sh`). T48 also proves the
+file (used by `governance/score-threshold.sh`). score-threshold also proves the
 regression this replaced: a Core envelope with `score.combined=70` used to be
 stamped PASS from a hardcoded literal while validation required 75; it is now
 stamped RETRY consistently.

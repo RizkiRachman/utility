@@ -7,6 +7,7 @@
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+source "$SCRIPT_DIR/../lib/plugin-assets.sh"
 WORK_DIR="${TMPDIR:-/tmp}/opencode/governance-tests"
 PASS=0; FAIL=0
 pass() { echo "[PASS] $1"; PASS=$((PASS + 1)); }
@@ -32,9 +33,9 @@ assert "no graph pipe references in engine/scripts" "$([[ -z "$refs" ]] && echo 
 #    and produces no spool.
 rm -rf "$WORK_DIR"; mkdir -p "$WORK_DIR/session"
 D="$WORK_DIR/session"
-cp "$ENGINE_DIR/contract/contract.template.json" "$D/contract.json"
+cp "$(wf_contract_template)" "$D/contract.json"
 printf '# STATE\n\n## Current Focus\n\nTest.\n\n## Known Blockers\n\nNone.\n' > "$D/state.md"
-export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$ENGINE_DIR/rules/rules.json"
+export CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" RULES_FILE="$(wf_rules_file)"
 
 bash "$ENGINE_DIR/scripts/record-evidence.sh" --memory-bootstrap --file "$D/contract.json" >/dev/null
 if bash "$ENGINE_DIR/scripts/transition.sh" --to PLAN --agent orchestrator \
@@ -54,7 +55,7 @@ assert "no spool produced" "$([[ ! -f "$D/$SPOOL" && ! -f "$D/session/$SPOOL" ]]
 scores_before=0
 [[ -f "$D/scores.jsonl" ]] && scores_before=$(wc -l < "$D/scores.jsonl")
 bash "$ENGINE_DIR/scripts/auto-score.sh" --file "$D/contract.json" \
-    --rules "$ENGINE_DIR/rules/rules.json" --phase PLAN >/dev/null 2>&1 || true
+    --rules "$(wf_rules_file)" --phase PLAN >/dev/null 2>&1 || true
 scores_after=0
 [[ -f "$D/scores.jsonl" ]] && scores_after=$(wc -l < "$D/scores.jsonl")
 assert "scores ledger still receives a row" \

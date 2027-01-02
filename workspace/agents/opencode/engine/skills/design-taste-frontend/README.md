@@ -70,7 +70,7 @@ over the DevTools protocol with Node's built-in WebSocket; nothing is installed)
 ## Install
 
 Bundled with the engine: the directory ships under `/opt/engine/skills/design-taste-frontend/` and is
-symlinked into `~/.config/opencode/skills/design-taste-frontend/` at container build. No copy step is
+copied into `~/.config/opencode/skills/design-taste-frontend/` at container build. No copy step is
 needed inside the engine; rebuild the image to pick up changes.
 
 ## Notes

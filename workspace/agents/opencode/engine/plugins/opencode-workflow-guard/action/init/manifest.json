@@ -1,0 +1,6 @@
+{
+  "state": "INIT",
+  "allowWrite": false,
+  "exit": { "to": "PLAN", "requireScore": true },
+  "checks": ["requirements.sh"]
+}

@@ -31,6 +31,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/plugin-assets.sh"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=lib/paths.sh
 . "$SCRIPT_DIR/lib/paths.sh"
@@ -54,11 +55,11 @@ done < <(find "$SCRIPT_DIR" -maxdepth 1 -name '*.sh' -print0 2>/dev/null || true
 
 # ── Critical files to verify existence ──────────────────────────────────────
 CRITICAL_FILES=(
-    "contract/contract.template.json"
-    "contract/contract.schema.json"
-    "rules/rules.json"
-    "agent.md"
-    "README.md"
+    "$(wf_contract_template)"
+    "$(wf_contract_schema)"
+    "$(wf_rules_file)"
+    "$PROJECT_DIR/agent.md"
+    "$PROJECT_DIR/README.md"
 )
 
 # ── Colors ──────────────────────────────────────────────────────────────────
@@ -168,8 +169,9 @@ check_contract() {
     local all_pass=true
     log_section "Check: Contract"
     for rel_path in "${CRITICAL_FILES[@]}"; do
-        local fp="$PROJECT_DIR/$rel_path"
-        if [[ ! -f "$fp" ]]; then log_fail "Missing critical file: $rel_path"; all_pass=false; continue; fi
+        local fp="$rel_path"
+        [[ "$fp" = /* ]] || fp="$PROJECT_DIR/$rel_path"
+        if [[ -z "$fp" || ! -f "$fp" ]]; then log_fail "Missing critical file: ${rel_path:-<unresolved plugin asset>}"; all_pass=false; continue; fi
         log_verbose "Found: $rel_path"
         if [[ "$rel_path" == *.json ]]; then
             if python3 -c "import json,sys; json.load(open('$fp')); sys.exit(0)" 2>/dev/null; then log_verbose "  JSON valid: $rel_path"
@@ -183,7 +185,7 @@ check_contract() {
 # ── Check: Rules ────────────────────────────────────────────────────────────
 check_rules() {
     log_section "Check: Rules"
-    local rules_file="$PROJECT_DIR/rules/rules.json"
+    local rules_file="$(wf_rules_file)"
     if [[ ! -f "$rules_file" ]]; then log_fail "rules.json not found"; return 1; fi
     python3 -c "import json; json.load(open('$rules_file'))" 2>/dev/null || { log_fail "rules.json is not valid JSON"; return 1; }
     if command -v jq &>/dev/null; then

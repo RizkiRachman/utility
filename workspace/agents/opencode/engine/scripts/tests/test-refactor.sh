@@ -17,9 +17,10 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
-BOOT="$ENGINE/scripts/bootstrap-session.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+BOOT="$(wf_plugin_asset scripts/bootstrap-session.sh)"
 EXITV="$ENGINE/scripts/phase-exit.sh"
-RULES="$ENGINE/rules/rules.json"
+RULES="$(wf_rules_file)"
 pass=0; fail=0; skip=0
 ok() { if [[ "$2" == "$3" ]]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL $1: expected '$3', got '$2'"; fi; }
 sk() { skip=$((skip+1)); echo "SKIP $1"; }
@@ -132,9 +133,9 @@ fi
 
 # ── R2: schema carries exit_requires ─────────────────────────────────────────
 ok "schema declares exit_requires" \
-  "$(jq -r '.properties.governance.properties.exit_requires.type // "missing"' "$ENGINE/contract/contract.schema.json")" "object"
+  "$(jq -r '.properties.governance.properties.exit_requires.type // "missing"' "$(wf_contract_schema)")" "object"
 ok "template carries exit_requires" \
-  "$(jq -r '.governance.exit_requires.REVIEW | join(",")' "$ENGINE/contract/contract.template.json")" "ledger:PASS,judge_backed"
+  "$(jq -r '.governance.exit_requires.REVIEW | join(",")' "$(wf_contract_template)")" "ledger:PASS,judge_backed"
 
 echo "test-refactor: $pass passed, $fail failed, $skip skipped"
 [[ "$fail" -eq 0 ]]

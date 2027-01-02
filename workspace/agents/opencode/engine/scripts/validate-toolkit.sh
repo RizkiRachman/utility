@@ -16,6 +16,7 @@
 ENGINE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/paths.sh
 . "$ENGINE_ROOT/scripts/lib/paths.sh"
+. "$ENGINE_ROOT/scripts/lib/plugin-assets.sh"
 PROJECT_ROOT="$(resolve_project_root "$ENGINE_ROOT")"
 SESSION_DIR="$(resolve_session_dir "$PROJECT_ROOT")"
 VERBOSE=false
@@ -54,14 +55,13 @@ Options:
 
 Checks performed:
   1. Required directories exist
-     Verifies agents/, skills/, contract/, scripts/, doc/,
-     rules/, usage/, .opencode/ all have expected contents.
+     Verifies agents/, skills/, scripts/, doc/, usage/ and the plugin-owned
+     contract/ and rules/ directories all have expected contents.
   2. Symlinks in .opencode/ resolve correctly
      Verifies .opencode/agents -> agents/, .opencode/skills -> skills/,
-     .opencode/rules -> rules/, .opencode/orchestration -> contract/,
      .opencode/usage -> usage/
   3. Contract file integrity
- Verifies contract/contract.schema.json is valid JSON schema and all
+ Verifies the contract schema (wf_contract_schema) is valid JSON schema and all
  committed definition files exist.
   4. Agent file consistency
      Verifies each .md file in agents/ has a proper heading.
@@ -69,11 +69,11 @@ Checks performed:
      Verifies internal links in agent.md
      resolve to actual files.
   6. rules store_in sanity
-     Verifies rules/rules.json is valid JSON and every store_in leaf
+     Verifies the policy rules asset (wf_rules_file) is valid JSON and every store_in leaf
      targets runtime state (session/...) or a contract-embedded journal
      path (contract.*).
   7. rules required top-level keys
-     Verifies rules/rules.json contains the required top-level keys
+     Verifies the policy rules asset (wf_rules_file) contains the required top-level keys
      (version, description, state_machine, scoring, enforcement, metrics,
      feedback, decisions). The JSON schema file is the source of truth;
      this jq check approximates it (full ajv validation is out of scope
@@ -177,12 +177,12 @@ check_required_dirs() {
     fi
 
     # contract/ — committed definition files (all version-controlled)
-    dir="$ENGINE_ROOT/contract"
+    dir="$(wf_contract_dir)"
     if [[ ! -d "$dir" ]]; then
         log_fail "contract/ directory does not exist"
         violations=$((violations + 1))
     else
-        local def_files=("README.md" "contract.schema.json" "state.md")
+        local def_files=("README.md" "contract.schema.json" "contract.template.json" "meta-contract.template.json" "state.template.md")
         for f in "${def_files[@]}"; do
             if [[ ! -f "$dir/$f" ]]; then
                 log_fail "contract/$f is missing"
@@ -246,20 +246,20 @@ check_required_dirs() {
     fi
 
     # rules/ — rules.json
-    dir="$ENGINE_ROOT/rules"
-    if [[ ! -d "$dir" ]]; then
+    dir="$(wf_rules_dir)"
+    if [[ -z "$dir" || ! -d "$dir" ]]; then
         log_fail "rules/ directory does not exist"
         violations=$((violations + 1))
     else
         if [[ ! -f "$dir/rules.json" ]]; then
-            log_fail "rules/rules.json is missing"
+            log_fail "rules.json is missing (wf_rules_file)"
             violations=$((violations + 1))
         else
             log_pass "rules/ exists with rules.json"
         fi
     fi
 
-    # usage/ — at least 5 .md files
+    # usage/ - tool usage guides (lean-ctx, context7, opencode)
     dir="$ENGINE_ROOT/usage"
     if [[ ! -d "$dir" ]]; then
         log_fail "usage/ directory does not exist"
@@ -267,8 +267,8 @@ check_required_dirs() {
     else
         local usage_count
         usage_count=$(find "$dir" -maxdepth 1 -name '*.md' -print0 | xargs -0 -I {} echo | wc -l | tr -d ' ')
-        if [[ "$usage_count" -lt 4 ]]; then
-            log_fail "usage/ has only $usage_count .md files (expected at least 4)"
+        if [[ "$usage_count" -lt 3 ]]; then
+            log_fail "usage/ has only $usage_count .md files (expected at least 3)"
             violations=$((violations + 1))
         else
             log_pass "usage/ exists with $usage_count .md files"
@@ -307,8 +307,6 @@ check_opencode_symlinks() {
     declare -A symlink_targets=(
         ["agents"]="agents"
         ["skills"]="skills"
-        ["rules"]="rules"
-        ["orchestration"]="contract"
         ["usage"]="usage"
     )
 
@@ -348,7 +346,7 @@ check_opencode_symlinks() {
     done
 
     if [[ "$violations" -eq 0 ]]; then
-        echo "  Result: All 5 .opencode/ symlinks resolve correctly"
+        echo "  Result: All 4 .opencode/ symlinks resolve correctly"
     fi
 }
 
@@ -356,7 +354,7 @@ check_opencode_symlinks() {
 check_contract_integrity() {
     echo "Check 3: Contract file integrity"
     local violations=0
-    local schema_file="$ENGINE_ROOT/contract/contract.schema.json"
+    local schema_file="$(wf_contract_schema)"
     
     # Check contract.schema.json is valid JSON
     if [[ ! -f "$schema_file" ]]; then
@@ -514,7 +512,7 @@ check_cross_references() {
 }
 
 # ── Check 6: rules store_in sanity ─────────────────────────────────────────
-# Every `store_in` leaf in rules/rules.json must point at runtime state
+# Every `store_in` leaf in the policy rules asset (wf_rules_file) must point at runtime state
 # (session/...) or a contract-embedded journal path (contract.*). This guard
 # catches dangling store_in targets automatically (it would have caught both
 # the doc/analysis target and the unimplemented feedback-history target).
@@ -522,20 +520,20 @@ check_rules_store_in() {
     echo "Check 6: rules store_in sanity"
 
     local violations=0
-    local rules_file="$ENGINE_ROOT/rules/rules.json"
+    local rules_file="$(wf_rules_file)"
 
     if [[ ! -f "$rules_file" ]]; then
-        log_fail "rules/rules.json does not exist"
+        log_fail "rules.json does not exist (wf_rules_file)"
         violations=$((violations + 1))
         return
     fi
 
     if ! jq -e . "$rules_file" >/dev/null 2>&1; then
-        log_fail "rules/rules.json is not valid JSON"
+        log_fail "rules.json is not valid JSON (wf_rules_file)"
         violations=$((violations + 1))
         return
     fi
-    log_pass "rules/rules.json is valid JSON"
+    log_pass "rules.json is valid JSON"
 
     if command -v jq &>/dev/null; then
         local count=0
@@ -567,15 +565,15 @@ check_rules_store_in() {
 # ── Check 7: rules required top-level keys ──────────────────────────────────
 # rules.schema.json is the source of truth; this jq check approximates it
 # (full ajv validation is out of scope for the offline toolkit). Fails when
-# any required top-level key is missing from rules/rules.json.
+# any required top-level key is missing from the policy rules asset.
 check_rules_required_keys() {
     echo "Check 7: rules required top-level keys"
 
     local violations=0
-    local rules_file="$ENGINE_ROOT/rules/rules.json"
+    local rules_file="$(wf_rules_file)"
 
     if [[ ! -f "$rules_file" ]]; then
-        log_fail "rules/rules.json does not exist"
+        log_fail "rules.json does not exist (wf_rules_file)"
         return
     fi
 
@@ -584,9 +582,9 @@ check_rules_required_keys() {
         local k
         for k in "${required[@]}"; do
             if jq -e --arg k "$k" 'has($k)' "$rules_file" >/dev/null 2>&1; then
-                log_verbose "rules/rules.json has required key: $k"
+                log_verbose "rules.json has required key: $k"
             else
-                log_fail "rules/rules.json is missing required top-level key: $k"
+                log_fail "rules.json is missing required top-level key: $k"
                 violations=$((violations + 1))
             fi
         done
