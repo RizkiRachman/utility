@@ -36,8 +36,8 @@ AG="$ROOT/agent.md"
 has "$AG" "Scoped structural override"
 has "$AG" WF_CONFIRMATION_REQUIRED
 # Scoped confirmation lane: helpers, verifier, controller wiring, reason codes.
-MATCHER="$ROOT/scripts/lib/guard-matcher.sh"
-CONFIRM="$ROOT/scripts/lib/confirm-lane.sh"
+MATCHER="$(wf_plugin_asset lib/guard-matcher.sh)"
+CONFIRM="$(wf_plugin_asset lib/confirm-lane.sh)"
 has "$MATCHER" wf_scoped_policy_pattern
 has "$MATCHER" wf_hard_floor_match
 has "$MATCHER" wf_confirm_parse_token
