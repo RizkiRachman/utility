@@ -14,6 +14,16 @@ getContractDir() {
   printf '%s\n' "$(PluginApi_home)/contract"
 }
 
+getLibDir() {
+  printf '%s\n' "$(PluginApi_home)/lib"
+}
+
+getLibAsset() { # <name> — plugin lib file, with or without .sh
+  local name="$1"
+  [[ "$name" == *.sh ]] || name="$name.sh"
+  PluginApi_asset "lib/$name"
+}
+
 PluginApi_asset() { # <relative path>
   local p
   p="$(PluginApi_home)/$1"

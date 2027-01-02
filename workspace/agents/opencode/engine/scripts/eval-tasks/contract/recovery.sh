@@ -8,6 +8,7 @@ REC="$ENGINE/scripts/contract-recover.sh"
 RS="$ENGINE/scripts/contract-restart.sh"
 CTRL="$ENGINE/scripts/workflow-controller.sh"
 IG="$ENGINE/scripts/session-isolation-guard.sh"
+MATCH="$(wf_plugin_asset lib/guard-matcher.sh)"
 pass=0; fail=0
 # Test isolation: an ambient WORKFLOW_SESSION_ROOT (e.g. the live engine
 # deployment) leaks foreign envelopes into the recovery source scans - both
@@ -184,9 +185,9 @@ ok "boot probe wired" "$(grep -qF 'validator_unavailable' "$ENGINE/scripts/boot/
 ok "reason code exhausted" "$(jq -r 'has("repair_exhausted")' "$(wf_reason_codes)")" "true"
 ok "reason code unrecoverable" "$(jq -r 'has("contract_unrecoverable")' "$(wf_reason_codes)")" "true"
 ok "reason code validator" "$(jq -r 'has("validator_unavailable")' "$(wf_reason_codes)")" "true"
-ok "matcher maps exhausted" "$(grep -qF 'WF_REPAIR_EXHAUSTED' "$ENGINE/scripts/lib/guard-matcher.sh" && echo yes || echo no)" "yes"
-ok "matcher maps unrecoverable" "$(grep -qF 'WF_CONTRACT_UNRECOVERABLE' "$ENGINE/scripts/lib/guard-matcher.sh" && echo yes || echo no)" "yes"
-ok "matcher maps validator" "$(grep -qF 'WF_VALIDATOR_UNAVAILABLE' "$ENGINE/scripts/lib/guard-matcher.sh" && echo yes || echo no)" "yes"
+ok "matcher maps exhausted" "$(grep -qF 'WF_REPAIR_EXHAUSTED' "$MATCH" && echo yes || echo no)" "yes"
+ok "matcher maps unrecoverable" "$(grep -qF 'WF_CONTRACT_UNRECOVERABLE' "$MATCH" && echo yes || echo no)" "yes"
+ok "matcher maps validator" "$(grep -qF 'WF_VALIDATOR_UNAVAILABLE' "$MATCH" && echo yes || echo no)" "yes"
 ok "rules recovery defaults" "$(jq -r '.enforcement.envelope_recovery.max_attempts' "$(wf_rules_file)")" "3"
 ok "rules protects mirror" "$(grep -qF "$MIRROR" "$(wf_rules_file)" && echo yes || echo no)" "yes"
 ok "rules protects ledger" "$(grep -qF "$LEDGER" "$(wf_rules_file)" && echo yes || echo no)" "yes"

@@ -3,7 +3,8 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-COMMON="$ENGINE/scripts/lib/common.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+COMMON="$(wf_plugin_lib common)"
 PERSIST="$ENGINE/scripts/persist-contract.sh"
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
@@ -15,7 +16,7 @@ LOCK_DIR="$D/custom/contract.json.lockdir"
 mkdir "$LOCK_DIR"
 pass=0
 fail=0
-LOCKLIB="$ENGINE/scripts/lib/contract-lock.sh"
+LOCKLIB="$(wf_plugin_lib contract-lock)"
 has() { grep -qF "$2" "$1" && echo yes || echo no; }
 count() { grep -oF "$2" "$1" | wc -l | tr -d ' '; }
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }

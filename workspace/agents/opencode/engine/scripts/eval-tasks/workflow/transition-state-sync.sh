@@ -7,7 +7,7 @@ ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
 TRANS="$ENGINE/scripts/transition.sh"
 CTRL="$ENGINE/scripts/workflow-controller.sh"
-MATCH="$ENGINE/scripts/lib/guard-matcher.sh"
+MATCH="$(wf_plugin_asset lib/guard-matcher.sh)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }

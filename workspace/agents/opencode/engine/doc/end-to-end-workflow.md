@@ -769,7 +769,7 @@ bash scripts/merge-shards.sh --manifest manifest.json --target DIR --report repo
 
 ### 19.2 Envelope resolution chain
 
-Every script resolves the active contract through `scripts/lib/session-chain.sh`, the same chain the controller and guard use:
+Every script resolves the active contract through `plugins/opencode-workflow-guard/lib/session-chain.sh`, the same chain the controller and guard use:
 
 1. explicit `CONTRACT_FILE` (harnesses and sanctioned overrides)
 2. `WORKFLOW_SESSION_DIR` -> `<dir>/contract.json`

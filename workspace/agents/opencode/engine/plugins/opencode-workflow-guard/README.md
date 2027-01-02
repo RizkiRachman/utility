@@ -98,6 +98,7 @@ opencode-workflow-guard/
 ├── state.template.json         shape of session/state.json
 ├── contract/                   seed templates, JSON Schema, state log template
 ├── rules/                      policy manifest, schema, reason codes, parent pointer schema
+├── lib/                        shared shell libraries (common, paths, contract-lock, guard-matcher, ...)
 ├── src/enum/                   DecisionCode, WorkflowStateName
 ├── src/dto/                    CheckRequest, GuardDecision, TransitionRequest, ScoreRequest
 ├── src/model/                  Score, WorkflowState
@@ -141,8 +142,9 @@ Engine scripts resolve the plugin assets through `api.sh` (wrapped by `engine/sc
 | `wf_parent_pointer_schema` | path to `rules/parent_pointer.schema.json` |
 | `wf_rules_dir` | path to the plugin `rules/` directory |
 | `wf_rules_assets` | every file under `rules/`, for layout init |
+| `wf_plugin_lib` | path to a plugin `lib/` file (`common`, `paths`, `guard-matcher`, ...) |
 
-The plugin resolves each asset from its own directory, so it works nested under `engine/plugins/` and standalone.
+The plugin resolves each asset from its own directory, so it works nested under `engine/plugins/` and standalone. The shared shell libraries live in `lib/`; `engine/scripts/lib/<name>.sh` is a forwarding shim that hands the engine root to the plugin implementation.
 
 ## Test
 

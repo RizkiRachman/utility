@@ -55,6 +55,7 @@ jobs:
                     workspace/agents/opencode/engine/scripts/check-docker-context.sh \
                     workspace/agents/opencode/engine/plugins/opencode-workflow-guard/wf \
                     workspace/agents/opencode/engine/plugins/opencode-workflow-guard/src/*/*.sh \
+                    workspace/agents/opencode/engine/plugins/opencode-workflow-guard/lib/*.sh \
                     workspace/agents/opencode/engine/plugins/opencode-workflow-guard/action/*/checks/*.sh \
                     workspace/agents/opencode/engine/plugins/opencode-workflow-guard/action/common/*.sh \
                     workspace/agents/opencode/engine/plugins/opencode-workflow-guard/test/*.sh \

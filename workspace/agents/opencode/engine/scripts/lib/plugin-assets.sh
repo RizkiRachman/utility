@@ -108,6 +108,13 @@ wf_plugin_asset() {
     printf '%s\n' "$p/$rel"
 }
 
+# wf_plugin_lib NAME — absolute path to a plugin library file, or empty.
+wf_plugin_lib() {
+    local name="$1"
+    [[ "$name" == *.sh ]] || name="$name.sh"
+    wf_plugin_asset "lib/$name"
+}
+
 # wf_rules_dir — plugin rules asset directory, or empty.
 wf_rules_dir() { getRulesDir 2>/dev/null; }
 

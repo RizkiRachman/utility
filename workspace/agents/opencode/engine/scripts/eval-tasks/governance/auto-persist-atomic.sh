@@ -3,10 +3,14 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+PLUGIN="$(wf_plugin_dir)"
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 TARGET="$D/custom/contract.json"
-mkdir -p "$D/bin" "$D/engine/scripts/lib" "$D/engine/session" "$D/custom"
+mkdir -p "$D/bin" "$D/engine/scripts/lib" "$D/engine/plugins" "$D/engine/session" "$D/custom"
+cp -R "$PLUGIN" "$D/engine/plugins/$(basename "$PLUGIN")"
+cp "$ENGINE/scripts/lib/plugin-assets.sh" "$D/engine/scripts/lib/plugin-assets.sh"
 cp "$ENGINE/scripts/auto-persist.sh" "$D/engine/scripts/auto-persist.sh"
 cp "$ENGINE/scripts/lib/common.sh" "$D/engine/scripts/lib/common.sh"
 cp "$ENGINE/scripts/lib/knowledge.sh" "$D/engine/scripts/lib/knowledge.sh"

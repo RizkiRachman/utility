@@ -179,7 +179,7 @@ stateDiagram-v2
     BLOCKED --> [*]
 ```
 
-Any state can escalate to `BLOCKED` when a combined score lands below the configured escalation threshold or retries are exhausted (max configured attempts). `BLOCKED` exits to user intervention, then retries with guidance. Effective thresholds resolve per service type via `scripts/lib/score-threshold.sh`: contract-declared service rule, else `rules.json` `scoring.thresholds`, else the 70/50 fallbacks.
+Any state can escalate to `BLOCKED` when a combined score lands below the configured escalation threshold or retries are exhausted (max configured attempts). `BLOCKED` exits to user intervention, then retries with guidance. Effective thresholds resolve per service type via `plugins/opencode-workflow-guard/lib/score-threshold.sh`: contract-declared service rule, else `rules.json` `scoring.thresholds`, else the 70/50 fallbacks.
 
 | Transition | Gate | Condition |
 |-----------|------|-----------|
@@ -201,7 +201,7 @@ Three-tier scoring runs after every delegation:
 | 2 | LLM-as-judge | Requirements 0-40, governance 0-30, completeness 0-20, edge cases 0-10 |
 | 3 | **Combined verdict** | **score ≥ pass threshold: PASS** · below pass: RETRY (max configured attempts) · below escalation threshold: BLOCKED |
 
-Scores are computed **before** the scored phase advances: the phase's ledger row must be PASS and meet the configured threshold for the `PLAN`, `EXECUTE`, and `REVIEW` transitions. `scripts/lib/score-threshold.sh` is the single resolver for the effective values.
+Scores are computed **before** the scored phase advances: the phase's ledger row must be PASS and meet the configured threshold for the `PLAN`, `EXECUTE`, and `REVIEW` transitions. `plugins/opencode-workflow-guard/lib/score-threshold.sh` is the single resolver for the effective values.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -276,7 +276,7 @@ Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by p
 | Workflow guard | `/opt/engine/scripts/record-evidence.sh` | Sanctioned setter for completion-evidence fields (atomic, lock-held, audit-chained) |
 | Workflow guard | `/opt/engine/scripts/unblock-session.sh` | Host-authorized, audited recovery from `BLOCKED`; requires `WORKFLOW_OPERATOR_OVERRIDE=1` |
 | Workflow guard | `/opt/engine/scripts/workflow-controller.sh` | Central WorkflowPolicy boundary: protected artifacts, state gates, lanes, break-glass, hash-chained audit |
-| Workflow guard | `/opt/engine/scripts/lib/guard-matcher.sh` | Canonical shell and path matcher; mirrored by `plugins/opencode-workflow-guard/guard.js` |
+| Workflow guard | `/opt/engine/plugins/opencode-workflow-guard/lib/guard-matcher.sh` | Canonical shell and path matcher; mirrored by `plugins/opencode-workflow-guard/guard.js` |
 | Workflow guard | `/opt/engine/scripts/eval-tasks/guard/hardening-corpus.sh` | Guard regression gate: bash/JS parity corpus, controller, scoring, lane and resilience checks |
 | Boot and runtime | `/opt/engine/scripts/boot/engine-check.sh` | Boot-time engine validation |
 | Boot and runtime | `/opt/engine/scripts/boot/mcp-check.sh` | Boot-time MCP readiness probe |
@@ -294,7 +294,7 @@ Automation and validation under [`scripts/`](/opt/engine/scripts/), grouped by p
 | Support | `/opt/engine/scripts/gen-skills-manifest.sh` | Bakes the skills manifest at image build (name, description, path per skill) |
 | Support | `/opt/engine/scripts/state-machine.ts` | TypeScript reference implementation of the state machine |
 | Support | `/opt/engine/scripts/normalize-doc-paths.py` | Normalizes deployed doc paths |
-| Support | `scripts/lib/` | Shared shell libraries (`paths.sh`, `common.sh`, `score-threshold.sh`: single-source threshold resolver) |
+| Support | `scripts/lib/` | Engine entrypoints: `plugin-assets.sh` locator plus forwarding shims; implementations live in the workflow-guard plugin `lib/` |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -447,7 +447,7 @@ The mounted `OPENCODE_WORKSPACE` is already the sandbox root. After `get_session
 - [x] Knowledge persistence verification (scripts/verify-knowledge.sh)
 - [x] Cross-session learning feedback loop (agents/orchestrator.md, /opt/engine/agents/learner.md)
 - [x] Code graph MCP server (codebase-memory-mcp baked binary; stdio; SQLite graph; usage guide at config/cbmcp-usage.md)
-- [x] Atomic file-lock release and RACE_TOLERANCE_PCT contention tolerance (scripts/lib/common.sh, eval controller-integration/portable-locking)
+- [x] Atomic file-lock release and RACE_TOLERANCE_PCT contention tolerance (plugins/opencode-workflow-guard/lib/common.sh, eval controller-integration/portable-locking)
 - [x] Session-scoped sandbox (project-root `sandbox/`, one folder per session, gitignored contents, `enforcement.sandbox` policy)
 - [ ] Skill registry publishing
 

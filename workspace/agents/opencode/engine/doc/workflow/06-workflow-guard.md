@@ -2,7 +2,7 @@
 
 # Workflow Guard Reference
 
-> Source: `rules.json` v0.8.2, `scripts/lib/guard-matcher.sh`, `scripts/workflow-controller.sh`, `plugins/opencode-workflow-guard/guard.js`. Rules and contract assets are plugin-owned and resolved through the accessors in `scripts/lib/plugin-assets.sh` (`wf_rules_file`, `wf_contract_template`, `wf_contract_schema`).
+> Source: `rules.json` v0.8.2, `plugins/opencode-workflow-guard/lib/guard-matcher.sh`, `scripts/workflow-controller.sh`, `plugins/opencode-workflow-guard/guard.js`. Rules and contract assets are plugin-owned and resolved through the accessors in `scripts/lib/plugin-assets.sh` (`wf_rules_file`, `wf_contract_template`, `wf_contract_schema`).
 
 The workflow guard is the hard enforcement layer between an agent tool call and the tool itself. It audits every shell command, delegation, tool action and state transition. `pre_*` operations can deny; `post_*` operations only append audit records. Every deny carries a machine-readable reason code (`WF_*`).
 
@@ -22,7 +22,7 @@ Every event lands in `session/workflow-audit.jsonl` as a hash-chained record: ea
 
 ## 2. Matcher: one decision point, two implementations
 
-Shell and path verdicts come from `scripts/lib/guard-matcher.sh`. `guard.js` mirrors the same functions in JavaScript (`shellVerdict`, `isProtectedPath`, `splitSegments`, `redirectTargets`, `writerCmd`, `isOpaque`). The parity corpus in `scripts/eval-tasks/guard/hardening-corpus.sh` pins the two implementations to identical verdicts; a divergence fails the eval.
+Shell and path verdicts come from `plugins/opencode-workflow-guard/lib/guard-matcher.sh`. `guard.js` mirrors the same functions in JavaScript (`shellVerdict`, `isProtectedPath`, `splitSegments`, `redirectTargets`, `writerCmd`, `isOpaque`). The parity corpus in `scripts/eval-tasks/guard/hardening-corpus.sh` pins the two implementations to identical verdicts; a divergence fails the eval.
 
 Matching is segment- and component-based, not substring-based:
 

@@ -84,7 +84,7 @@ Agents source their governance rules from agent.md §6 and rules.json at session
 
 ## Single source of truth for thresholds
 
-`scripts/lib/score-threshold.sh` resolves both gates before any verdict is
+`plugins/opencode-workflow-guard/lib/score-threshold.sh` resolves both gates before any verdict is
 stamped or validated. Precedence: `service_type_rules.<service_type>.score_threshold`
 wins when the envelope declares a service type; otherwise
 `scoring.thresholds.pass` is used; otherwise the hard fallback is 70. The
