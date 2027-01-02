@@ -34,7 +34,7 @@ jobs:
             workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/rules.json \
             workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/rules.schema.json \
             workspace/agents/opencode/engine/opencode.json.template \
-            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules.json \
+            workspace/agents/opencode/engine/plugins/opencode-workflow-guard/rules/parent_pointer.schema.json \
             workspace/agents/opencode/engine/plugins/opencode-workflow-guard/state.template.json \
             workspace/agents/opencode/engine/plugins/opencode-workflow-guard/action/*/manifest.json \
             workspace/agents/opencode/config/opencode.json

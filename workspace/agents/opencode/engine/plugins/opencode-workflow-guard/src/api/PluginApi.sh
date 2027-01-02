@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PluginApi.sh - plugin asset accessors (single source of truth for paths).
 #
-# The plugin owns its assets (contract/, rules.json, state.template.json).
+# The plugin owns its assets (contract/, rules/rules.json, state.template.json).
 # Callers never build those paths by hand: they call getContractSchema,
 # getContractTemplate, ... and the plugin answers from its own location.
 # This works both nested under engine/plugins/ and standalone.

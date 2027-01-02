@@ -94,10 +94,9 @@ opencode-workflow-guard/
 ├── api.sh                      facade: sources src/api/PluginApi.sh and exports WF_HOME
 ├── guard.js, index.js          OpenCode plugin hooks (legacy path stays selectable)
 ├── mcp-session-status.js       workflow_session_status MCP server
-├── rules.json                  states, transitions, write states, protected paths
 ├── state.template.json         shape of session/state.json
 ├── contract/                   seed templates, JSON Schema, state log template
-├── rules/                      policy manifest, schema, reason codes, parent pointer schema
+├── rules/                      single policy manifest: rules.json (states, edges, protected paths), schema, reason codes
 ├── scripts/                    guard-owned entrypoints (workflow-controller, transition, scoring, isolation, envelopes)
 ├── lib/                        shared shell libraries (common, paths, plugin-root, contract-lock, guard-matcher, ...)
 ├── src/enum/                   DecisionCode, WorkflowStateName
@@ -114,7 +113,7 @@ opencode-workflow-guard/
 └── test/run-tests.sh           regression suite (bash + jq only)
 ```
 
-`src/` is state-agnostic. `action/` holds the per-state policy and never touches files. The engine never encodes a workflow state; the `action/` manifests do.
+`src/` is state-agnostic. `action/` holds the per-state policy and never touches files. The engine never encodes a workflow state; the `action/` manifests do. Policy (states, edges, write states, protected paths, threshold) is read from `rules/rules.json`, the same manifest the controller and `guard.js` use; path and shell verdicts delegate to `lib/guard-matcher.sh`, so both engines share one matcher.
 
 ## Decision Rules
 

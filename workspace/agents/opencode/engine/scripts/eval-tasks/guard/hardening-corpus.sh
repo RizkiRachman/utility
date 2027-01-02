@@ -158,6 +158,32 @@ while IFS=$'\t' read -r want kind payload; do
 done < "$CORPUS"
 if [[ "$a_fail" -eq 0 ]]; then pass=$((pass + 1)); echo "parity corpus: $total cases identical (bash lib == js mirror)"; else fail=$((fail + 1)); fi
 
+# A2: the wf engine must agree with the canonical matcher on the same corpus.
+WF_BIN="$(wf_plugin_asset wf)"
+WF_TMP="$D/wf-parity"
+mkdir -p "$WF_TMP"
+WF_STATE_DIR="$WF_TMP" WORKFLOW_AUDIT=off bash "$WF_BIN" init --task-id parity >/dev/null 2>&1
+jq '.state = "EXECUTE"' "$WF_TMP/state.json" > "$WF_TMP/s.json" && mv "$WF_TMP/s.json" "$WF_TMP/state.json"
+a2_fail=0; a2_total=0
+while IFS=$'\t' read -r want kind payload; do
+  a2_total=$((a2_total + 1))
+  if [[ "$kind" == "shell" ]]; then a2_tool=bash; else a2_tool=write; fi
+  if WF_STATE_DIR="$WF_TMP" WORKFLOW_AUDIT=off bash "$WF_BIN" check --tool "$a2_tool" --target "$payload" >/dev/null 2>&1; then
+    a2_got=allow
+  else
+    a2_got=deny
+  fi
+  case "$want" in
+    WF_ALLOW|allowed) a2_want=allow ;;
+    *) a2_want=deny ;;
+  esac
+  if [[ "$a2_got" != "$a2_want" ]]; then
+    a2_fail=$((a2_fail + 1))
+    echo "FAIL wf-parity[$a2_total] $kind: $payload -> want=$a2_want got=$a2_got"
+  fi
+done < "$CORPUS"
+if [[ "$a2_fail" -eq 0 ]]; then pass=$((pass + 1)); echo "wf parity arm: $a2_total cases match the canonical matcher"; else fail=$((fail + 1)); fi
+
 # ── Section B: controller behavior ──────────────────────────────────────────
 # B1 readers stay allowed: fd-dup, .prev reads, jq reads, .env.example.
 ck "B1 fd-dup + prev read" \

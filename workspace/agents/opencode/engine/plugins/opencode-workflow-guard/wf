@@ -17,6 +17,8 @@ WF_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WF_SRC="$WF_HOME/src"
 export WF_HOME WF_SRC
 
+# shellcheck disable=SC1091
+source "$WF_HOME/lib/guard-matcher.sh"
 source "$WF_SRC/enum/DecisionCode.sh"
 source "$WF_SRC/enum/WorkflowStateName.sh"
 source "$WF_SRC/util/JsonUtil.sh"

@@ -20,10 +20,13 @@ GuardService_strategies() { # <kind>:<function>
 }
 
 GuardService_toolKind() { # <tool> <rulesJson> -> read | write | shell
+  # Tool-name classes are engine vocabulary: the canonical manifest declares
+  # states, edges and protected paths, not tool names. Defaults mirror guard.js
+  # (bash/shell are shell tools; edit/write/patch class tools are writes).
   printf '%s' "$2" | jq -r --arg t "${1,,}" '
     def matches($list): [$list[]? | select(. as $k | $t | contains($k))] | length > 0;
-    if matches(.tools.shell // []) then "shell"
-    elif matches(.tools.write // []) then "write"
+    if matches(.tools.shell // ["shell", "bash", "exec"]) then "shell"
+    elif matches(.tools.write // ["edit", "write", "patch", "create", "delete"]) then "write"
     else "read" end' 2>/dev/null
 }
 
@@ -52,17 +55,19 @@ GuardService_strategyWrite() { # <tool> <target> <rulesJson>
 }
 
 GuardService_strategyShell() { # <tool> <target> <rulesJson>
-  local command="$2" rules="$3" patterns
-  if ! ShellUtil_isMutating "$command"; then
-    GuardDecision_allow
-    return 0
-  fi
+  local command="$2" rules="$3" patterns code
+  local -a pats=()
   patterns="$(GuardService_protectedPatterns "$rules")"
-  if ShellUtil_referencesProtected "$command" "$patterns"; then
-    GuardDecision_deny "$DecisionCode_PROTECTED" "shell command references a protected path"
+  mapfile -t pats < <(printf '%s' "$patterns" | jq -r '.[]?' 2>/dev/null)
+  if code="$(guard_shell_verdict "$command" ${pats[@]+"${pats[@]}"})"; then
+    GuardDecision_deny "$DecisionCode_PROTECTED" "shell command denied: $code"
     return 0
   fi
-  GuardService_writeGate "$(GuardService_stateName)" "$rules"
+  if ShellUtil_isMutating "$command"; then
+    GuardService_writeGate "$(GuardService_stateName)" "$rules"
+    return 0
+  fi
+  GuardDecision_allow
 }
 
 GuardService_evaluate() { # <tool> <target> <rulesJson> -> GuardDecision json

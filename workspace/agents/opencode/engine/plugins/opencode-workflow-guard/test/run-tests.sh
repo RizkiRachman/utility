@@ -40,6 +40,14 @@ out="$(run check --tool write --target "$WF_STATE_DIR/state.json")"
 ok "protected state.json denied" "$(printf '%s' "$out" | jq -r '.code')" "PROTECTED"
 out="$(run check --tool write --target .env)"
 ok "protected .env denied" "$(printf '%s' "$out" | jq -r '.code')" "PROTECTED"
+out="$(run check --tool write --target opencode.json)"
+ok "protected opencode.json denied" "$(printf '%s' "$out" | jq -r '.code')" "PROTECTED"
+out="$(run check --tool write --target rules/policy.json)"
+ok "protected rules/ dir denied" "$(printf '%s' "$out" | jq -r '.code')" "PROTECTED"
+out="$(run check --tool bash --target 'cat .env.example')"
+ok "shell read of .env.example allowed" "$(printf '%s' "$out" | jq -r '.allow')" "true"
+out="$(run check --tool bash --target 'rm -rf session/notes.md')"
+ok "shell write to session/ denied in INIT" "$(printf '%s' "$out" | jq -r '.code')" "PROTECTED"
 
 # ── transition: score gate ──────────────────────────────────────────────────
 out="$(run transition --to PLAN --agent orchestrator)"
@@ -73,6 +81,11 @@ ok "PLAN -> EXECUTE allowed" "$(printf '%s' "$out" | jq -r '.allow')" "true"
 ok "write allowed in EXECUTE" "$(run check --tool write --target src/Main.java | jq -r '.allow')" "true"
 ok "mutating shell allowed in EXECUTE" "$(run check --tool bash --target 'rm -rf build' | jq -r '.allow')" "true"
 ok "protected still denied in EXECUTE" "$(run check --tool write --target .env | jq -r '.code')" "PROTECTED"
+ok ".env.example allowed by negation in EXECUTE" "$(run check --tool write --target .env.example | jq -r '.allow')" "true"
+ok "opencode.json still protected in EXECUTE" "$(run check --tool write --target opencode.json | jq -r '.code')" "PROTECTED"
+ok "rules/ still protected in EXECUTE" "$(run check --tool write --target rules/policy.json | jq -r '.code')" "PROTECTED"
+ok "shell redirection to protected denied in EXECUTE" "$(run check --tool bash --target 'echo x > opencode.json' | jq -r '.code')" "PROTECTED"
+ok "shell mutation of ordinary path allowed in EXECUTE" "$(run check --tool bash --target 'rm -rf mysession' | jq -r '.allow')" "true"
 
 # ── EXECUTE -> REVIEW -> COMPLETE ───────────────────────────────────────────
 out="$(run score --state EXECUTE --data '{"filesChanged":["a.sh"],"testsPassed":true}')"
@@ -85,6 +98,12 @@ ok "review FAIL" "$(printf '%s' "$out" | jq -r '.verdict')" "FAIL"
 run score --state REVIEW --data '{"verdict":"PASS","criticalIssues":0}' >/dev/null
 run transition --to COMPLETE --agent orchestrator >/dev/null
 ok "state is COMPLETE" "$(run status | jq -r '.state')" "COMPLETE"
+
+# ── continuation edge: COMPLETE -> INIT needs override ─────────────────────
+out="$(run transition --to INIT --agent orchestrator)"
+ok "COMPLETE -> INIT needs override" "$(printf '%s' "$out" | jq -r '.code')" "NOT_READY"
+out="$(run transition --to INIT --agent orchestrator --override user)"
+ok "COMPLETE -> INIT allowed with override" "$(printf '%s' "$out" | jq -r '.allow')" "true"
 
 # ── BLOCKED and override ────────────────────────────────────────────────────
 WF_STATE_DIR="$D/s2" run init --task-id ses_two >/dev/null
@@ -139,6 +158,9 @@ done
 for p in 'src/Main.java' 'README.md' 'mysession/notes.md' '.gitignore2'; do
   PathUtil_isProtected "$p" "$pats" && { fail=$((fail + 1)); echo "FAIL protected false-positive: $p"; } || pass=$((pass + 1))
 done
+neg='[".env*","!.env.example"]'
+PathUtil_isProtected '.env.example' "$neg" && { fail=$((fail + 1)); echo "FAIL negation ignored: .env.example"; } || pass=$((pass + 1))
+PathUtil_isProtected '.env.local' "$neg" && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "FAIL negation missed: .env.local"; }
 
 # ── state.json stays valid JSON ─────────────────────────────────────────────
 ok "state.json is valid json" "$(jq -e . "$WF_STATE_DIR/state.json" >/dev/null 2>&1 && echo yes || echo no)" "yes"

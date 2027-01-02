@@ -878,8 +878,7 @@ engine/
 │   └── opencode-workflow-guard/    guard plugin (wf engine, guard.js, hook wiring)
 │       ├── wf, src/, action/       state-agnostic engine + per-state checks
 │       ├── guard.js, index.js      legacy guard path and OpenCode hooks
-│       ├── rules.json              wf engine manifest (states, edges, protected paths)
-│       ├── rules/                  policy manifest, schema, reason codes, parent pointer schema
+│       ├── rules/                  single policy manifest (rules.json), schema, reason codes, parent pointer schema
 │       └── contract/               contract assets owned by the plugin
 │           ├── contract.template.json      working envelope template
 │           ├── contract.schema.json        envelope schema
