@@ -29,7 +29,8 @@ for candidate in "${CANDIDATES[@]}"; do
   [[ -f "$candidate" ]] && { CFG="$candidate"; break; }
 done
 echo "memory-write-path: config: $CFG"
-KB="$ENGINE/scripts/lib/knowledge.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+KB="$(wf_plugin_lib knowledge)"
 
 ok "orchestrator uses MCP remember" "$(has "$ORCH" 'ctx_knowledge remember category=')" "yes"
 ok "orchestrator drops shell remember" "$(count "$ORCH" 'lean-ctx knowledge remember')" "0"
