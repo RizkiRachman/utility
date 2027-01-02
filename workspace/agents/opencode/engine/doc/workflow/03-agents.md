@@ -110,8 +110,9 @@ The pipeline shows the hierarchy: `agent.md` is loaded by every agent at session
 ├── agents/                 → Agent definitions loaded by opencode.json
 ├── skills/                 → Loaded on-demand via skill({name: "skill-name"})
 ├── usage/                  → Loaded on-demand when agent encounters an unfamiliar tool
-├── contract/               → Contract templates (contract.template.json, contract.schema.json, state.md)
-├── rules/                  → rules.json - state machine transitions + scoring thresholds
+├── plugins/opencode-workflow-guard/
+│   ├── contract/           → Contract templates (contract.template.json, contract.schema.json, state template)
+│   └── rules/              → rules.json - state machine transitions + scoring thresholds
 └── doc/                    → Planning/reporting documents (never loaded automatically)
 ```
 

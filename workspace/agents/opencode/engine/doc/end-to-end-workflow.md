@@ -870,21 +870,23 @@ engine/
 ├── agents/                   17 agent instruction files
 ├── skills/                   47 skill directories with SKILL.md
 ├── commands/                 slash commands
-├── rules/
-│   ├── rules.json            state machine, scoring, enforcement
-│   └── reason-codes.json     reason-code vocabulary and alternatives
 ├── doc/
 │   ├── end-to-end-workflow.md      this guide
 │   ├── workflow.md                 workflow index
 │   └── workflow/                   per-area workflow reference
 ├── plugins/
-│   └── opencode-workflow-guard/    guard plugin (guard.js, hook wiring, bash engine)
+│   └── opencode-workflow-guard/    guard plugin (wf engine, guard.js, hook wiring)
+│       ├── wf, src/, action/       state-agnostic engine + per-state checks
+│       ├── guard.js, index.js      legacy guard path and OpenCode hooks
+│       ├── rules.json              wf engine manifest (states, edges, protected paths)
+│       ├── rules/                  policy manifest, schema, reason codes, parent pointer schema
 │       └── contract/               contract assets owned by the plugin
-│           ├── contract.template.json  working envelope template
-│           ├── contract.schema.json    envelope schema
-│           └── state.template.md       append-only state log template
-└── scripts/                  bootstrap, transition, scoring, validation, recovery
-    ├── lib/                  shared libraries (session chain, paths, guard matcher)
+│           ├── contract.template.json      working envelope template
+│           ├── contract.schema.json        envelope schema
+│           ├── meta-contract.template.json parent contract template
+│           └── state.template.md           append-only state log template
+└── scripts/                  bootstrap, transition, scoring, validation, recovery (thin shims to guard-owned plugin scripts)
+    ├── lib/                  forwarding shims to the plugin lib/ (plus plugin-assets locator)
     └── eval-tasks/           grouped regression checks (contract/, workflow/, guard/, session/, governance/, platform/, docs/)
 ```
 

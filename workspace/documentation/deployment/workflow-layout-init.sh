@@ -4,7 +4,14 @@
 # Safe to run from a fresh checkout and repeatedly. Opt-in by invocation only.
 set -uo pipefail
 
-ENGINE_ROOT="${ENGINE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -z "${ENGINE_ROOT:-}" || ! -f "$ENGINE_ROOT/scripts/lib/plugin-assets.sh" ]]; then
+  if [ -f "$_SCRIPT_DIR/../../agents/opencode/engine/scripts/lib/plugin-assets.sh" ]; then
+    ENGINE_ROOT="$(cd "$_SCRIPT_DIR/../../agents/opencode/engine" && pwd)"
+  elif [ -z "${ENGINE_ROOT:-}" ]; then
+    ENGINE_ROOT="$(cd "$_SCRIPT_DIR/.." && pwd)"
+  fi
+fi
 WF_ROOT="${OPENCODE_WORKFLOW_ROOT:-$ENGINE_ROOT/.opencode/workflow}"
 # Plugin-owned assets are resolved through the accessors, never a plugin path.
 source "$ENGINE_ROOT/scripts/lib/plugin-assets.sh"

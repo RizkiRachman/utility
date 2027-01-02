@@ -137,6 +137,10 @@ Engine scripts resolve the plugin assets through `api.sh` (wrapped by `engine/sc
 |---|---|
 | `wf_contract_template` | path to `contract/contract.template.json` |
 | `wf_contract_schema` | path to `contract/contract.schema.json` |
+| `wf_contract_dir` | path to the plugin `contract/` directory |
+| `wf_contract_state_template` | path to `contract/state.template.md` |
+| `wf_contract_meta_template` | path to `contract/meta-contract.template.json` |
+| `wf_state_template` | path to the wf engine `state.template.json` |
 | `wf_rules_file` | path to `rules/rules.json` |
 | `wf_rules_schema` | path to `rules/rules.schema.json` |
 | `wf_reason_codes` | path to `rules/reason-codes.json` |
