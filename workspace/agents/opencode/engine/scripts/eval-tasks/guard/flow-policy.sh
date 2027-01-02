@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
 RULES="$(wf_rules_file)"
-CTRL="$ENGINE/scripts/workflow-controller.sh"
+CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 pass=0; fail=0

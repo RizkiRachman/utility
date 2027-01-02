@@ -4,10 +4,10 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
-REC="$ENGINE/scripts/contract-recover.sh"
-RS="$ENGINE/scripts/contract-restart.sh"
-CTRL="$ENGINE/scripts/workflow-controller.sh"
-IG="$ENGINE/scripts/session-isolation-guard.sh"
+REC="$(wf_plugin_asset scripts/contract-recover.sh)"
+RS="$(wf_plugin_asset scripts/contract-restart.sh)"
+CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
+IG="$(wf_plugin_asset scripts/session-isolation-guard.sh)"
 MATCH="$(wf_plugin_asset lib/guard-matcher.sh)"
 pass=0; fail=0
 # Test isolation: an ambient WORKFLOW_SESSION_ROOT (e.g. the live engine
@@ -159,7 +159,7 @@ D11="$D/trans"; mkdir -p "$D11"
 C11="$D11/contract.json"; A11="$D11/workflow-audit.jsonl"
 jq '.session_bootstrap.ses_id = "t43m"' "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$C11"
 printf 'x' > "$D11/recovery-mirror"
-out=$(CONTRACT_FILE="$C11" AUDIT_FILE="$A11" bash "$ENGINE/scripts/transition.sh" --to PLAN --agent product-manager --evidence "file:$D11/recovery-mirror" 2>&1); rc=$?
+out=$(CONTRACT_FILE="$C11" AUDIT_FILE="$A11" bash "$(wf_plugin_asset scripts/transition.sh)" --to PLAN --agent product-manager --evidence "file:$D11/recovery-mirror" 2>&1); rc=$?
 ok "transition INIT to PLAN" "$rc" "0"
 ok "transition state" "$(jq -r '.state' "$C11" 2>/dev/null)" "PLAN"
 ok "transition mirror state" "$(jq -r '.state' "$D11/$MIRROR" 2>/dev/null)" "PLAN"
@@ -175,7 +175,7 @@ ok "guard restart attempt audited" "$(grep -qF 'contract_restart_attempt' "$ENGI
 dockerfile="$ENGINE/../Dockerfile"
 if test -f "$dockerfile" && grep -qF 'import jsonschema' "$dockerfile"; then
   dockerfile_verify=yes
-elif grep -qF 'import jsonschema' "$ENGINE/scripts/workflow-controller.sh"; then
+elif grep -qF 'import jsonschema' "$(wf_plugin_asset scripts/workflow-controller.sh)"; then
   dockerfile_verify=yes
 else
   dockerfile_verify=no

@@ -3,7 +3,8 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-S="$ENGINE/scripts/learning-record.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+S="$(wf_plugin_asset scripts/learning-record.sh)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 export LEARNING_LOG="$D/records.jsonl" LEARNING_HITS_LOG="$D/hits.jsonl"
 printf 'evidence' > "$D/ev.md"

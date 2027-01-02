@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
 COMMON="$(wf_plugin_lib common)"
-PERSIST="$ENGINE/scripts/persist-contract.sh"
+PERSIST="$(wf_plugin_asset scripts/persist-contract.sh)"
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session" "$D/custom"

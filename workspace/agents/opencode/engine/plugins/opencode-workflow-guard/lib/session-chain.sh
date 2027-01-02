@@ -34,7 +34,7 @@ wf_chain_id_ok() {
 #   Prints the resolved contract path (it may not exist yet: a missing envelope
 #   is the bootstrap script's job, not the resolver's). Never fails.
 resolve_session_contract() {
-  local engine_root="${1:-${_WF_SHIM_ENGINE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}}"
+  local engine_root="${1:-${_WF_SHIM_ENGINE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}}"
   if [[ -n "${CONTRACT_FILE:-}" ]]; then
     printf '%s\n' "$CONTRACT_FILE"
     return 0

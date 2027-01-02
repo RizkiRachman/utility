@@ -4,8 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
-C="$ENGINE/scripts/workflow-controller.sh"
-T="$ENGINE/scripts/transition.sh"
+C="$(wf_plugin_asset scripts/workflow-controller.sh)"
+T="$(wf_plugin_asset scripts/transition.sh)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
@@ -57,19 +57,19 @@ trans EXECUTE "ledger:PASS" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAI
 jq '.score.combined=0 | .score.verdict="BLOCKED"' "$D/contract.json" > "$D/c.new" && mv "$D/c.new" "$D/contract.json"
 trans BLOCKED "file:$D/state.md" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL ->BLOCKED"; }
 if trans INIT "file:$D/state.md"; then fail=$((fail+1)); echo "FAIL BLOCKED exit accepted file"; else pass=$((pass+1)); fi
-if bash "$ENGINE/scripts/record-evidence.sh" --user-override --override-reason operator-review --file "$D/contract.json" >/dev/null 2>&1; then
+if bash "$(wf_plugin_asset scripts/record-evidence.sh)" --user-override --override-reason operator-review --file "$D/contract.json" >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL untrusted user override accepted"
 else pass=$((pass+1)); fi
 WORKFLOW_OPERATOR_OVERRIDE=1 WORKFLOW_SESSION_DIR="$D" CONTRACT_FILE="$D/contract.json" AUDIT_FILE="$D/audit.jsonl" \
-  bash "$ENGINE/scripts/unblock-session.sh" --to INIT --reason operator-review >/dev/null 2>&1 \
+  bash "$(wf_plugin_asset scripts/unblock-session.sh)" --to INIT --reason operator-review >/dev/null 2>&1 \
   && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL sanctioned BLOCKED recovery rejected"; }
 ok "unblock consumes user override" "$(jq -r '.governance.user_override' "$D/contract.json")" false
 
 # 3b. Retry exhaustion, not only low score, makes BLOCKED escalation legal.
 jq '.state="EXECUTE" | .score.combined=60 | .retry.attempt=3 | .retry.max_attempts=3' "$D/contract.json" > "$D/exhausted.json"
-if bash "$ENGINE/scripts/state-guard.sh" --agent orchestrator --contract "$D/exhausted.json" --to BLOCKED >/dev/null 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL exhausted retries denied BLOCKED"; fi
+if bash "$(wf_plugin_asset scripts/state-guard.sh)" --agent orchestrator --contract "$D/exhausted.json" --to BLOCKED >/dev/null 2>&1; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL exhausted retries denied BLOCKED"; fi
 jq '.retry.attempt=1' "$D/exhausted.json" > "$D/retries-left.json"
-if bash "$ENGINE/scripts/state-guard.sh" --agent orchestrator --contract "$D/retries-left.json" --to BLOCKED >/dev/null 2>&1; then fail=$((fail+1)); echo "FAIL retry-left escalation accepted"; else pass=$((pass+1)); fi
+if bash "$(wf_plugin_asset scripts/state-guard.sh)" --agent orchestrator --contract "$D/retries-left.json" --to BLOCKED >/dev/null 2>&1; then fail=$((fail+1)); echo "FAIL retry-left escalation accepted"; else pass=$((pass+1)); fi
 
 # 3c. A schema-invalid current contract cannot transition, even with valid evidence.
 jq '.state="PLAN" | .score.combined=150' "$D/contract.json" > "$D/invalid-phase.json"
@@ -113,10 +113,10 @@ chmod +x "$D/no-python/python3"
 if PATH="$D/no-python:$PATH" CONTRACT_FILE="$D/contract.json" bash "$C" pre_tool_action --tool edit --target "$D/README.md" >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL controller accepted contract without full schema validator"
 else pass=$((pass+1)); fi
-if PATH="$D/no-python:$PATH" bash "$ENGINE/scripts/validate-contract.sh" --file "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" --score >/dev/null 2>&1; then
+if PATH="$D/no-python:$PATH" bash "$(wf_plugin_asset scripts/validate-contract.sh)" --file "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" --score >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL contract validator skipped missing jsonschema"
 else pass=$((pass+1)); fi
-if SCHEMA_FILE="$D/no-schema.json" bash "$ENGINE/scripts/validate-contract.sh" --file "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" --score >/dev/null 2>&1; then
+if SCHEMA_FILE="$D/no-schema.json" bash "$(wf_plugin_asset scripts/validate-contract.sh)" --file "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" --score >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL contract validator skipped missing schema"
 else pass=$((pass+1)); fi
 

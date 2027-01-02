@@ -4,9 +4,9 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
-C="$ENGINE/scripts/workflow-controller.sh"
+C="$(wf_plugin_asset scripts/workflow-controller.sh)"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
-P="$ENGINE/scripts/persist-contract.sh"
+P="$(wf_plugin_asset scripts/persist-contract.sh)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session" "$D/docs/adr" "$D/.leankg" "$D/pc"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"

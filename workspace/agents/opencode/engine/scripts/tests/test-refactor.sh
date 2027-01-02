@@ -18,7 +18,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
-BOOT="$ENGINE/scripts/bootstrap-session.sh"
+BOOT="$(wf_plugin_asset scripts/bootstrap-session.sh)"
 EXITV="$ENGINE/scripts/phase-exit.sh"
 RULES="$(wf_rules_file)"
 pass=0; fail=0; skip=0

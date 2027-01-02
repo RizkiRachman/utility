@@ -42,7 +42,7 @@ _WFRESOLVE_Sourced=1
 _WFRESOLVE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The engine shim hands over its root; standalone use falls back to the
 # plugin's own location.
-_WFRESOLVE_ENGINE_ROOT="${_WF_SHIM_ENGINE_ROOT:-$(cd "$_WFRESOLVE_LIB_DIR/../.." && pwd)}"
+_WFRESOLVE_ENGINE_ROOT="${_WF_SHIM_ENGINE_ROOT:-$(cd "$_WFRESOLVE_LIB_DIR/../../.." && pwd)}"
 
 # Accessors: the engine locator when running under engine scripts, otherwise
 # the plugin's own facade (standalone use).

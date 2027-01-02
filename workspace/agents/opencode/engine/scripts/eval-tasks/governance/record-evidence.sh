@@ -7,8 +7,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
-S="$ENGINE/scripts/record-evidence.sh"
-CTRL="$ENGINE/scripts/workflow-controller.sh"
+S="$(wf_plugin_asset scripts/record-evidence.sh)"
+CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
 RULES_FILE="$(wf_rules_file)"
 TEMPLATE="$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json"
 unset WORKFLOW_SESSION_ROOT OPENCODE_PROJECT_ROOT

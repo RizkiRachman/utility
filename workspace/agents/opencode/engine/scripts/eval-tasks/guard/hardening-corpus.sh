@@ -14,10 +14,10 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
-C="$ENGINE/scripts/workflow-controller.sh"
+C="$(wf_plugin_asset scripts/workflow-controller.sh)"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 M="$ENGINE/scripts/lib/guard-matcher.sh"
-L="$ENGINE/scripts/learning-record.sh"
+L="$(wf_plugin_asset scripts/learning-record.sh)"
 RULES_SRC="$(wf_rules_file)"
 unset WORKFLOW_OPERATOR_OVERRIDE
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
@@ -179,16 +179,16 @@ ck "G1 delegation without receipt" \
   "$(ctl pre_delegation --agent orchestrator --attempt-hash 47aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01)" deny
 ck "G1 transition without receipt" \
   "$(ctl pre_transition --to PLAN --agent orchestrator --evidence "file:$D/state.md")" deny
-bootstrap_cmd="$ENGINE/scripts/record-evidence.sh --memory-bootstrap --file $D/contract.json"
+bootstrap_cmd="$(wf_plugin_asset scripts/record-evidence.sh) --memory-bootstrap --file $D/contract.json"
 ck "G1 sanctioned setter without receipt" "$(ctl pre_shell --command "$bootstrap_cmd")" allow
 WORKFLOW_SESSION_DIR="$D" AUDIT_FILE="$D/audit.jsonl" \
-  bash "$ENGINE/scripts/record-evidence.sh" --memory-bootstrap --file "$D/contract.json"
+  bash "$(wf_plugin_asset scripts/record-evidence.sh)" --memory-bootstrap --file "$D/contract.json"
 ck "G1 setter stamps receipt" \
   "$(jq -r '.governance.memory_bootstrap.at | length > 0' "$D/contract.json")" true
 
 # BLOCKED recovery is reachable only through the host-authorized wrapper.
 set_state BLOCKED
-unblock_cmd="$ENGINE/scripts/unblock-session.sh --to PLAN --reason t29-operator"
+unblock_cmd="$(wf_plugin_asset scripts/unblock-session.sh) --to PLAN --reason t29-operator"
 ck "operator override absent" "$(ctl pre_shell --command "$unblock_cmd")" deny
 ck "inline override does not grant lane" \
   "$(ctl pre_shell --command "WORKFLOW_OPERATOR_OVERRIDE=1 bash $unblock_cmd")" deny
@@ -229,7 +229,7 @@ ck "B7 edit rules.json" "$(ctl pre_tool_action --tool edit --target "$D/rules/ru
 ck "B7 edit guard.js" \
   "$(ctl pre_tool_action --tool lean-ctx_ctx_patch --target "$ENGINE/plugins/opencode-workflow-guard/guard.js")" deny
 ck "B7 edit controller" \
-  "$(ctl pre_tool_action --tool write --target "$ENGINE/scripts/workflow-controller.sh")" deny
+  "$(ctl pre_tool_action --tool write --target "$(wf_plugin_asset scripts/workflow-controller.sh)")" deny
 
 # B8 break-glass: denied without grant, allowed with grant + reason, audited.
 ck "B8 no grant" "$(ctl pre_policy_edit --target "$(wf_rules_file)")" deny

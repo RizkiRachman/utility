@@ -4,8 +4,9 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-RS="$ENGINE/scripts/contract-restart.sh"
-REC="$ENGINE/scripts/contract-recover.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+RS="$(wf_plugin_asset scripts/contract-restart.sh)"
+REC="$(wf_plugin_asset scripts/contract-recover.sh)"
 pass=0; fail=0
 # Test isolation: an ambient WORKFLOW_SESSION_ROOT (e.g. the live engine
 # deployment) leaks foreign envelopes into the recovery source scans. Unset
@@ -99,7 +100,7 @@ if python3 -c 'import jsonschema' >/dev/null 2>&1; then
   jq '.state="PLAN" | .session.task_id="t45g" | .session_bootstrap.ses_id="t45g" | .score.combined=150' \
     "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" > "$CG"
   ok "G fixture parses" "$(jq -e . "$CG" >/dev/null 2>&1 && echo yes || echo no)" "yes"
-  denial=$(CONTRACT_FILE="$CG" bash "$ENGINE/scripts/workflow-controller.sh" pre_tool_action --tool ctx_read 2>&1)
+  denial=$(CONTRACT_FILE="$CG" bash "$(wf_plugin_asset scripts/workflow-controller.sh)" pre_tool_action --tool ctx_read 2>&1)
   ok "G controller reports schema failure" "$( [[ "$denial" == *"contract failed schema validation at $CG"* ]] && echo yes || echo no )" "yes"
   ok "G controller points to bounded restart" "$( [[ "$denial" == *"contract-restart.sh"* ]] && echo yes || echo no )" "yes"
   multiline="bash $RS --agent orchestrator "
@@ -107,7 +108,7 @@ if python3 -c 'import jsonschema' >/dev/null 2>&1; then
   multiline+="  --reason contract_unparsed "
   multiline+=$'\\\n'
   multiline+="  --contract $CG"
-  out=$(CONTRACT_FILE="$CG" bash "$ENGINE/scripts/workflow-controller.sh" pre_shell --command "$multiline" 2>&1); rc=$?
+  out=$(CONTRACT_FILE="$CG" bash "$(wf_plugin_asset scripts/workflow-controller.sh)" pre_shell --command "$multiline" 2>&1); rc=$?
   ok "G multiline schema recovery admitted" "$rc" "0"
   out=$(CONTRACT_FILE="$CG" bash "$RS" --check); rc=$?
   ok "G check rc" "$rc" "0"

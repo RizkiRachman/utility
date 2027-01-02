@@ -76,7 +76,7 @@ resolve_workflow_root() {
         return 0
     fi
     if [[ -z "$engine_root" ]]; then
-        engine_root="${_WF_SHIM_ENGINE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+        engine_root="${_WF_SHIM_ENGINE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
     fi
     printf '%s\n' "${engine_root%/}/.opencode/workflow"
 }

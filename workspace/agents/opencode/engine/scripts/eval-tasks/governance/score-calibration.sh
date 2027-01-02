@@ -5,7 +5,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../lib/plugin-assets.sh"
-AUTO_SCORE="$(cd "$SCRIPT_DIR/../.." && pwd)/auto-score.sh"
+AUTO_SCORE="$(wf_plugin_asset scripts/auto-score.sh)"
 
 verdict_of() {
   local score="$1" judge="$2" perms="${3:-false}" v

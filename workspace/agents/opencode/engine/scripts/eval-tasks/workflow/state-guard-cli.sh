@@ -3,7 +3,8 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-GUARD="$ENGINE/scripts/state-guard.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+GUARD="$(wf_plugin_asset scripts/state-guard.sh)"
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 pass=0

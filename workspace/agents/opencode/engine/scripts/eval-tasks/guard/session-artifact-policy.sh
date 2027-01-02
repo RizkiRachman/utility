@@ -16,7 +16,7 @@ R="$(wf_rules_file)"
 OC="$ENGINE/../config/opencode.json"
 [[ -f "$OC" ]] || OC="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json"
 [[ -f "$OC" ]] || OC="/home/node/.config/opencode/opencode.json"
-CLI="$ENGINE/scripts/workflow-session-status.mjs"
+CLI="$(wf_plugin_asset scripts/workflow-session-status.mjs)"
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
 has() { grep -qF -- "$2" "$1" && echo yes || echo no; }
@@ -28,7 +28,7 @@ ok "guard exports redacted report" "$(has "$G" 'export function sessionStatusRep
 ok "guard denies raw artifact targets" "$(has "$G" 'sessionArtifactTarget')" "yes"
 ok "guard splits shell read/write" "$(has "$G" 'shellEnvelopeWrite')" "yes"
 ok "guard root falls back to session dir env" "$(has "$G" 'process.env.OPENCODE_SESSION_DIR || join(projectRoot')" "yes"
-ok "session init self-heals visible layout" "$(has "$ENGINE/scripts/session-init.sh" 'self_heal_visible_layout')" "yes"
+ok "session init self-heals visible layout" "$(has "$(wf_plugin_asset scripts/session-init.sh)" 'self_heal_visible_layout')" "yes"
 ok "plugin registers session_status" "$(has "$IDX" 'name: "session_status"')" "yes"
 ok "status tool takes no path input" "$(has "$IDX" 'properties: {}')" "yes"
 ok "plugin uses tool.transform" "$(has "$IDX" 'ctx.tool.transform')" "yes"

@@ -4,7 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
-C="$ENGINE/scripts/workflow-controller.sh"
+C="$(wf_plugin_asset scripts/workflow-controller.sh)"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"

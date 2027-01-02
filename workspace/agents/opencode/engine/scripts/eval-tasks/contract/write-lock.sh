@@ -3,10 +3,11 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 LOCK="$ENGINE/scripts/lib/contract-lock.sh"
-CTRL="$ENGINE/scripts/workflow-controller.sh"
-TR="$ENGINE/scripts/transition.sh"
-CS="$ENGINE/scripts/continue-session.sh"
+CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
+TR="$(wf_plugin_asset scripts/transition.sh)"
+CS="$(wf_plugin_asset scripts/continue-session.sh)"
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
 has() { grep -qF -- "$2" "$1" && echo yes || echo no; }

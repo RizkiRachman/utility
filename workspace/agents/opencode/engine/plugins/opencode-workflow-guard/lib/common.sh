@@ -33,7 +33,7 @@ _LCOMMON_Sourced=1
 _LCOMMON_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The engine shim hands over its root; standalone use falls back to the
 # plugin's own location.
-_LCOMMON_ENGINE_ROOT="${_WF_SHIM_ENGINE_ROOT:-$(cd "$_LCOMMON_LIB_DIR/../.." && pwd)}"
+_LCOMMON_ENGINE_ROOT="${_WF_SHIM_ENGINE_ROOT:-$(cd "$_LCOMMON_LIB_DIR/../../.." && pwd)}"
 # Accessors: the engine locator when running under engine scripts, otherwise
 # the plugin's own facade (standalone use).
 if [[ -f "$_LCOMMON_LIB_DIR/plugin-assets.sh" ]]; then

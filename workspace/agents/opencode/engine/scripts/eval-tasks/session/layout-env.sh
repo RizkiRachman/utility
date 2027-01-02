@@ -9,6 +9,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 ROOT="$(cd "$ENGINE/.." && pwd)"
 
 pass=0; fail=0
@@ -19,8 +20,8 @@ count() { grep -o -- "$2" "$1" 2>/dev/null | wc -l | tr -d ' '; }
 EP="$ROOT/entrypoint.sh"
 COMPOSE="$ROOT/docker-compose.example.yaml"
 GUARD="$ENGINE/plugins/opencode-workflow-guard/guard.js"
-ISO="$ENGINE/scripts/session-isolation-guard.sh"
-CTRL="$ENGINE/scripts/workflow-controller.sh"
+ISO="$(wf_plugin_asset scripts/session-isolation-guard.sh)"
+CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
 
 # Source-tree deployment config is not shipped into /opt/engine. Check it only
 # where it exists (CI/source tree); in the deployed engine those checks are N/A.

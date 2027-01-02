@@ -69,54 +69,26 @@ wf_plugin_dir() {
 # Source the plugin facade once so its accessors are available to callers.
 _WFPLUGIN_DIR="$(wf_plugin_dir 2>/dev/null || true)"
 if [[ -n "$_WFPLUGIN_DIR" ]]; then
+    export WF_HOME="$_WFPLUGIN_DIR"
     # shellcheck disable=SC1090
     source "$_WFPLUGIN_DIR/api.sh"
 fi
 
-# wf_contract_dir — plugin contract asset directory, or empty.
-wf_contract_dir() { getContractDir 2>/dev/null; }
-
-# wf_contract_template — contract.template.json path, or empty.
-wf_contract_template() { getContractTemplate 2>/dev/null; }
-
-# wf_contract_schema — contract.schema.json path, or empty.
-wf_contract_schema() { getContractSchema 2>/dev/null; }
-
-# wf_contract_state_template — state.template.md path, or empty.
-wf_contract_state_template() { getContractStateTemplate 2>/dev/null; }
-
-# wf_contract_meta_template — meta-contract.template.json path, or empty.
-wf_contract_meta_template() { getContractMetaTemplate 2>/dev/null; }
-
-# wf_rules_file — engine policy manifest (plugin rules/rules.json), or empty.
-wf_rules_file() { getPolicyRules 2>/dev/null; }
-
-# wf_rules_schema — policy manifest JSON Schema, or empty.
-wf_rules_schema() { getPolicyRulesSchema 2>/dev/null; }
-
-# wf_reason_codes — reason-codes.json path, or empty.
-wf_reason_codes() { getPolicyReasonCodes 2>/dev/null; }
-
-# wf_parent_pointer_schema — parent_pointer.schema.json path, or empty.
-wf_parent_pointer_schema() { getPolicyParentPointerSchema 2>/dev/null; }
-
-# wf_plugin_asset RELPATH — absolute path to a plugin file, or empty.
-wf_plugin_asset() {
-    local rel="$1" p
-    p="$(wf_plugin_dir)" || return 1
-    [[ -f "$p/$rel" ]] || return 1
-    printf '%s\n' "$p/$rel"
-}
-
-# wf_plugin_lib NAME — absolute path to a plugin library file, or empty.
-wf_plugin_lib() {
-    local name="$1"
-    [[ "$name" == *.sh ]] || name="$name.sh"
-    wf_plugin_asset "lib/$name"
-}
-
-# wf_rules_dir — plugin rules asset directory, or empty.
-wf_rules_dir() { getRulesDir 2>/dev/null; }
-
-# wf_rules_assets — absolute paths of the rule assets, one per line.
-wf_rules_assets() { getRulesAssets 2>/dev/null; }
+# No plugin found: keep every accessor callable so callers that probe for an
+# asset (and source this lib under `set -u`) still get an empty answer.
+if [[ -z "$_WFPLUGIN_DIR" ]]; then
+    wf_plugin_asset() { printf ''; }
+    wf_plugin_lib() { printf ''; }
+    wf_contract_dir() { printf ''; }
+    wf_contract_template() { printf ''; }
+    wf_contract_schema() { printf ''; }
+    wf_contract_state_template() { printf ''; }
+    wf_contract_meta_template() { printf ''; }
+    wf_state_template() { printf ''; }
+    wf_rules_file() { printf ''; }
+    wf_rules_schema() { printf ''; }
+    wf_reason_codes() { printf ''; }
+    wf_parent_pointer_schema() { printf ''; }
+    wf_rules_dir() { printf ''; }
+    wf_rules_assets() { return 0; }
+fi

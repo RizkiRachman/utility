@@ -5,6 +5,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 G="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 IDX="$ENGINE/plugins/opencode-workflow-guard/index.js"
 pass=0; fail=0
@@ -46,7 +47,7 @@ if command -v node >/dev/null 2>&1; then
       stateUntouched: !refreshed.includes("state.md"),
       refreshedRules: refreshed.includes("rules.json"),
     }));
-  ' "$ENGINE/scripts/session-isolation-guard.sh" "$D" "$G")
+  ' "$(wf_plugin_asset scripts/session-isolation-guard.sh)" "$D" "$G")
 
   ok "contract copied" "$(printf '%s' "$out" | jq -r '.contract')" "true"
   ok "schema copied" "$(printf '%s' "$out" | jq -r '.schema')" "true"

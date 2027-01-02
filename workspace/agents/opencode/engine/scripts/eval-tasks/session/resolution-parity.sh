@@ -4,11 +4,12 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-RES="$ENGINE/scripts/workflow-envelope-resolve.mjs"
-PTR="$ENGINE/scripts/workflow-envelope-pointer.mjs"
-CTRL="$ENGINE/scripts/workflow-controller.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+RES="$(wf_plugin_asset scripts/workflow-envelope-resolve.mjs)"
+PTR="$(wf_plugin_asset scripts/workflow-envelope-pointer.mjs)"
+CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
 CBM="$ENGINE/plugins/opencode-cbmcp/index.js"
-G0="$ENGINE/scripts/session-isolation-guard.sh"
+G0="$(wf_plugin_asset scripts/session-isolation-guard.sh)"
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
 has() { grep -qF -- "$2" "$1" && echo yes || echo no; }
@@ -33,7 +34,7 @@ if command -v node >/dev/null 2>&1; then
   start=$(grep -n '^PER_SESSION_LAYOUT=0' "$CTRL" | cut -d: -f1)
   end=$(grep -n '^SESSION_DIR=' "$CTRL" | head -1 | cut -d: -f1)
   sed -n "${start},$((end-1))p" "$CTRL" > "$D/chain.sh"
-  ctrlres=$(cd "$D/outside" && ENGINE_ROOT="$ENGINE" bash -c 'source "$1/lib/paths.sh"; source "$2"; printf "%s" "$CONTRACT"' _ "$ENGINE" "$D/chain.sh" 2>/dev/null || true)
+  ctrlres=$(cd "$D/outside" && ENGINE_ROOT="$ENGINE" SCRIPT_DIR="$(dirname "$CTRL")" bash -c 'source "$1/lib/paths.sh"; source "$2"; printf "%s" "$CONTRACT"' _ "$ENGINE" "$D/chain.sh" 2>/dev/null || true)
   ok "controller parity no-env" "$ctrlres" "$resolved"
 
   ptr=$(cd "$D/outside" && node "$PTR" "$D/outside" 2>/dev/null || true)

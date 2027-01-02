@@ -6,16 +6,16 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
 LIB="$ENGINE/scripts/lib/score-threshold.sh"
-PERSIST="$ENGINE/scripts/persist-contract.sh"
-VALIDATE="$ENGINE/scripts/validate-contract.sh"
+PERSIST="$(wf_plugin_asset scripts/persist-contract.sh)"
+VALIDATE="$(wf_plugin_asset scripts/validate-contract.sh)"
 pass=0; fail=0
 unset WORKFLOW_SESSION_ROOT
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
 has() { grep -qF -- "$2" "$1" && echo yes || echo no; }
 
 ok "resolver exists" "$(test -f "$LIB" && echo yes || echo no)" "yes"
-ok "persist sources resolver" "$(has "$PERSIST" 'source "${SCRIPT_DIR}/lib/score-threshold.sh"')" "yes"
-ok "validate sources resolver" "$(has "$VALIDATE" 'source "${SCRIPT_DIR}/lib/score-threshold.sh"')" "yes"
+ok "persist sources resolver" "$(has "$PERSIST" 'source "${SCRIPT_DIR}/../lib/score-threshold.sh"')" "yes"
+ok "validate sources resolver" "$(has "$VALIDATE" 'source "${SCRIPT_DIR}/../lib/score-threshold.sh"')" "yes"
 ok "persist uses resolved pass" "$(has "$PERSIST" 'pass_threshold <= score')" "yes"
 ok "persist uses resolved escalation" "$(has "$PERSIST" 'escalation_threshold <= score')" "yes"
 bash -n "$LIB"; ok "resolver syntax" "$?" "0"

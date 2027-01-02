@@ -12,7 +12,7 @@ ROOT="$(cd "$DEP/../../agents/opencode/engine" && pwd)"
 [ -n "${1:-}" ] && ROOT="$1"
 source "$ROOT/scripts/lib/plugin-assets.sh"
 SCHEMA="$(wf_parent_pointer_schema)"
-SCaffold="$ROOT/scripts/workflow-layout-init.sh"
+SCaffold="$(wf_plugin_asset scripts/workflow-layout-init.sh)"
 WORK="${TMPDIR:-/tmp/opencode}/wf-harness-$$"
 mkdir -p "$WORK"; trap 'rm -rf "$WORK"' EXIT
 
@@ -24,10 +24,10 @@ ok "schema sha pattern" "$(jq -r '.properties.rules_sha256.pattern' "$SCHEMA")" 
 ok "schema closes extra props" "$(jq -r '.additionalProperties' "$SCHEMA")" false
 ok "schema children optional array" "$(jq -r '.properties.children.type' "$SCHEMA")" array
 
-CONTRACT="$ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json"
+CONTRACT="$(wf_contract_schema)"
 ok "contract schema has parentPointer" "$(jq -r '.properties.parentPointer.type // ."$defs".parentPointer.type // empty' "$CONTRACT")" object
 
-UC="$ROOT/scripts/user-confirm.sh"
+UC="$(wf_plugin_asset scripts/user-confirm.sh)"
 has "$UC" structural_rules_dir
 has "$UC" structural_docs_adr
 has "$UC" structural_memos
@@ -43,7 +43,7 @@ has "$MATCHER" wf_hard_floor_match
 has "$MATCHER" wf_confirm_parse_token
 has "$CONFIRM" confirm_lane_allows
 ok "confirm verifier present" "$([ -s "$CONFIRM" ] && echo y || echo n)" y
-WC="$ROOT/scripts/workflow-controller.sh"
+WC="$(wf_plugin_asset scripts/workflow-controller.sh)"
 has "$WC" confirm_lane_allows
 has "$WC" WORKFLOW_CONFIRM_FEATURE
 AG="$ROOT/agent.md"
@@ -55,17 +55,17 @@ ok "reason codes complete" "$(for c in confirmation_required policy_scoped_off h
 ok "ledger protected" "$(jq -e '.enforcement.shell_policy.protected_patterns | index("user-confirmations.jsonl") != null' "$(wf_rules_file)" >/dev/null 2>&1 && echo y || echo n)" y
 ok "design doc present" "$([ -s "$ROOT/doc/GUARD-SCOPED-OVERRIDE-DESIGN.md" ] && echo y || echo n)" y
 
-MIRROR="$ROOT/scripts/parent-pointer-mirror.sh"
+MIRROR="$(wf_plugin_asset scripts/parent-pointer-mirror.sh)"
 ok "mirror script present" "$([ -s "$MIRROR" ] && echo y || echo n)" y
 ok "mirror syntax" "$(bash -n "$MIRROR" 2>/dev/null && echo y || echo n)" y
-has "$ROOT/scripts/session-init.sh" mirror_parent_pointers
-has "$ROOT/scripts/session-init.sh" ensure_layout
-has "$ROOT/scripts/state-derive.sh" pointer_schema_ok
+has "$(wf_plugin_asset scripts/session-init.sh)" mirror_parent_pointers
+has "$(wf_plugin_asset scripts/session-init.sh)" ensure_layout
+has "$(wf_plugin_asset scripts/state-derive.sh)" pointer_schema_ok
 
 # Portable end-to-end for the confirmation lane.
 FX="$WORK/fx"; mkdir -p "$FX/session/ses_test" "$FX/rules"
 cp "$(wf_rules_file)" "$FX/rules.json"
-cp "$ROOT/plugins/opencode-workflow-guard/contract/contract.template.json" "$FX/session/ses_test/contract.json"
+cp "$(wf_contract_template)" "$FX/session/ses_test/contract.json"
 jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   '.state = "EXECUTE"
    | .session_bootstrap = {at: $at, ses_id: "ses_test"}
@@ -81,14 +81,14 @@ fxctl() {
   local extra=()
   [ -n "$FXTOK" ] && extra=(--arg-token "$FXTOK")
   CONTRACT_FILE="$FX/session/ses_test/contract.json" RULES_FILE="$FX/rules.json" \
-  SCHEMA_FILE="$ROOT/plugins/opencode-workflow-guard/contract/contract.schema.json" WORKFLOW_CONFIRM_FEATURE="${FXFLAG:-0}" \
+  SCHEMA_FILE="$(wf_contract_schema)" WORKFLOW_CONFIRM_FEATURE="${FXFLAG:-0}" \
   bash "$WC" pre_tool_action --tool edit --agent orchestrator \
     --target "$FX/rules/x.json" "${extra[@]}"
 }
 FXTOK=""
 o1="$(fxctl 2>&1)"; ok "lane off keeps original deny" "$(printf '%s' "$o1" | grep -q WF_PROTECTED_TARGET && echo y || echo n)" y
 o2="$(FXFLAG=1 fxctl 2>&1)"; ok "lane on asks first" "$(printf '%s' "$o2" | grep -q WF_CONFIRMATION_REQUIRED && echo y || echo n)" y
-FXTOK="$(OPENCODE_WORKFLOW_ROOT="$FX" bash "$ROOT/scripts/user-confirm.sh" --session ses_test --target "$FX/rules/x.json" --policy structural_rules_dir --agent orchestrator --reason 'harness override' 2>/dev/null)"
+FXTOK="$(OPENCODE_WORKFLOW_ROOT="$FX" bash "$UC" --session ses_test --target "$FX/rules/x.json" --policy structural_rules_dir --agent orchestrator --reason 'harness override' 2>/dev/null)"
 ok "token minted" "$(printf '%s' "$FXTOK" | grep -q '^WFC1_' && echo y || echo n)" y
 o3="$(FXFLAG=1 fxctl 2>&1)"; ok "valid token scoped allow" "$(printf '%s' "$o3" | grep -q 'ALLOW tool' && echo y || echo n)" y
 ok "scoped-off audited" "$(grep -c WF_POLICY_SCOPED_OFF "$FXAUD")" 1
@@ -98,13 +98,10 @@ ok "scaffold present" "$([ -s "$SCaffold" ] && echo y || echo n)" y
 ok "scaffold syntax" "$(bash -n "$SCaffold" 2>/dev/null && echo y || echo n)" y
 
 # Isolated scaffold run: clone static assets into a fixture engine root.
-mkdir -p "$WORK/eng/rules" "$WORK/eng/plugins/opencode-workflow-guard/contract" "$WORK/eng/plugins/opencode-workflow-guard/src/api" "$WORK/eng/scripts/lib"
-cp "$(wf_rules_dir)"/*.json "$WORK/eng/rules/"
-cp "$ROOT"/plugins/opencode-workflow-guard/contract/* "$WORK/eng/plugins/opencode-workflow-guard/contract/" 2>/dev/null || true
-cp "$ROOT"/plugins/opencode-workflow-guard/api.sh "$WORK/eng/plugins/opencode-workflow-guard/"
-cp "$ROOT"/plugins/opencode-workflow-guard/src/api/PluginApi.sh "$WORK/eng/plugins/opencode-workflow-guard/src/api/"
-cp "$ROOT"/scripts/lib/plugin-assets.sh "$WORK/eng/scripts/lib/"
-cp "$SCaffold" "$WORK/eng/scripts/"
+mkdir -p "$WORK/eng/plugins" "$WORK/eng/scripts/lib"
+cp -R "$(wf_plugin_dir)" "$WORK/eng/plugins/opencode-workflow-guard"
+cp "$ROOT/scripts/lib/plugin-assets.sh" "$WORK/eng/scripts/lib/"
+cp "$ROOT/scripts/workflow-layout-init.sh" "$WORK/eng/scripts/"
 r1="$(ENGINE_ROOT="$WORK/eng" OPENCODE_WORKFLOW_ROOT="$WORK/eng/.opencode/workflow" bash "$WORK/eng/scripts/workflow-layout-init.sh" 2>&1)"
 ok "scaffold first run 4 rules" "$(printf '%s' "$r1" | grep -c '^ok .*rules/' )" 4
 ok "scaffold first run 5 contract" "$(printf '%s' "$r1" | grep -c '^ok .*contract/')" 5

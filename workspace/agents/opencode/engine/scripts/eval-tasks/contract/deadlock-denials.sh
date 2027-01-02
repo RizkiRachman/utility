@@ -5,7 +5,8 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-CTRL="$ENGINE/scripts/workflow-controller.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
 GUARD="$ENGINE/plugins/opencode-workflow-guard/guard.js"
 pass=0; fail=0
 # Ambient WORKFLOW_SESSION_ROOT leaks foreign envelopes into recovery scans.

@@ -5,8 +5,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
-TRANS="$ENGINE/scripts/transition.sh"
-CTRL="$ENGINE/scripts/workflow-controller.sh"
+TRANS="$(wf_plugin_asset scripts/transition.sh)"
+CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
 MATCH="$(wf_plugin_asset lib/guard-matcher.sh)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 pass=0; fail=0

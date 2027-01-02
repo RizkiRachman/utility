@@ -3,7 +3,8 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-PERSIST="$ENGINE/scripts/auto-persist.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+PERSIST="$(wf_plugin_asset scripts/auto-persist.sh)"
 pass=0
 fail=0
 

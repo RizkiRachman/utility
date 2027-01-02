@@ -19,8 +19,8 @@ unset OPENCODE_SESSION_ID OPENCODE_PARENT_SESSION_ID WORKFLOW_SESSION_DIR \
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
-G="$ENGINE/scripts/session-isolation-guard.sh"
-C="$ENGINE/scripts/workflow-controller.sh"
+G="$(wf_plugin_asset scripts/session-isolation-guard.sh)"
+C="$(wf_plugin_asset scripts/workflow-controller.sh)"
 pass=0; fail=0
 ok() { [[ "$2" == "$3" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL $1: expected [$3], got [$2]"; }; }
 expect_exit() {

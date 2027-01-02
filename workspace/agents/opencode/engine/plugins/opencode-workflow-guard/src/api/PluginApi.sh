@@ -52,3 +52,23 @@ getRulesAssets() {
     [[ -f "$f" ]] && printf '%s\n' "$f"
   done
 }
+
+# ── wf_* accessors ─────────────────────────────────────────────────────────
+# Thin aliases over the get* accessors. Engine scripts reach them through
+# scripts/lib/plugin-assets.sh; plugin scripts source api.sh directly.
+wf_plugin_home() { PluginApi_home; }
+wf_plugin_dir() { PluginApi_home; }
+wf_plugin_asset() { PluginApi_asset "$1"; }
+wf_plugin_lib() { getLibAsset "$1"; }
+wf_contract_dir() { getContractDir; }
+wf_contract_template() { getContractTemplate; }
+wf_contract_schema() { getContractSchema; }
+wf_contract_state_template() { getContractStateTemplate; }
+wf_contract_meta_template() { getContractMetaTemplate; }
+wf_state_template() { getStateTemplate; }
+wf_rules_file() { getPolicyRules; }
+wf_rules_schema() { getPolicyRulesSchema; }
+wf_reason_codes() { getPolicyReasonCodes; }
+wf_parent_pointer_schema() { getPolicyParentPointerSchema; }
+wf_rules_dir() { getRulesDir; }
+wf_rules_assets() { getRulesAssets; }

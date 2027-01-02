@@ -5,7 +5,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$ENGINE/scripts/lib/plugin-assets.sh"
-C="$ENGINE/scripts/workflow-controller.sh"; T="$ENGINE/scripts/transition.sh"
+C="$(wf_plugin_asset scripts/workflow-controller.sh)"; T="$(wf_plugin_asset scripts/transition.sh)"
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session"
 cp "$ENGINE/plugins/opencode-workflow-guard/contract/contract.template.json" "$D/contract.json"
@@ -78,10 +78,10 @@ phase_expect REVIEW allow "workflow MCP persistence allowed in review" bash "$C"
 # fingerprint matches the previous task's last attempt.
 cp "$D/contract.json" "$D/loop-contract.json"
 jq '.session.task_id="task-one"' "$D/loop-contract.json" > "$D/lc.new" && mv "$D/lc.new" "$D/loop-contract.json"
-bash "$ENGINE/scripts/loop-guard.sh" --contract "$D/loop-contract.json" --state "$D/task-loop.json" --task task-one --phase PLAN --hash "$attempt_a" --max 3 >/dev/null
-bash "$ENGINE/scripts/loop-guard.sh" --contract "$D/loop-contract.json" --state "$D/task-loop.json" --task task-two --phase PLAN --hash "$attempt_a" --max 3 >/dev/null
+bash "$(wf_plugin_asset scripts/loop-guard.sh)" --contract "$D/loop-contract.json" --state "$D/task-loop.json" --task task-one --phase PLAN --hash "$attempt_a" --max 3 >/dev/null
+bash "$(wf_plugin_asset scripts/loop-guard.sh)" --contract "$D/loop-contract.json" --state "$D/task-loop.json" --task task-two --phase PLAN --hash "$attempt_a" --max 3 >/dev/null
 [[ "$(jq -r .iterations_used "$D/task-loop.json")" == "1" ]] && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL loop budget not reset for new task"; }
-if output=$(bash "$ENGINE/scripts/loop-guard.sh" --contract "$D/loop-contract.json" --state "$D/raised-loop.json" --task task-one --max 13 2>/dev/null); then
+if output=$(bash "$(wf_plugin_asset scripts/loop-guard.sh)" --contract "$D/loop-contract.json" --state "$D/raised-loop.json" --task task-one --max 13 2>/dev/null); then
   fail=$((fail+1)); echo "FAIL loop guard allowed an override above configured max"
 elif [[ "$?" -eq 64 ]] && printf '%s\n' "$output" | jq -e '.action == "error" and .configured_max == 12 and .requested_max == 13' >/dev/null 2>&1; then
   pass=$((pass+1))
@@ -98,7 +98,7 @@ for n in $(seq 1 24); do
   hash=$(printf 'concurrent attempt %s' "$n" | shasum -a 256 | cut -d' ' -f1)
   # 24 concurrent jq writers can exhaust a 15s lock window on loaded hosts;
   # a longer wait keeps the strict increment assertion deterministic.
-  RULES_PATH="$loop_rules" LOOP_GUARD_LOCK_TIMEOUT=60 bash "$ENGINE/scripts/loop-guard.sh" --contract "$D/loop-contract.json" --state "$concurrent_state" --task parallel-task --phase EXECUTE --hash "$hash" --max 30 >"$D/concurrent-loop-$n.log" 2>&1 &
+  RULES_PATH="$loop_rules" LOOP_GUARD_LOCK_TIMEOUT=60 bash "$(wf_plugin_asset scripts/loop-guard.sh)" --contract "$D/loop-contract.json" --state "$concurrent_state" --task parallel-task --phase EXECUTE --hash "$hash" --max 30 >"$D/concurrent-loop-$n.log" 2>&1 &
   pids+=("$!")
 done
 concurrent_failed=0
@@ -118,13 +118,13 @@ else
   cat "$D"/concurrent-loop-*.log
 fi
 printf '%s\n' '{"iterations_used":"invalid","last_attempt_hash":"","task_id":"parallel-task"}' > "$D/corrupt-loop.json"
-if bash "$ENGINE/scripts/loop-guard.sh" --contract "$D/loop-contract.json" --state "$D/corrupt-loop.json" --task parallel-task --phase EXECUTE --hash "$attempt_a" --max 30 >/dev/null 2>&1; then
+if bash "$(wf_plugin_asset scripts/loop-guard.sh)" --contract "$D/loop-contract.json" --state "$D/corrupt-loop.json" --task parallel-task --phase EXECUTE --hash "$attempt_a" --max 30 >/dev/null 2>&1; then
   fail=$((fail+1)); echo "FAIL malformed loop state was overwritten"
 else pass=$((pass+1)); fi
 
 locked_state="$D/locked-loop.json"
 mkdir "${locked_state}.lockdir"
-if output=$(bash "$ENGINE/scripts/loop-guard.sh" \
+if output=$(bash "$(wf_plugin_asset scripts/loop-guard.sh)" \
   --contract "$D/loop-contract.json" --state "$locked_state" \
   --task parallel-task --phase EXECUTE --hash "$attempt_a" --max 3 2>/dev/null); then
   fail=$((fail+1)); echo "FAIL loop guard wrote while the state lock was held"

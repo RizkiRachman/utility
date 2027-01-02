@@ -3,8 +3,9 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-CTRL="$ENGINE/scripts/workflow-controller.sh"
-REC="$ENGINE/scripts/contract-recover.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+CTRL="$(wf_plugin_asset scripts/workflow-controller.sh)"
+REC="$(wf_plugin_asset scripts/contract-recover.sh)"
 unset WORKFLOW_SESSION_ROOT OPENCODE_SESSION_ID OPENCODE_PARENT_SESSION_ID
 
 pass=0

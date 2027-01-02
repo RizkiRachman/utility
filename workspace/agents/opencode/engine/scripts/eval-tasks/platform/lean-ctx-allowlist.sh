@@ -19,6 +19,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
 
 # Resolve the allowlist config. In the CI source tree the file sits at
 # <ENGINE>/../config/lean-ctx-config.toml; in the shipped image the Dockerfile
@@ -184,7 +185,7 @@ fi
 # Structural pin: the shell fallback for the redacted session status must
 # delegate to the guard's own report builder so CLI, plugin and MCP tool
 # cannot drift apart.
-STATUS_CLI="$ENGINE/scripts/workflow-session-status.mjs"
+STATUS_CLI="$(wf_plugin_asset scripts/workflow-session-status.mjs)"
 if [[ -f "$STATUS_CLI" ]] && grep -q 'sessionStatusReport' "$STATUS_CLI"; then
     pass=$((pass+1))
     echo "lean-ctx-allowlist: session status CLI: 1 passed, 0 failed"

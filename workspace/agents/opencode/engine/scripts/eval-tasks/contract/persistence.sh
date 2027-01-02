@@ -3,7 +3,8 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-PERSIST="$ENGINE/scripts/persist-contract.sh"
+source "$ENGINE/scripts/lib/plugin-assets.sh"
+PERSIST="$(wf_plugin_asset scripts/persist-contract.sh)"
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 mkdir -p "$D/session" "$D/custom"
